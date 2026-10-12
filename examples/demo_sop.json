@@ -1,0 +1,13 @@
+{
+  "name": "合成示例：取件 → 操作 → 放回（不是实际 SOP）",
+  "confirmed": true,
+  "labels": {"0": "空闲", "1": "取件", "2": "操作", "3": "放回"},
+  "idle_label": 0,
+  "steps": [
+    {"label": 1, "min_duration_s": null, "max_duration_s": null},
+    {"label": 2, "min_duration_s": 1, "max_duration_s": 5},
+    {"label": 3, "min_duration_s": null, "max_duration_s": null}
+  ],
+  "allow_repeats": false,
+  "confidence_threshold": 0.7
+}

@@ -1,0 +1,14 @@
+{
+  "name": "待填写的 SOP",
+  "confirmed": false,
+  "labels": {"0": null, "1": null, "2": null, "3": null},
+  "idle_label": 0,
+  "steps": [
+    {"label": 1, "min_duration_s": null, "max_duration_s": null},
+    {"label": 2, "min_duration_s": null, "max_duration_s": null},
+    {"label": 3, "min_duration_s": null, "max_duration_s": null}
+  ],
+  "allow_repeats": false,
+  "confidence_threshold": 0.7,
+  "cycle": {"mode": "manual_time_range", "start_description": null, "end_description": null}
+}

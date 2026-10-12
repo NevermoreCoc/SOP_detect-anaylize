@@ -1,0 +1,21 @@
+# 环境
+.venv/
+.venv_rtm/
+__pycache__/
+*.pyc
+
+# 视频（原始视频与输出视频都不入库）
+*.mp4
+*.avi
+*.mov
+*.mkv
+
+# 模型权重
+*.pth
+*.pth.tmp
+*.pt
+*.onnx
+
+# 运行输出
+outputs/
+*.csv.tmp
