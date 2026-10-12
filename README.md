@@ -114,7 +114,36 @@ D:\sop_vibe\videos\input3.mp4,2,1,,0:31,0:33.2
 
 训练以视频为单位隔离数据，不随机拆分重叠窗口。连续原始帧先校验，再统一采样为 30 FPS；跳帧、标签变化、无手都切断窗口。模型保存类别映射、采样率和特征版本，推理按相同约定处理，不默认镜像。
 
-离线推理先输出逐帧状态及动作片段；只有配置已确认且明确提供单轮起止秒数，才生成 SOP 报告。第一版暂不支持摄像头和多轮自动切分。
+离线推理先输出逐帧状态、动作片段和逐帧手腕轨迹（`hand_tracks.csv`）；只有配置已确认且明确提供单轮起止秒数，才生成单轮 SOP 报告。连续多轮见下一节。暂不支持摄像头实时输入。
+
+## 连续视频切分多轮
+
+`cycle_report.py` 读取 `3_inference.py` 或 `rule_recognizer.py` 输出的 `events.csv`，切出多轮后逐轮调用同一套规则检查，输出 `summary.md/json`、`cycles.csv` 和每轮的 `cycle_NNN/report.md`。
+
+自动切分：在 SOP 配置的 `cycle` 中写开始/结束触发条件（`mode` 设为 `"auto"`）：
+
+```json
+"cycle": {"mode": "auto",
+          "start_trigger": {"type": "step_start", "label": 1},
+          "end_trigger": {"type": "step_end", "label": 3}}
+```
+
+- 触发类型：`step_start` / `step_end`（某步骤的可信片段开始/结束），`region_enter` / `region_exit`（`hand` + `region`，可加 `min_dwell_s` 过滤一闪而过）。区域触发需要 `--tracks hand_tracks.csv`。
+- `end_trigger` 为 `null` 时，一轮到下一次开始触发为止；最后一轮没有结束依据，记为需复核。
+- 开始后、下一次开始前没有出现结束触发：该轮记为"需复核"，不会判符合或异常。
+- 区域进入/离开必须实际观察到"区域外"：视频开头手已在区域内不算进入；中途丢手不会制造新的进入。
+- 不属于任何一轮的时段若识别到步骤，汇总中会提示"可能漏切了一轮"；没有对应开始的结束触发也会列出。
+
+```powershell
+# 合成示例（不是实际识别结果）：3 轮，分别为符合、缺步、证据不足，另有一段未归入任何一轮的步骤
+.\.venv\Scripts\python.exe cycle_report.py --events examples/demo_multicycle_events.csv --config examples/demo_sop.json --auto --output outputs/demo_cycles
+# 手动给出多轮起止时间（CSV 列：cycle, start_s, end_s）
+.\.venv\Scripts\python.exe cycle_report.py --events outputsun1\events.csv --cycles my_cycles.csv
+# 区域触发
+.\.venv\Scripts\python.exe cycle_report.py --events outputsules_run1\events.csv --tracks outputsules_run1\hand_tracks.csv --auto
+```
+
+单轮 `--start/--end` 的用法保持不变。
 
 ## 验证
 

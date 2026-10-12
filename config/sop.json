@@ -10,5 +10,6 @@
   ],
   "allow_repeats": false,
   "confidence_threshold": 0.7,
-  "cycle": {"mode": "manual_time_range", "start_description": null, "end_description": null}
+  "cycle": {"mode": "manual_time_range", "start_description": null, "end_description": null,
+            "start_trigger": null, "end_trigger": null}
 }

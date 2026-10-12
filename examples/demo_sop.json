@@ -9,5 +9,7 @@
     {"label": 3, "min_duration_s": null, "max_duration_s": null}
   ],
   "allow_repeats": false,
-  "confidence_threshold": 0.7
+  "confidence_threshold": 0.7,
+  "cycle": {"mode": "auto", "start_trigger": {"type": "step_start", "label": 1},
+            "end_trigger": {"type": "step_end", "label": 3}}
 }

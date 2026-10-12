@@ -6,6 +6,7 @@ from collections import deque
 from datetime import datetime
 from pathlib import Path
 
+from hand_tracks import write_tracks
 from prediction_events import to_events
 from project_config import FEATURE_COLUMNS, FEATURE_VERSION, MODEL_PATH, OUTPUT_DIR, SAMPLE_FPS, SEQUENCE_LENGTH, SOP_PATH, sample_due
 from regions import REGION_FEATURE_VERSION, model_feature_version, region_feature_names, region_features, validate_regions
@@ -78,6 +79,7 @@ def run(args):
     sequence = deque(maxlen=SEQUENCE_LENGTH)
     votes = deque(maxlen=3)
     predictions = []
+    tracks = []
     threshold = config.get('confidence_threshold', 0.7)
     interrupted = False
     actual_frames = 0
@@ -89,9 +91,12 @@ def run(args):
             actual_frames = frame_idx + 1
             results = processor.process_frame(frame)
             features = processor.extract_features(results)
+            metadata = processor.detection_metadata(results)
+            tracks.append({'source_video': source, 'frame_idx': frame_idx, 'timestamp_s': frame_idx / fps,
+                           'fps': fps, **metadata})
             if features is not None and regions:
                 # Same regions as training, stored in the model file.
-                features = features + region_features(processor.detection_metadata(results), regions)
+                features = features + region_features(metadata, regions)
             if features is None:
                 sequence.clear()
                 votes.clear()
@@ -134,6 +139,7 @@ def run(args):
         writer = csv.DictWriter(handle, fieldnames=['source_video', 'frame_idx', 'timestamp_s', 'label', 'confidence', 'status'])
         writer.writeheader()
         writer.writerows({'source_video': source, **row} for row in predictions)
+    write_tracks(args.output / 'hand_tracks.csv', tracks)
     events = to_events(predictions, source, actual_frames / fps)
     write_events(args.output / 'events.csv', events)
     if args.start is not None and not interrupted:
@@ -143,7 +149,8 @@ def run(args):
     elif interrupted:
         print('预览被中止，仅保存已处理部分的预测，未生成完整 SOP 报告。')
     else:
-        print('已保存预测与动作片段；未指定单轮起止时间，因此未判断整轮是否合规。')
+        print('已保存预测与动作片段；未指定单轮起止时间，因此未判断整轮是否合规。'
+              '连续多轮可用 cycle_report.py 切分。')
 
 
 def main():
