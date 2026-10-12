@@ -13,6 +13,9 @@ from pathlib import Path
 
 from project_config import SOP_PATH
 
+# "rule" comes from the region rule recognizer and is trusted like a manual label.
+EVENT_STATUSES = {"manual", "rule", "predicted", "no_hand", "unknown", "warming_up"}
+
 
 @dataclass(frozen=True)
 class Event:
@@ -88,7 +91,7 @@ def write_events(path, events):
         writer.writerows(asdict(event) for event in events)
 
 
-def analyze_cycle(events, config, source_video, start_s, end_s):
+def analyze_cycle(events, config, source_video, start_s, end_s, evidence=None):
     validate_config(config)
     if not source_video or not math.isfinite(start_s) or not math.isfinite(end_s) or start_s < 0 or end_s <= start_s:
         raise ValueError("需要视频名称和有效的一轮起止时间（秒）。")
@@ -98,7 +101,7 @@ def analyze_cycle(events, config, source_video, start_s, end_s):
             continue
         if not math.isfinite(event.start_s) or not math.isfinite(event.end_s) or event.start_s < 0 or event.end_s <= event.start_s:
             raise ValueError("事件时间必须为有限非负数，且结束时间大于开始时间。")
-        if event.status not in {"manual", "predicted", "no_hand", "unknown", "warming_up"}:
+        if event.status not in EVENT_STATUSES:
             raise ValueError(f"不支持的事件状态: {event.status}")
         if event.confidence is not None and (not math.isfinite(event.confidence) or not 0 <= event.confidence <= 1):
             raise ValueError("事件置信度必须为 0 到 1。")
@@ -120,7 +123,7 @@ def analyze_cycle(events, config, source_video, start_s, end_s):
         if event.start_s > cursor + 1e-6:
             uncertain.append({"start_s": cursor, "end_s": event.start_s, "reason": "未覆盖的时间段"})
         cursor = event.end_s
-        trusted = event.status == "manual" or (
+        trusted = event.status in ("manual", "rule") or (
             event.status == "predicted" and event.confidence is not None and event.confidence >= threshold
         )
         if not trusted or event.label not in known:
@@ -171,7 +174,8 @@ def analyze_cycle(events, config, source_video, start_s, end_s):
     return {
         "sop_name": config["name"], "source_video": source_video,
         "cycle_start_s": start_s, "cycle_end_s": end_s,
-        "status": status, "evidence": "视频模型推理" if any(e.status != "manual" for e in selected) else "人工标注",
+        "status": status, "evidence": evidence or (
+            "视频模型推理" if any(e.status != "manual" for e in selected) else "人工标注"),
         "expected_order": expected, "observed_order": observed, "missing_steps": missing,
         "timeline": timeline, "issues": issues, "uncertain_intervals": uncertain,
         "note": "模型预测结果需人工复核；本报告不代表动作识别准确率评估。",

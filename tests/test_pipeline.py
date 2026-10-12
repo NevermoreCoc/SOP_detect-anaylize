@@ -24,6 +24,29 @@ def load_script(filename, name):
 
 class PipelineTests(unittest.TestCase):
     def test_synthetic_train_checkpoint_and_no_hand_inference(self):
+        checkpoint, result = self.train_and_infer(None)
+        self.assertEqual(checkpoint['feature_version'], FEATURE_VERSION)
+        self.assertEqual(checkpoint['input_size'], 126)
+
+    def test_region_features_change_model_contract(self):
+        checkpoint, result = self.train_and_infer(ROOT / 'examples/demo_regions.json')
+        self.assertEqual(checkpoint['feature_version'], f'{FEATURE_VERSION}+wrist_region_v1')
+        self.assertEqual(checkpoint['input_size'], 126 + 2 * (3 + 3))
+        self.assertEqual([region['id'] for region in checkpoint['regions']], ['bin', 'fixture', 'output'])
+
+    def test_incompatible_model_rejected_with_clear_message(self):
+        inference = load_script('3_inference.py', 'inference_contract')
+        base = {'feature_version': FEATURE_VERSION, 'sample_fps': 30.0, 'sequence_length': 30}
+        self.assertEqual(inference.check_feature_contract(base), [])
+        regions = [{'id': 'bin', 'polygon': [[0, 0], [1, 0], [1, 1]]}]
+        for bad in ({**base, 'feature_version': 'old_v0'},
+                    {**base, 'regions': regions},                                  # regions but old version
+                    {**base, 'feature_version': f'{FEATURE_VERSION}+wrist_region_v1'},  # version but no regions
+                    {**base, 'input_size': 140}):
+            with self.assertRaisesRegex(ValueError, '不兼容|维度'):
+                inference.check_feature_contract(bad)
+
+    def train_and_infer(self, regions):
         import torch
         # Large CPU thread pools make this four-window smoke test needlessly slow.
         original_threads = torch.get_num_threads()
@@ -57,6 +80,7 @@ class PipelineTests(unittest.TestCase):
                     data_dir=data_dir, output=path/'training', audit_only=False,
                     config=ROOT/'examples/demo_sop.json', validation_video=[str(videos[1])],
                     model=path/'synthetic_model.pth', overwrite=False, epochs=1, batch_size=4, seed=42,
+                    regions=regions,
                 )
                 trainer.train(args)
                 checkpoint = torch.load(args.model, weights_only=True)
@@ -70,6 +94,7 @@ class PipelineTests(unittest.TestCase):
                 self.assertEqual(result['observed_order'], [])
                 self.assertEqual(result['uncertain_intervals'][0]['reason'], 'no_hand')
                 self.assertTrue((path/'inference/predictions.csv').is_file())
+                return checkpoint, result
         finally:
             torch.set_num_threads(original_threads)
 

@@ -1,0 +1,9 @@
+{
+  "confirmed": false,
+  "note": "待填写：工位区域与规则。坐标为相对画面宽高的 0–1 值，先用 roi_preview.py 出图核对。",
+  "reference_video": null,
+  "regions": [],
+  "rules": [],
+  "overlap_policy": "unknown",
+  "max_dropout_s": null
+}

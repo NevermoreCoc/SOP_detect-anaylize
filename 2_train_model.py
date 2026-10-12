@@ -5,7 +5,8 @@ from collections import Counter
 from pathlib import Path
 
 from annotation_data import audit_data, collect_sequences, load_groups, split_by_video
-from project_config import DATA_DIR, FEATURE_VERSION, MODEL_PATH, OUTPUT_DIR, SAMPLE_FPS, SEQUENCE_LENGTH, SOP_PATH
+from project_config import DATA_DIR, FEATURE_COLUMNS, MODEL_PATH, OUTPUT_DIR, SAMPLE_FPS, SEQUENCE_LENGTH, SOP_PATH
+from regions import load_regions, model_feature_version, region_feature_names, region_features
 from sop_analysis import load_config
 
 
@@ -15,6 +16,13 @@ def train(args):
         print(f'数据检查已保存：{args.output.resolve() / "data_audit.md"}')
         return
     config = load_config(args.config)
+    regions = []
+    if args.regions:
+        regions = load_regions(args.regions)['regions']
+        if not regions:
+            raise ValueError('--regions 指定的文件没有任何区域。')
+    extra = (lambda row: region_features(row, regions)) if regions else None
+    input_size = len(FEATURE_COLUMNS) + len(region_feature_names(regions))
     if not args.validation_video:
         raise ValueError('请用 --validation-video 指定独立验证视频；不再随机拆分重叠窗口。')
     groups, notes = load_groups(args.data_dir)
@@ -23,8 +31,8 @@ def train(args):
     if not groups:
         raise ValueError('目前没有可追溯的新格式标注。请先确认动作定义并重新标注，旧 CSV 不自动推测时间。')
     train_groups, validation_groups = split_by_video(groups, args.validation_video)
-    train_x, train_y = collect_sequences(train_groups)
-    validation_x, validation_y = collect_sequences(validation_groups)
+    train_x, train_y = collect_sequences(train_groups, extra)
+    validation_x, validation_y = collect_sequences(validation_groups, extra)
     if not train_y or not validation_y:
         raise ValueError('训练和验证都需要连续至少 30 个有效采样帧、同一标签的窗口。')
     labels = sorted([config.get('idle_label', 0)] + [step['label'] for step in config['steps']])
@@ -53,7 +61,7 @@ def train(args):
     train_loader = DataLoader(train_data, batch_size=args.batch_size, shuffle=True)
     validation_loader = DataLoader(validation_data, batch_size=args.batch_size)
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    model = LSTMModel(num_classes=len(labels)).to(device)
+    model = LSTMModel(input_size=input_size, num_classes=len(labels)).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
     criterion = nn.CrossEntropyLoss()
     best_accuracy = -1
@@ -87,7 +95,8 @@ def train(args):
             checkpoint = {
                 'state_dict': model.state_dict(), 'labels': labels,
                 'label_names': {str(label): config['labels'][str(label)] for label in labels},
-                'feature_version': FEATURE_VERSION, 'sample_fps': SAMPLE_FPS,
+                'feature_version': model_feature_version(regions), 'input_size': input_size,
+                'regions': regions, 'sample_fps': SAMPLE_FPS,
                 'sequence_length': SEQUENCE_LENGTH, 'hidden_size': 64, 'num_layers': 2,
                 'train_videos': sorted(train_groups), 'validation_videos': sorted(validation_groups),
                 'best_epoch': epoch + 1, 'validation_accuracy': accuracy,
@@ -117,6 +126,7 @@ def main():
     parser.add_argument('--data-dir', type=Path, default=DATA_DIR)
     parser.add_argument('--config', type=Path, default=SOP_PATH)
     parser.add_argument('--validation-video', action='append', help='新标注中独立验证视频的原始路径，可重复传入')
+    parser.add_argument('--regions', type=Path, help='可选：拼接手腕区域特征（如 config/regions.json，需已确认）')
     parser.add_argument('--model', type=Path, default=MODEL_PATH)
     parser.add_argument('--output', type=Path, default=OUTPUT_DIR / 'training')
     parser.add_argument('--epochs', type=int, default=50)

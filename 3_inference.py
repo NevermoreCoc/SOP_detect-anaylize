@@ -7,8 +7,27 @@ from datetime import datetime
 from pathlib import Path
 
 from prediction_events import to_events
-from project_config import FEATURE_VERSION, MODEL_PATH, OUTPUT_DIR, SAMPLE_FPS, SEQUENCE_LENGTH, SOP_PATH, sample_due
+from project_config import FEATURE_COLUMNS, FEATURE_VERSION, MODEL_PATH, OUTPUT_DIR, SAMPLE_FPS, SEQUENCE_LENGTH, SOP_PATH, sample_due
+from regions import REGION_FEATURE_VERSION, model_feature_version, region_feature_names, region_features, validate_regions
 from sop_analysis import analyze_cycle, load_config, write_events, write_report
+
+
+def check_feature_contract(checkpoint):
+    """Reject models whose input features differ from what this code computes."""
+    version = checkpoint.get('feature_version')
+    regions = checkpoint.get('regions') or []
+    if regions:
+        validate_regions({'regions': regions}, require_confirmed=False)
+    supported = [FEATURE_VERSION, f'{FEATURE_VERSION}+{REGION_FEATURE_VERSION}']
+    if version != model_feature_version(regions):
+        raise ValueError(f'模型特征版本 {version!r} 与当前程序不兼容（支持 {supported}，带区域特征的模型须保存区域定义）。'
+                         '请用当前代码重新训练，不沿用旧权重。')
+    expected_size = len(FEATURE_COLUMNS) + len(region_feature_names(regions))
+    if checkpoint.get('input_size', len(FEATURE_COLUMNS)) != expected_size:
+        raise ValueError(f'模型输入维度 {checkpoint.get("input_size")} 与特征版本不符（应为 {expected_size}）。')
+    if checkpoint.get('sample_fps') != SAMPLE_FPS or checkpoint.get('sequence_length') != SEQUENCE_LENGTH:
+        raise ValueError('模型采样率或窗口长度与当前程序不一致，请重新训练。')
+    return regions
 
 
 def run(args):
@@ -34,15 +53,13 @@ def run(args):
 
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     checkpoint = torch.load(args.model, map_location=device, weights_only=True)
-    if (checkpoint.get('feature_version') != FEATURE_VERSION
-            or checkpoint.get('sample_fps') != SAMPLE_FPS
-            or checkpoint.get('sequence_length') != SEQUENCE_LENGTH):
-        raise ValueError('模型缺少新格式元数据或特征版本不匹配，请重新训练，不沿用旧权重。')
+    regions = check_feature_contract(checkpoint)
     labels = checkpoint['labels']
     expected = sorted([config.get('idle_label', 0)] + [step['label'] for step in config['steps']])
     if labels != expected or checkpoint['label_names'] != {str(label): config['labels'][str(label)] for label in labels}:
         raise ValueError('当前动作定义与模型训练时不一致，请检查标签含义。')
-    model = LSTMModel(hidden_size=checkpoint['hidden_size'], num_layers=checkpoint['num_layers'],
+    model = LSTMModel(input_size=checkpoint.get('input_size', len(FEATURE_COLUMNS)),
+                      hidden_size=checkpoint['hidden_size'], num_layers=checkpoint['num_layers'],
                       num_classes=len(labels)).to(device)
     model.load_state_dict(checkpoint['state_dict'])
     model.eval()
@@ -72,6 +89,9 @@ def run(args):
             actual_frames = frame_idx + 1
             results = processor.process_frame(frame)
             features = processor.extract_features(results)
+            if features is not None and regions:
+                # Same regions as training, stored in the model file.
+                features = features + region_features(processor.detection_metadata(results), regions)
             if features is None:
                 sequence.clear()
                 votes.clear()

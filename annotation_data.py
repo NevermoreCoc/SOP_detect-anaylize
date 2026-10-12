@@ -57,6 +57,12 @@ def load_groups(data_dir):
                         'fps': float(raw['fps']), 'label': int(raw['label']), 'valid': int(raw['valid']),
                         'features': [float(raw[key]) for key in FEATURE_COLUMNS],
                     }
+                    # Presence and absolute wrist position, used only by optional region features.
+                    for side in ('left', 'right'):
+                        row[f'{side}_present'] = int(raw.get(f'{side}_present') or 0)
+                        for axis in ('x', 'y'):
+                            value = (raw.get(f'{side}_wrist_{axis}') or '').strip()
+                            row[f'{side}_wrist_{axis}'] = float(value) if value else None
                     if raw['feature_version'] != FEATURE_VERSION:
                         raise ValueError('特征版本不匹配')
                     if row['frame_idx'] < 0 or row['label'] < 0 or row['valid'] not in (0, 1):
@@ -85,8 +91,11 @@ def load_groups(data_dir):
     return result, notes
 
 
-def build_sequences(rows, length=SEQUENCE_LENGTH):
-    """Never cross gaps, lost-hand frames, or label boundaries."""
+def build_sequences(rows, length=SEQUENCE_LENGTH, extra_features=None):
+    """Never cross gaps, lost-hand frames, or label boundaries.
+
+    extra_features(row) -> list is appended to the 126 hand-shape values (e.g. regions).
+    """
     sequences, labels = [], []
     run = []
     previous = None
@@ -95,7 +104,7 @@ def build_sequences(rows, length=SEQUENCE_LENGTH):
         if not row['valid'] or not contiguous:
             run = []
         if row['valid'] and sample_due(row['frame_idx'], row['fps']):
-            run.append(row['features'])
+            run.append(row['features'] + extra_features(row) if extra_features else row['features'])
             if len(run) >= length:
                 sequences.append(run[-length:])
                 labels.append(row['label'])
@@ -115,10 +124,10 @@ def split_by_video(groups, validation_videos):
     return train_groups, val_groups
 
 
-def collect_sequences(groups):
+def collect_sequences(groups, extra_features=None):
     features, labels = [], []
     for rows in groups.values():
-        x, y = build_sequences(rows)
+        x, y = build_sequences(rows, extra_features=extra_features)
         features.extend(x)
         labels.extend(y)
     return features, labels

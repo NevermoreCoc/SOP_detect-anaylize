@@ -34,7 +34,7 @@ MediaPipe 标注、LSTM 训练和推理统一使用项目根目录 `.venv`，RTM
 - 全部未检测到手时保存 `valid=0`，训练时排除并切断序列；并不把它当空闲。
 - 新 CSV 采用 `annotation_*.csv` 命名，训练脚本只加载这个文件集合。
 - 原来的两个 CSV 保留。它们没有时间/来源，无法可靠还原连续性，因此不进入新训练。
-- 手腕位置现在保存为辅助数据；当前 LSTM 仍只使用原来的 126 维手形特征。涉及工具、对象或区域的 SOP 需另行补充输入。
+- 手腕绝对位置随标注保存；LSTM 默认只用 126 维手形特征，可选拼接区域特征（见下文"工位区域"）。涉及工具、零件的步骤仍需另行补充物体检测。
 
 ## 按时间表标注（推荐）
 
@@ -63,6 +63,45 @@ D:\sop_vibe\videos\input3.mp4,2,1,,0:31,0:33.2
 # 正式生成，默认写到 data\annotation_timetable_<视频名>_<时间>.csv
 .\.venv\Scripts\python.exe timetable_annotator.py --timetable my_timetable.csv
 ```
+
+## 工位区域与规则式识别（不需要训练模型）
+
+很多步骤的区别是手进了哪个区域，而不是手形。区域定义在 `config/regions.json`（目前为空、未确认，等你提供），合成示例见 `examples/demo_regions.json`。
+
+```json
+{
+  "confirmed": true,
+  "regions": [
+    {"id": "bin", "name": "料盒", "polygon": [[0.05, 0.55], [0.30, 0.55], [0.30, 0.95], [0.05, 0.95]]}
+  ],
+  "rules": [
+    {"label": 1, "hand": "right", "region": "bin", "min_dwell_s": 0.3}
+  ],
+  "overlap_policy": "unknown",
+  "max_dropout_s": null
+}
+```
+
+- 坐标是相对画面宽高的 0–1 值（左上角为 0,0）。`id` 用英文（画在图上），`name` 可写中文。
+- 规则：`hand` 取 `left`/`right`/`any`/`both`；该手腕在区域内连续停留 ≥ `min_dwell_s` 秒即判为该步骤。
+- **左右手是 MediaPipe 的标签**。MediaPipe 假定画面是自拍镜像，未镜像的普通摄像头视频中它的 left/right 往往和工人实际的手相反。写规则前先用下面的预览加 `--hands` 核对。
+- 证据不足时一律"无法确认"：手没检测到不算"不在区域"；停留因丢手被截断而不够长时记为 unknown；两条规则同时成立默认 unknown（`overlap_policy: "rule_order"` 改为取靠前的规则）；`max_dropout_s` 设定后才把短暂丢手按前后相同区域补齐。
+
+先出图核对区域（带 0.1 间隔坐标网格，方便读坐标；未确认的区域也能画）：
+
+```powershell
+.\.venv\Scripts\python.exe roi_preview.py --video D:\sop_vibe\videos\input3.mp4 --time 10 --hands
+```
+
+规则识别：输出 `events.csv`（与模型推理的事件表格式相同，状态为 `rule`）、`region_dwell.csv`（左右手在各区域的每次停留）、`hand_tracks.csv`（逐帧手腕位置，可复用）；给出单轮起止时间则同时输出 SOP 报告。
+
+```powershell
+.\.venv\Scripts\python.exe rule_recognizer.py --video D:\path\video.mp4 --start 10 --end 30 --output outputs\rules_run1
+# 改了规则后复用轨迹，不必重跑 MediaPipe；也可直接用 annotation_*.csv 与人工标注对照
+.\.venv\Scripts\python.exe rule_recognizer.py --tracks outputs\rules_run1\hand_tracks.csv --output outputs\rules_run2
+```
+
+区域也可作为 LSTM 的附加输入：`2_train_model.py --regions config/regions.json`。每只手追加"是否检测到、手腕绝对 x/y、在各区域内与否"，特征版本变为 `…+wrist_region_v1`，区域定义随模型保存，推理时直接使用模型里的区域。特征版本或输入维度不符的旧模型会明确报错，需重新训练。
 
 ## 训练与离线推理
 
