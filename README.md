@@ -55,4 +55,4 @@ MediaPipe 标注、LSTM 训练和推理统一使用项目根目录 `.venv`，RTM
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-原始代码备份在 `backups/before_sop_foundation_20261009`。RTMPose 代码、旧 CSV 和旧输出视频未被改写。
+原始代码备份在 `backups/before_sop_foundation_20261009`。RTMPose 代码、旧 CSV 和旧输出视频未被改写。早期试验脚本在 `legacy/`，旧输出视频在 `outputs/legacy_videos/`。
