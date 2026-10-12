@@ -1,13 +1,13 @@
 """Video annotation with explicit edits and traceable frame timestamps."""
 import argparse
-import csv
 import json
 from datetime import datetime
 from pathlib import Path
 
 import cv2
 
-from project_config import ANNOTATION_COLUMNS, DATA_DIR, FEATURE_COLUMNS, FEATURE_VERSION, SOP_PATH
+from annotation_data import make_annotation_row, write_annotation_csv
+from project_config import DATA_DIR, SOP_PATH
 from utils import HandProcessor
 
 DEFAULT_VIDEO_PATH = r'D:\sop_vibe\videos\input2.mp4'
@@ -45,26 +45,14 @@ class VideoAnnotator:
             self.paused = True
 
     def record(self, features, metadata):
-        row = {
-            'source_video': self.video_path, 'frame_idx': self.current_frame_idx,
-            'timestamp_s': self.current_frame_idx / self.fps, 'fps': self.fps,
-            'label': self.current_label, 'feature_version': FEATURE_VERSION,
-            **metadata,
-        }
-        row.update(zip(FEATURE_COLUMNS, features if features is not None else [0.0] * 126))
-        self.annotations[self.current_frame_idx] = row
+        self.annotations[self.current_frame_idx] = make_annotation_row(
+            self.video_path, self.current_frame_idx, self.fps, self.current_label, features, metadata)
 
     def save_data(self):
         if not self.annotations:
             print('没有已标注帧可保存。')
             return
-        self.output_csv_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.output_csv_path.with_suffix('.csv.tmp')
-        with temporary.open('w', newline='', encoding='utf-8-sig') as handle:
-            writer = csv.DictWriter(handle, fieldnames=ANNOTATION_COLUMNS)
-            writer.writeheader()
-            writer.writerows(self.annotations[idx] for idx in sorted(self.annotations))
-        temporary.replace(self.output_csv_path)
+        write_annotation_csv(self.output_csv_path, [self.annotations[idx] for idx in sorted(self.annotations)])
         print(f'已保存 {len(self.annotations)} 帧: {self.output_csv_path}')
 
     def run(self):

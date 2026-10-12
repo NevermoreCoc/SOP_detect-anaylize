@@ -6,11 +6,34 @@ import os
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from project_config import FEATURE_COLUMNS, FEATURE_VERSION, SEQUENCE_LENGTH, sample_due
+from project_config import ANNOTATION_COLUMNS, FEATURE_COLUMNS, FEATURE_VERSION, SEQUENCE_LENGTH, sample_due
 
 
 def video_id(value):
     return os.path.normcase(str(Path(value).resolve()))
+
+
+def make_annotation_row(source_video, frame_idx, fps, label, features, metadata):
+    """One annotation row; shared by key-press and time-table annotation."""
+    row = {
+        'source_video': source_video, 'frame_idx': frame_idx,
+        'timestamp_s': frame_idx / fps, 'fps': fps,
+        'label': label, 'feature_version': FEATURE_VERSION,
+        **metadata,
+    }
+    row.update(zip(FEATURE_COLUMNS, features if features is not None else [0.0] * len(FEATURE_COLUMNS)))
+    return row
+
+
+def write_annotation_csv(path, rows):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix('.csv.tmp')
+    with temporary.open('w', newline='', encoding='utf-8-sig') as handle:
+        writer = csv.DictWriter(handle, fieldnames=ANNOTATION_COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+    temporary.replace(path)
 
 
 def load_groups(data_dir):

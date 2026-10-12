@@ -36,6 +36,34 @@ MediaPipe 标注、LSTM 训练和推理统一使用项目根目录 `.venv`，RTM
 - 原来的两个 CSV 保留。它们没有时间/来源，无法可靠还原连续性，因此不进入新训练。
 - 手腕位置现在保存为辅助数据；当前 LSTM 仍只使用原来的 126 维手形特征。涉及工具、对象或区域的 SOP 需另行补充输入。
 
+## 按时间表标注（推荐）
+
+不必逐帧按键：填一张时间表，写明每一步的起止时间，脚本对视频跑 MediaPipe，生成与 `1_data_collector.py` 完全相同格式的 `annotation_*.csv`。
+
+时间表 CSV（UTF-8，可用 Excel 另存为 CSV）：
+
+```csv
+source_video,cycle,step_label,step_name,start_s,end_s
+D:\sop_vibe\videos\input3.mp4,1,1,,10.0,12.5
+D:\sop_vibe\videos\input3.mp4,1,,操作,12.5,18
+D:\sop_vibe\videos\input3.mp4,2,1,,0:31,0:33.2
+```
+
+上表只演示格式，不是实际步骤定义。
+
+- `step_label` 与 `step_name` 填其一即可；用名称时从 `config/sop.json` 的 `labels` 查标签，两者都填则必须一致。
+- 时间可写秒数（`12.5`）或 `分:秒`（`0:12.5`）。每段按左闭右开 `[start, end)` 换算成帧。
+- 同一视频的时间段不能重叠；`cycle` 记录属于第几轮，仅用于核对。
+- **没写进时间表的帧不会写入 CSV**，训练时自然切断序列，不会被当成空闲。需要训练"空闲"类，就把空闲时间段也写进表（标签 0）。
+- 相对视频路径以时间表所在目录为准，或用 `--video-dir` 指定。
+
+```powershell
+# 先只检查时间表和视频（不跑 MediaPipe）
+.\.venv\Scripts\python.exe timetable_annotator.py --timetable my_timetable.csv --dry-run
+# 正式生成，默认写到 data\annotation_timetable_<视频名>_<时间>.csv
+.\.venv\Scripts\python.exe timetable_annotator.py --timetable my_timetable.csv
+```
+
 ## 训练与离线推理
 
 训练至少需要两个不同视频，训练和验证视频都应覆盖已确认的背景和动作标签；建议多次独立操作、不同人员/批次的视频。同一视频切出的文件不能当作独立验证视频。周期边界和动作含义确认前，不训练实际 SOP 模型。
