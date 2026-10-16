@@ -32,6 +32,7 @@ class Step:
     requires_completion: bool = False
     prerequisites: tuple = ()
     measurement: dict | None = None   # {'value','unit','required_for_completion'}
+    infer_single_target: bool = False  # binding resolves location when only one target is bound
     min_duration_s: float | None = None
     max_duration_s: float | None = None
     label: int | None = None
@@ -305,8 +306,12 @@ def _assign(plan, occ, review):
     return None, 'ambiguous'
 
 
-def evaluate(plan, observations, source, start_s, end_s, closed=True):
-    """Assess one run (one cycle window of one source) against a plan snapshot."""
+def evaluate(plan, observations, source, start_s, end_s, closed=True, cycle_start_observed=True):
+    """Assess one run (one cycle window of one source) against a plan snapshot.
+
+    cycle_start_observed=False marks a window that starts mid-cycle: a missing
+    prerequisite may have happened before it, so it cannot be an order error.
+    """
     errors = validate_plan(plan)
     if errors:
         raise ValueError('；'.join(errors))
@@ -355,7 +360,7 @@ def evaluate(plan, observations, source, start_s, end_s, closed=True):
         current.append(piece)
     if current:
         spans.append(current)
-    blocking_gaps = False
+    blocking_gaps, blocking_starts = False, []
     for span in spans:
         # A contiguous unobserved span is tolerated only when a limit is
         # configured, it is short enough, and no step candidate hides in it.
@@ -363,10 +368,24 @@ def evaluate(plan, observations, source, start_s, end_s, closed=True):
         hint = any(p[3] for p in span)
         ok = plan.max_tolerated_gap_s is not None and not hint and length <= plan.max_tolerated_gap_s + EPS
         blocking_gaps = blocking_gaps or not ok
+        if not ok:
+            blocking_starts.append(span[0][0])
         for a, b, reason, _ in span:
             (tolerated if ok else uncertain).append({'start_s': a, 'end_s': b, 'reason': reason})
 
-    candidates = [o for o in selected if o.trusted and not o.idle and o.action is not None]
+    candidates, origin = [], {}
+    for o in selected:
+        if not o.trusted or o.idle or o.action is None:
+            continue
+        if o.target is None:
+            matches = [s for s in plan.steps if s.action == o.action and s.subject == o.subject]
+            if len(matches) == 1 and matches[0].infer_single_target and len(matches[0].targets) == 1:
+                inferred = replace(o, target=matches[0].targets[0])
+                origin[id(inferred)] = id(o)
+                if id(o) in clipped_ids:
+                    clipped_ids.add(id(inferred))
+                o = inferred
+        candidates.append(o)
     built = _build_occurrences(candidates, clipped_ids)
     kept = []
     for occ in built:
@@ -409,10 +428,12 @@ def evaluate(plan, observations, source, start_s, end_s, closed=True):
                             and (target is None or o.target in (None, target))]
                 unclear = any(o.completed is None or o.validity == 'uncertain_prerequisite'
                               or (target is not None and o.target is None) for o in relevant)
-                if unclear:
+                unseen = not cycle_start_observed or any(a < occ.start_s - EPS for a in blocking_starts)
+                if unclear or (unseen and not relevant):
                     if occ.validity == 'valid':
                         occ.validity = 'uncertain_prerequisite'
-                    occ.reasons.append(f'{occ.step.name}：前置操作完成证据不足')
+                    occ.reasons.append(f'{occ.step.name}：前置操作完成证据不足' if unclear
+                                       else f'{occ.step.name}：前置步骤{parent.name}可能发生在未观测时段')
                 else:
                     occ.validity = 'wrong_order'
                     occ.reasons.append(f'{occ.step.name}开始前未完成前置步骤：{parent.name}')
@@ -522,7 +543,7 @@ def evaluate(plan, observations, source, start_s, end_s, closed=True):
     decisions = {}
     for occ in built:
         for i, o in enumerate(occ.observations):
-            decisions[id(o)] = ('duplicate' if i and occ.decision in ('accepted', 'extra') else occ.decision,
+            decisions[origin.get(id(o), id(o))] = ('duplicate' if i and occ.decision in ('accepted', 'extra') else occ.decision,
                                 occ.step.key if occ.step else None)
     for entry in log:
         o = entry.pop('_obs', None)
@@ -631,6 +652,7 @@ def compile_recipe(recipe, binding, atoms):
                 key=c['id'], name=f"{card['title']} / {atoms[c['atom']]['name']}", action=c['atom'],
                 subject=c['subject'], targets=targets, coverage_targets=targets if req['type'] == 'coverage' else (),
                 required_units=req.get('count') if req['type'] == 'count' else None, requires_completion=True,
+                infer_single_target=True,
                 prerequisites=tuple(Prerequisite(tuple(d['from']), d['scope']) for d in c.get('requires', [])),
                 measurement=None if not measurement else {
                     'value': measurement.get('value'), 'unit': measurement.get('unit'),

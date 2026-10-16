@@ -92,6 +92,16 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(result['status'], 'PASS')
         self.assertEqual(result['tolerated_gaps'][0]['reason'], '未覆盖的时间段')
 
+    def test_prerequisite_possibly_in_unobserved_time_is_not_order_error(self):
+        no_tighten_b = [e for e in full_run() if not (e.action == 'label:2' and e.target == 'B')]
+        gap = self.run_plan(no_tighten_b)
+        self.assertNotIn('wrong_order', [i['type'] for i in gap['issues']])
+        self.assertEqual(gap['status'], 'INDETERMINATE')
+        observed = no_tighten_b + [Observation('v', 2, 3, None, idle=True)]
+        self.assertIn('wrong_order', [i['type'] for i in self.run_plan(observed)['issues']])
+        mid_cycle = evaluate(self.plan, observed, 'v', 0, 5, cycle_start_observed=False)
+        self.assertNotIn('wrong_order', [i['type'] for i in mid_cycle['issues']])
+
     def test_ambiguous_instances_are_rejected_at_validation(self):
         plan = Plan('x', (Step('a', 'a', 'mark', 'pen', ('A',), ('A',)), Step('b', 'b', 'mark', 'pen', ('A', 'B'), ('A', 'B'))))
         self.assertTrue(any('目标重叠' in e for e in validate_plan(plan)))

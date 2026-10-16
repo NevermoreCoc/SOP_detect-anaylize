@@ -65,8 +65,15 @@ def check_requirements(events, config, start_s, end_s):
     observations = [Observation(source, e.start_s, e.end_s, None if e.label is None else f'label:{e.label}',
                                 target=e.target_id, completed=e.completed, units=e.completed_units,
                                 status=e.status, label=e.label) for e in events]
+    # The accepted events are taken as the whole truth of this window: time
+    # between them is idle, so a missing prerequisite is an order error here.
+    covered = sorted((e.start_s, e.end_s) for e in events)
+    cursor = start_s
+    for a, b in covered + [(end_s, end_s)]:
+        if a > cursor:
+            observations.append(Observation(source, cursor, a, None, idle=True))
+        cursor = max(cursor, b)
     result = evaluate(plan, observations, source, start_s, end_s)
-    # Gaps between accepted events are the caller's concern, not missing evidence here.
-    uncertain = [u for u in result['uncertain_intervals'] if u['reason'] != '未覆盖的时间段']
+    uncertain = result['uncertain_intervals']
     issues = [i for i in result['issues'] if i['type'] != 'missing_step']
     return issues, uncertain, result['requirements']

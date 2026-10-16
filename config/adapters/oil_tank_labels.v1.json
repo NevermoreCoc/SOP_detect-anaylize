@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "sop.label_adapter.v1",
+  "id": "oil-tank-labels",
+  "version": 1,
+  "note": "config/sop.json 的业务标签到动作原子＋对象类型。位置来自事件 target_id，不编码在标签里；11/12 合并为同一个作标记原子。",
+  "evidenceLevel": "as_reported",
+  "idleLabels": [
+    0
+  ],
+  "labels": {
+    "1": {
+      "action": "inspect.orbit",
+      "subject": "hand"
+    },
+    "2": {
+      "action": "assemble.install",
+      "subject": "coupling_assembly"
+    },
+    "4": {
+      "action": "assemble.install",
+      "subject": "nut"
+    },
+    "5": {
+      "action": "assemble.install",
+      "subject": "indicator"
+    },
+    "6": {
+      "action": "fastener.tighten",
+      "subject": "fastener"
+    },
+    "7": {
+      "action": "fastener.tighten",
+      "subject": "fastener"
+    },
+    "8": {
+      "action": "surface.wipe",
+      "subject": "cleaning_pad"
+    },
+    "9": {
+      "action": "surface.air_clean",
+      "subject": "air_gun"
+    },
+    "10": {
+      "action": "assemble.install",
+      "subject": "seal"
+    },
+    "11": {
+      "action": "surface.mark",
+      "subject": "marker"
+    },
+    "12": {
+      "action": "surface.mark",
+      "subject": "marker"
+    },
+    "13": {
+      "action": "material.dispense",
+      "subject": "alcohol"
+    },
+    "14": {
+      "action": "tool.dip",
+      "subject": "paint_pen"
+    }
+  }
+}

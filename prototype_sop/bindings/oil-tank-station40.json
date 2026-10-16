@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "sop.binding.v1",
+  "id": "oil-tank-station40-reference",
+  "version": 1,
+  "recipeId": "oil-tank",
+  "station": "40工位（参考录像机位）",
+  "sources": [
+    {
+      "id": "station40-reference-video",
+      "kind": "video",
+      "videoSha256": "c588fdcebca03d91538302f7eb562f3dfeebe79c038c047a239cb80eea1b675a",
+      "note": "examples/input/40工位油箱组件.mp4"
+    }
+  ],
+  "roles": {
+    "body": [
+      "tank"
+    ],
+    "couplings": [
+      "coupling_A",
+      "coupling_B"
+    ],
+    "indicator": [
+      "indicator"
+    ],
+    "pad": [
+      "cleaning_pad"
+    ],
+    "seal": [
+      "tank_o_ring"
+    ],
+    "mount": [
+      "o_ring_mount"
+    ],
+    "paintContainer": [
+      "paint_can"
+    ],
+    "markingSites": [
+      "coupling_A",
+      "indicator",
+      "coupling_B"
+    ]
+  },
+  "targetNames": {
+    "tank": "油箱",
+    "coupling_A": "接头A",
+    "coupling_B": "接头B",
+    "indicator": "油位指示器",
+    "cleaning_pad": "百洁布",
+    "tank_o_ring": "油箱O型圈",
+    "o_ring_mount": "O型圈安装位置",
+    "paint_can": "红色油漆罐"
+  }
+}

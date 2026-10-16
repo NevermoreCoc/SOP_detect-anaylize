@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "sop.label_adapter.v1",
+  "id": "paint-step6-lstm",
+  "version": 1,
+  "note": "outputs/paint_temporal_trial_20261014_01 的工步6试训模型。模型标签0是“本工步准备”，不是空闲证据；该能力只登记为候选等级，输出不能直接成为完成证据。",
+  "evidenceLevel": "candidate",
+  "idleLabels": [],
+  "labels": {
+    "11": {
+      "action": "surface.mark",
+      "subject": "marker"
+    },
+    "12": {
+      "action": "surface.mark",
+      "subject": "marker"
+    },
+    "14": {
+      "action": "tool.dip",
+      "subject": "paint_pen"
+    }
+  }
+}
