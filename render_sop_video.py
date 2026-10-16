@@ -242,8 +242,7 @@ def main():
     parser.add_argument('--video', type=Path, default=ROOT / 'examples/input/40工位油箱组件.mp4')
     parser.add_argument('--detections', type=Path,
                         default=ROOT / 'outputs/paint_action_review_20261014_01/detections/detections.jsonl')
-    parser.add_argument('--truth', type=Path,
-                        default=ROOT / 'outputs/paint_action_review_20261014_01/reference/reviewed_events.csv')
+    parser.add_argument('--truth', type=Path, default=ROOT / 'data/step6_reference_v2/reviewed_events.csv')
     parser.add_argument('--rules-events', type=Path, default=ROOT / 'outputs/step6_atoms_dev_20261016/events.csv')
     parser.add_argument('--lstm-events', type=Path,
                         default=ROOT / 'outputs/paint_temporal_trial_20261014_01/candidate_events.csv')

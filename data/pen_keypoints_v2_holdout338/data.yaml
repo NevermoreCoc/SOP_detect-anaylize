@@ -1,0 +1,8 @@
+path: D:/hands_detection/data/pen_keypoints_v2_holdout338
+train: images/train
+val: images/val
+kpt_shape: [2, 3]
+flip_idx: [0, 1]
+names:
+  0: paint_pen_tip_visible
+  1: paint_pen_tip_hidden

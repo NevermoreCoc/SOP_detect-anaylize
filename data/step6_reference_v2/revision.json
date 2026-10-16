@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "derived_from": "outputs/paint_action_review_20261014_01/reference/reviewed_events.csv",
+  "derived_from_sha256": "1ab8761f5a23cebf00f0917503fee3de5983936ad56ae7cc0bafab156eb49ef3",
+  "change": [
+    {
+      "before": {
+        "source_video": "D:\\hands_detection\\examples\\input\\40工位油箱组件.mp4",
+        "start_s": "313.0",
+        "end_s": "323.1",
+        "label": "14",
+        "confidence": "",
+        "status": "manual",
+        "target_id": "",
+        "completed_units": "1",
+        "completed": "True"
+      },
+      "after": {
+        "source_video": "D:\\hands_detection\\examples\\input\\40工位油箱组件.mp4",
+        "start_s": "319.7",
+        "end_s": "323.1",
+        "label": "14",
+        "confidence": "",
+        "status": "manual",
+        "target_id": "",
+        "completed_units": "1",
+        "completed": "True"
+      }
+    }
+  ],
+  "reason": "用户2026-10-16确认：313.0～319.6秒是工人用笔尾戳油漆罐，不算蘸漆，忽略；319.7秒毛笔头到达罐口（逐帧核对319.5～319.8秒）。",
+  "automatic_action_recognition": false
+}

@@ -16,7 +16,9 @@ ATOMS_PATH = PROJECT / 'config/atoms/library.v1.json'
 ADAPTERS = PROJECT / 'config/adapters'
 REFERENCE = PROJECT / 'outputs/paint_action_review_20261014_01/reference'
 CANDIDATES = PROJECT / 'outputs/paint_temporal_trial_20261014_01/candidate_events.csv'
-MODES = {'manual_reference': ('oil_tank_labels.v1.json', REFERENCE / 'reviewed_events.csv', '本轮人工复核'),
+# Revision v2: 313.0–319.6 s was tail-poking the can, not dipping (user, 2026-10-16).
+REVIEWED = PROJECT / 'data/step6_reference_v2/reviewed_events.csv'
+MODES = {'manual_reference': ('oil_tank_labels.v1.json', REVIEWED, '本轮人工复核'),
          'lstm_candidate': ('paint_step6_lstm.v1.json', CANDIDATES, 'LSTM候选')}
 
 
