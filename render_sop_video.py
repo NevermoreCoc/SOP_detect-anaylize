@@ -1,0 +1,226 @@
+"""Render a review video: detections, step-6 rule facts, evidence lanes and SOP status over time.
+
+For human review only. Boxes come from saved detection samples (held at most
+one sample interval); the SOP status panel is judged by the shared kernel from
+the chosen trusted evidence. Candidate lanes are shown but never complete steps.
+"""
+import argparse
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+from project_config import ROOT
+from prototype_sop import platform_api
+from sop_analysis import read_events
+from step6_atoms import coupling_identities, dip_fact, load_rules, mark_fact
+
+PANEL_W, LANE_H = 470, 26
+FONT = next((f for f in ('C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/simhei.ttf') if Path(f).exists()), None)
+ACTION_NAMES = {14: '蘸漆', 11: '接头标记', 12: '指示器标记'}
+ACTION_COLORS = {14: (66, 133, 244), 11: (245, 145, 30), 12: (200, 90, 200)}
+TARGET_NAMES = {'coupling_A': '接头A', 'coupling_B': '接头B', 'indicator': '指示器', None: '位置未知'}
+STATUS_NAMES = {'complete': '已完成', 'review': '待复核', 'partial': '部分完成', 'missing': '缺失',
+                'unknown': '无法观测', 'waiting': '未开始'}
+
+
+def active(events, t):
+    return [e for e in events if e.start_s <= t < e.end_s and e.label in ACTION_NAMES]
+
+
+def lane_spans(events, start_s, end_s, width):
+    """Pixel spans [(x0, x1, label)] for action events within the window."""
+    spans = []
+    for e in events:
+        if e.label not in ACTION_NAMES or e.end_s <= start_s or e.start_s >= end_s:
+            continue
+        x0 = (max(e.start_s, start_s) - start_s) / (end_s - start_s) * width
+        x1 = (min(e.end_s, end_s) - start_s) / (end_s - start_s) * width
+        spans.append((int(round(x0)), max(int(round(x0)) + 1, int(round(x1))), e.label))
+    return spans
+
+
+def sample_at(samples, times, t, hold):
+    index = int(np.searchsorted(times, t + 1e-6)) - 1
+    if index < 0 or t - times[index] > hold:
+        return None
+    return samples[index]
+
+
+def class_names():
+    manifest = json.loads((ROOT / 'data/object_fullframe_v3/training_ready/manifest.json').read_text(encoding='utf-8'))
+    return {c['name']: c['display_name'] for c in manifest['classes']}
+
+
+def status_series(start_s, end_s, step):
+    """Kernel status of the step-6 card from the manual reference, every `step` seconds."""
+    recipe = json.loads((ROOT / 'prototype_sop/recipes/oil-tank.json').read_text(encoding='utf-8'))
+    binding = json.loads((ROOT / 'prototype_sop/bindings/oil-tank-station40.json').read_text(encoding='utf-8'))
+    stream = platform_api.reference(binding, 'manual_reference')
+    series = []
+    for t in np.arange(start_s, end_s + 1e-6, step):
+        seen = [o for o in stream['observations'] if o['end_s'] <= t]
+        run = {**stream['run'], 'start_s': start_s, 'end_s': max(t, start_s + 1e-3), 'closed': False}
+        result = platform_api.evaluate_run(recipe, binding, run, seen)
+        card = next(c for c in result['cards'] if c['id'] == 'mark')
+        series.append((float(t), card))
+    return series
+
+
+def draw_frame(frame, t, sample, rules, names, lanes, series, start_s, end_s, font, small):
+    h, w = frame.shape[:2]
+    canvas = Image.new('RGB', (w + PANEL_W, h), (250, 250, 252))
+    canvas.paste(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), (0, 0))
+    d = ImageDraw.Draw(canvas)
+    facts = None
+    if sample is not None:
+        preds = sample['predictions']
+        identities = {tuple(box): name for box, name in coupling_identities(preds, rules)}
+        in_mouth = dip_fact(preds, rules)
+        facts = (in_mouth, mark_fact(preds, rules))
+        can = next((p['bbox_xyxy'] for p in sorted(preds, key=lambda p: -p['confidence'])
+                    if p['class_name'] == rules['classes']['can']), None)
+        if can:
+            mouth = [can[0], can[1], can[2], (can[1] + can[3]) / 2]
+            d.rectangle(mouth, outline=(255, 210, 0), width=3)
+        for p in preds:
+            x0, y0, x1, y1 = p['bbox_xyxy']
+            color = (180, 180, 180)
+            if p['class_name'] == rules['classes']['pen']:
+                color = (40, 200, 90) if in_mouth else (255, 255, 255)
+            elif p['class_name'] in rules['classes']['couplings']:
+                color = (245, 145, 30)
+            elif p['class_name'] == rules['classes']['indicator']:
+                color = (200, 90, 200)
+            d.rectangle([x0, y0, x1, y1], outline=color, width=2)
+            label = names.get(p['class_name'], p['class_name'])
+            if tuple(p['bbox_xyxy']) in identities:
+                label += ' ' + TARGET_NAMES[identities[tuple(p['bbox_xyxy'])]]
+            d.text((x0 + 2, max(0, y0 - 18)), f'{label} {p["confidence"]:.2f}', fill=color, font=small,
+                   stroke_width=2, stroke_fill=(0, 0, 0))
+    x, y = w + 18, 16
+    d.text((x, y), f'{int(t // 60):02d}:{t % 60:05.2f}  油箱工步6 回看', fill=(30, 40, 60), font=font)
+    y += 36
+    d.text((x, y), f'检测框：{"%.1f 秒的检测样本" % sample["source_time_s"] if sample else "本时刻无检测"}', fill=(100, 110, 125), font=small)
+    y += 30
+    if facts:
+        state = {True: '是', False: '否', None: '未检测到笔或罐'}[facts[0]]
+        on, kind, ident = facts[1]
+        touch = '否' if on is False else ('无法判断' if on is None else TARGET_NAMES.get(ident, '位置未知'))
+        d.text((x, y), f'笔框在罐口区域：{state}', fill=(40, 120, 70) if facts[0] else (60, 60, 60), font=small)
+        d.text((x, y + 24), f'笔框接触目标：{touch}', fill=(60, 60, 60), font=small)
+    y += 62
+    for title, events, note in lanes:
+        now = active(events, t)
+        text = '、'.join(ACTION_NAMES[e.label] + ('' if e.label == 14 else '·' + TARGET_NAMES.get(e.target_id, e.target_id))
+                        for e in now) or '—'
+        d.text((x, y), f'{title}：{text}', fill=(30, 40, 60), font=small)
+        d.text((x, y + 22), note, fill=(130, 135, 150), font=small)
+        y += 52
+    status = next((card for ts, card in reversed(series) if ts <= t + 1e-6), None)
+    if status:
+        y += 6
+        d.text((x, y), f'SOP核对：{STATUS_NAMES[status["status"]]}', fill=(30, 40, 60), font=font)
+        d.text((x, y + 30), '依据人工复核，动作结束后计入', fill=(130, 135, 150), font=small)
+        y += 58
+        for c in status['checks']:
+            if c['requirement']['type'] == 'count':
+                line = f'蘸漆 {c["units"]}/{c["requirement"]["count"]} 次 · {STATUS_NAMES[c["status"]]}'
+            else:
+                covered = '、'.join(TARGET_NAMES.get(v, v) for v in c['covered']) or '无'
+                line = f'标记 {len(c["covered"])}/{len(c["targets"])} 处（{covered}）· {STATUS_NAMES[c["status"]]}'
+            d.text((x, y), line, fill=(60, 60, 60), font=small)
+            y += 24
+            if c['status'] != 'complete' and c['reasons']:
+                reason = c['reasons'][-1].split('：', 1)[-1]
+                for k in range(0, len(reason), 24):
+                    d.text((x + 12, y), reason[k:k + 24], fill=(150, 100, 30), font=small)
+                    y += 22
+    lane_w = PANEL_W - 36
+    y = h - 30 - LANE_H * len(lanes) - 40
+    d.text((x, y), f'时间轴 {start_s:.0f}–{end_s:.0f}秒  蓝蘸漆 橙接头 紫指示器', fill=(100, 110, 125), font=small)
+    y += 28
+    for title, events, _ in lanes:
+        d.text((x, y + 3), title[:4], fill=(60, 60, 60), font=small)
+        d.rectangle([x + 70, y, x + 70 + lane_w - 70, y + LANE_H - 6], fill=(232, 235, 241))
+        for x0, x1, label in lane_spans(events, start_s, end_s, lane_w - 70):
+            d.rectangle([x + 70 + x0, y, x + 70 + x1, y + LANE_H - 6], fill=ACTION_COLORS[label])
+        y += LANE_H
+    cursor = x + 70 + (t - start_s) / (end_s - start_s) * (lane_w - 70)
+    d.line([cursor, y - LANE_H * len(lanes) - 2, cursor, y], fill=(220, 40, 40), width=2)
+    d.text((x, h - 26), '规则与LSTM为候选证据，不计入完成', fill=(150, 100, 30), font=small)
+    return cv2.cvtColor(np.asarray(canvas), cv2.COLOR_RGB2BGR)
+
+
+def render(args):
+    rules = load_rules(args.rules)
+    samples = sorted((json.loads(l) for l in args.detections.read_text(encoding='utf-8').splitlines() if l.strip()),
+                     key=lambda s: s['source_time_s'])
+    times = np.array([s['source_time_s'] for s in samples])
+    hold = float(np.median(np.diff(times))) * 1.5 if len(times) > 1 else 0.2
+    lanes = [('人工依据', read_events(args.truth), '人工逐帧复核，当前录像的参考'),
+             ('规则候选', read_events(args.rules_events), 'step6_atoms：罐口进出过程、接头身份'),
+             ('LSTM候选', read_events(args.lstm_events), '工步6试训模型，候选等级')]
+    series = status_series(args.start, args.end, 0.5)
+    font = ImageFont.truetype(FONT, 22) if FONT else ImageFont.load_default()
+    small = ImageFont.truetype(FONT, 17) if FONT else ImageFont.load_default()
+    cap = cv2.VideoCapture(str(args.video))
+    if not cap.isOpened():
+        raise ValueError(f'无法打开视频: {args.video}')
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    size = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) + PANEL_W, int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
+    args.output.mkdir(parents=True, exist_ok=True)
+    writers = [cv2.VideoWriter(str(args.output / 'sop_review.webm'), cv2.VideoWriter_fourcc(*'VP80'), fps, size),
+               cv2.VideoWriter(str(args.output / 'sop_review.mp4'), cv2.VideoWriter_fourcc(*'mp4v'), fps, size)]
+    written, previous = 0, -1.0
+    while True:
+        if not cap.grab():
+            break
+        t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
+        if t < previous - 1e-6:
+            raise ValueError('视频时间戳倒退')
+        previous = t
+        if t < args.start:
+            continue
+        if t >= args.end:
+            break
+        ok, frame = cap.retrieve()
+        if not ok:
+            raise ValueError('读帧失败')
+        image = draw_frame(frame, t, sample_at(samples, times, t, hold), rules, class_names(), lanes, series,
+                           args.start, args.end, font, small)
+        for writer in writers:
+            writer.write(image)
+        written += 1
+    cap.release()
+    for writer in writers:
+        writer.release()
+    return written
+
+
+def main():
+    parser = argparse.ArgumentParser(description='生成工步6检测与SOP核对回看视频（人工复核用）')
+    parser.add_argument('--video', type=Path, default=ROOT / 'examples/input/40工位油箱组件.mp4')
+    parser.add_argument('--detections', type=Path,
+                        default=ROOT / 'outputs/paint_action_review_20261014_01/detections/detections.jsonl')
+    parser.add_argument('--truth', type=Path,
+                        default=ROOT / 'outputs/paint_action_review_20261014_01/reference/reviewed_events.csv')
+    parser.add_argument('--rules-events', type=Path, default=ROOT / 'outputs/step6_atoms_dev_20261016/events.csv')
+    parser.add_argument('--lstm-events', type=Path,
+                        default=ROOT / 'outputs/paint_temporal_trial_20261014_01/candidate_events.csv')
+    parser.add_argument('--rules', type=Path, default=ROOT / 'config/step6_atom_rules.v1.json')
+    parser.add_argument('--start', type=float, default=310)
+    parser.add_argument('--end', type=float, default=355)
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        count = render(args)
+    except (ValueError, OSError, KeyError) as error:
+        parser.error(str(error))
+    print(f'已写入 {count} 帧：{(args.output / "sop_review.webm").resolve()}')
+
+
+if __name__ == '__main__':
+    main()
