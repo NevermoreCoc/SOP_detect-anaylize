@@ -83,8 +83,8 @@ def is_action(event, idle_labels):
     return event.label is not None and event.label not in idle_labels
 
 
-def trusted_prediction(event, threshold):
-    return event.status in ('manual', 'rule') or (
+def trusted_prediction(event, threshold, include_candidates=False):
+    return event.status in ('manual', 'rule') or (include_candidates and event.status == 'candidate') or (
         event.status == 'predicted' and event.confidence is not None and event.confidence >= threshold)
 
 
@@ -101,10 +101,11 @@ def clip(events, start_s, end_s):
     return [e for e in events if e.end_s > start_s and e.start_s < end_s]
 
 
-def score_events(truth, predictions, adapter=None, idle_labels=(0,), threshold=0.7, min_iou=0.3):
+def score_events(truth, predictions, adapter=None, idle_labels=(0,), threshold=0.7, min_iou=0.3,
+                 include_candidates=False):
     """One-to-one temporal matching per action key, greedy by IoU."""
     truth = [e for e in truth if is_action(e, idle_labels) and event_key(e, adapter)]
-    trusted = [e for e in predictions if trusted_prediction(e, threshold)]
+    trusted = [e for e in predictions if trusted_prediction(e, threshold, include_candidates)]
     preds = [e for e in trusted if is_action(e, idle_labels) and event_key(e, adapter)]
     keys = sorted({event_key(e, adapter) for e in truth + preds})
     per_key, matched_all = [], []
@@ -144,7 +145,7 @@ def score_events(truth, predictions, adapter=None, idle_labels=(0,), threshold=0
             if b > cursor:
                 seen += b - max(a, cursor)
                 cursor = b
-    return {'per_key': per_key, 'min_iou': min_iou, 'threshold': threshold,
+    return {'per_key': per_key, 'min_iou': min_iou, 'threshold': threshold, 'include_candidates': include_candidates,
             'unknown_rate': 1 - seen / action_time if action_time else None,
             'truth_events': len(truth), 'predicted_events': len(preds),
             'matched_events': len(matched_all)}
@@ -183,7 +184,8 @@ def write_report(result, output):
     events = result['events']
     lines = [f'# 识别评测：{role}', '', f"视频指纹：`{result['video_sha256'][:16]}…`；范围 {result['start_s']}–{result['end_s']} 秒",
              f"泄漏检查：{result['leak_check']['message']}", '',
-             f"匹配规则：同一动作、时间交并比 ≥ {events['min_iou']}；模型预测置信度 ≥ {events['threshold']} 才计入。",
+             f"匹配规则：同一动作、时间交并比 ≥ {events['min_iou']}；模型预测置信度 ≥ {events['threshold']} 才计入"
+             + ("；候选等级事件也计入（评测候选能力本身）。" if events.get('include_candidates') else "。"),
              f"真值动作 {events['truth_events']} 个，计入预测 {events['predicted_events']} 个，一一匹配 {events['matched_events']} 个；"
              f"真值动作时间中模型无可信输出的比例（未知率）{fmt(events['unknown_rate'])}。", '',
              '| 动作 | 真值 | 预测 | 匹配 | 漏检 | 误报 | 起点误差均值/最大(秒) | 终点误差均值/最大(秒) | 位置 正确/缺失/错误 |',
@@ -229,7 +231,8 @@ def run(args):
     result = {'role': args.role, 'video_sha256': video_sha, 'start_s': start, 'end_s': end, 'leak_check': leak,
               'truth_file': str(args.truth), 'prediction_file': str(args.predictions),
               'events': score_events(clip(truth, start, end), clip(predictions, start, end), adapter, idle,
-                                     config.get('confidence_threshold', 0.7), args.min_iou)}
+                                     config.get('confidence_threshold', 0.7), args.min_iou,
+                                     getattr(args, 'include_candidates', False))}
     if args.cycles:
         result['cycles'] = score_cycles(truth, predictions, config, source, read_cycles(args.cycles))
     write_report(result, args.output)
@@ -248,6 +251,7 @@ def main():
     parser.add_argument('--end', type=float)
     parser.add_argument('--min-iou', type=float, default=0.3)
     parser.add_argument('--role', choices=['development', 'acceptance'], default='development')
+    parser.add_argument('--include-candidates', action='store_true', help='把 candidate 状态的事件计入预测，用于评测候选能力')
     parser.add_argument('--lineage', action='append', help='训练谱系文件的 glob（相对项目目录），可重复')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()

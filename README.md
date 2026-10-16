@@ -78,6 +78,21 @@
 
 当前录像上的开发诊断（`outputs/eval_step6_lstm_20261016/report.md`，工步6 LSTM候选对照人工依据）：6个真值动作全部有时间匹配，但模型输出16段，10段为碎片或误报；起点平均晚约1秒，标记终点最多晚2.9秒；所有标记均无位置。该视频参与了训练，这不是准确率。新录像到位后用同一命令以 `acceptance` 角色评测。
 
+## 工步6规则式候选证据（2026-10-16）
+
+`step6_atoms.py` 由逐帧物体检测（`detections.jsonl`）生成蘸漆与标记的候选事件，规则在 `config/step6_atom_rules.v1.json`：
+
+- 蘸漆（用户确认）：笔框伸进罐框上半部（罐口）。不设停留秒数，要求看到一次完整过程：先在区域外，再连续进入，再连续离开。“连续”按时间连续的帧计（`debounceFrames`，只去单帧抖动）；检测丢失的帧不进入也不离开，并打断去抖计数。可选 `minOverlapOfCan` 附加重叠比例，默认不启用。
+- 接头身份（用户选择先试）：两个接头与油位指示器同帧可见时，靠近指示器的为A，另一个为B；否则身份未知。零件几何关系待新录像核实。
+- 标记：按笔框与接头／指示器框重叠生成框架事件，不声明完成（用户决定先做框架）。
+- 所有输出状态为 `candidate`，判定内核不把它作为完成证据；评测时用 `evaluate_recognition.py --include-candidates`。
+
+当前录像的开发诊断（`outputs/eval_step6_atoms_20261016/report.md`，检测器训练用过此区间，不是准确率）：3次蘸漆全部识别，起点误差≤0.2秒、终点≤1.1秒，另有1次误报（332.1～332.9秒标记指示器期间笔框经过罐口）；标记只匹配1/3，指示器标记期间多数帧检测不到笔，接头B身份按规则解析正确。
+
+```powershell
+.\.venv\Scripts\python.exe step6_atoms.py --detections 检测.jsonl --video 原视频路径 --start 310 --end 355 --output outputs\step6_new
+```
+
 ## YOLO11n小样本试训
 
 已完成首轮零件／工具模型试训：3张图片、27个框、13类对象，CPU训练60轮，保留YOLO11n预训练骨干的前10层。报告在 `outputs/detector_trial_20261013_02/report.md`，试训权重在同目录的 `fit/weights/last.pt`。第一次尝试因进度回调格式不兼容在第1轮后中断，保留在 `outputs/detector_trial_20261013_01`。

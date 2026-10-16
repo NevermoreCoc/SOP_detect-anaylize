@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "sop.step6_atom_rules.v1",
+  "version": 1,
+  "note": "工步6蘸漆／标记的规则式候选证据。输出一律为候选等级，在新录像独立评测前不作为完成证据。",
+  "classes": {
+    "pen": "paint_pen",
+    "can": "red_paint_can",
+    "couplings": ["coupling_with_plug_and_nut", "coupling_with_plug"],
+    "indicator": "level_indicator"
+  },
+  "debounceFrames": 2,
+  "debounceNote": "去抖：进入或离开都要连续至少这么多帧，按帧而非秒计，用于去掉单帧检测抖动，与操作速度无关。",
+  "dip": {
+    "region": "can_upper_half",
+    "regionNote": "用户2026-10-16确认：笔框伸进罐框上半部（罐口）。检测器框不出笔头，以笔框近似。",
+    "minOverlapOfCan": null,
+    "minOverlapNote": "可选附加条件：笔框与整个罐框的重叠面积占罐框面积的最小比例；null为不启用。",
+    "durationRule": "完整过程：先看到笔在区域外，再连续进入，再连续离开；不设秒数。用户2026-10-16要求不写死停留时长。"
+  },
+  "mark": {
+    "contact": "box_overlap",
+    "evidenceNote": "用户2026-10-16决定先做框架，标记结果只作候选、判待复核，等补充短笔／笔头样本后再评测。"
+  },
+  "identity": {
+    "rule": "nearer_to_indicator",
+    "nearer": "coupling_A",
+    "farther": "coupling_B",
+    "note": "用户2026-10-16选择以油位指示器作参照：靠近指示器的接头为A，另一个为B。只在两个接头与指示器同帧可见时解析，否则身份未知。零件几何关系待新录像核实。"
+  },
+  "labels": {"dip": 14, "markCoupling": 11, "markIndicator": 12}
+}

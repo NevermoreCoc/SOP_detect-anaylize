@@ -15,7 +15,8 @@ from sop_kernel import compile_legacy, evaluate, legacy_observation
 from sop_requirements import validate_requirements
 
 # "rule" comes from the region rule recognizer and is trusted like a manual label.
-EVENT_STATUSES = {"manual", "rule", "predicted", "no_hand", "unknown", "warming_up"}
+# "candidate" is evidence from a capability not yet independently evaluated: never trusted.
+EVENT_STATUSES = {"manual", "rule", "predicted", "candidate", "no_hand", "unknown", "warming_up"}
 
 
 @dataclass(frozen=True)
