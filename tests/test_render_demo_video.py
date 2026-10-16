@@ -1,7 +1,7 @@
 """Demo video state logic: banner text, current event and progress chips (no video)."""
 import unittest
 
-from render_demo_video import banner_text, chip_states, current
+from render_demo_video import banner_text, chip_states, current, key_moment
 from sop_analysis import Event
 
 SPEC = {'banner': {'14': '工步6 · 蘸漆', '11': '工步6 · 接头作紧固标识'}, 'countLabel': 14, 'showTarget': {'11': True},
@@ -29,6 +29,11 @@ class DemoStateTests(unittest.TestCase):
         self.assertEqual(chip_states(SPEC, EVENTS, 3.2), ['done', 'active', 'manual', 'review'])
         # A candidate never turns green, only "待确认".
         self.assertEqual(chip_states(SPEC, EVENTS, 5), ['done', 'candidate', 'manual', 'review'])
+
+    def test_key_frame_from_longest_event(self):
+        node = {'labels': [11]}
+        self.assertEqual(key_moment(node, EVENTS), 3.5)
+        self.assertIsNone(key_moment({'labels': [5]}, EVENTS))
 
 
 if __name__ == '__main__':

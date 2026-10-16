@@ -92,12 +92,12 @@ def chip_states(spec, events, t):
 
 
 def key_moment(node, events):
-    """Time to capture a node's key frame: the middle of its first (preferably completed) event."""
+    """Time to capture a node's key frame: the middle of its longest event (the most sustained evidence)."""
     matches = node_events(node, events)
     if not matches:
         return None
-    first = min(matches, key=lambda x: (x[0].completed is not True, x[0].start_s))[0]
-    return (first.start_s + first.end_s) / 2
+    longest = max(matches, key=lambda x: (x[0].end_s - x[0].start_s, -x[0].start_s))[0]
+    return (longest.start_s + longest.end_s) / 2
 
 
 def crop_box(sample, classes, size, aspect, margin=40):

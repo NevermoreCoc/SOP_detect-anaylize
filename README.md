@@ -109,6 +109,14 @@
 .\.venv\Scripts\python.exe step6_atoms.py --detections 检测.jsonl --video 原视频路径 --start 310 --end 355 --output outputs\step6_new
 ```
 
+## 工步识别演示视频（2026-10-16）
+
+`render_demo_video.py --spec config/demo_full_cycle.json` 生成整轮演示：左侧视频顶部显示当前识别的工步及证据等级，只框当前工步相关物体；右侧列出13个工步节点，识别到后附关键帧（该工步最长一段的中间时刻）与时间，未检测到、未识别（两圈检查，待复核）、需人工确认（指示器标记）均如实显示。工步6单独版本用 `config/demo_step6.json`。
+
+数据来源：`extract_video_facts.py` 一次顺序读帧提取每秒10帧的检测、MediaPipe手部与笔头关键点；`step_rules.py`（`config/step_rules_oil_tank.v1.json`）按“手里拿着什么”给其他工步候选；工步6蘸漆用笔头关键点v2。全部来自同一录像的训练回看与规则候选，不是验收结果。
+
+与整轮人工候选时间表粗对照（开发诊断）：螺母、清洁O型圈、安装O型圈命中且误报少；安装指示器、倒酒精、气枪命中但有误报；紧固指示器误报多（16段中13段不在对应区间）；紧固接头、安装接头组件未识别。
+
 ## YOLO11n小样本试训
 
 已完成首轮零件／工具模型试训：3张图片、27个框、13类对象，CPU训练60轮，保留YOLO11n预训练骨干的前10层。报告在 `outputs/detector_trial_20261013_02/report.md`，试训权重在同目录的 `fit/weights/last.pt`。第一次尝试因进度回调格式不兼容在第1轮后中断，保留在 `outputs/detector_trial_20261013_01`。
