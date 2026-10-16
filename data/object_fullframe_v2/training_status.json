@@ -1,0 +1,59 @@
+{
+  "training_runs": [
+    {
+      "id": 1,
+      "freeze_layers": 10,
+      "epochs": 80,
+      "train_images": 31,
+      "train_boxes": 291,
+      "training_fit_matches": 290,
+      "diagnostic_counts": {
+        "ground_truth": 28,
+        "matched": 22,
+        "missed": 6,
+        "extra_predictions": 1
+      },
+      "diagnostic_errors": {
+        "matched": 22,
+        "localization_deviation": 1,
+        "class_mismatch": 0,
+        "missing_without_near_prediction": 5,
+        "duplicate_predictions": 0,
+        "unassociated_predictions": 0
+      },
+      "weights": "D:\\hands_detection\\outputs\\detector_fullframe_20261014_01\\fit\\weights\\last.pt",
+      "weights_sha256": "ffd645c8f73dce1a33687daab10b0ce93d3a59ea8adefa783a0ae748819fc270",
+      "seed_manifest_sha256": "1494330cd91c6b9e09a5f5013ce1e21377a14509f33afaaf1407bc156590efc0"
+    },
+    {
+      "id": 2,
+      "freeze_layers": 4,
+      "epochs": 80,
+      "train_images": 31,
+      "train_boxes": 291,
+      "training_fit_matches": 288,
+      "diagnostic_counts": {
+        "ground_truth": 28,
+        "matched": 21,
+        "missed": 7,
+        "extra_predictions": 1
+      },
+      "diagnostic_errors": {
+        "matched": 21,
+        "localization_deviation": 1,
+        "class_mismatch": 0,
+        "missing_without_near_prediction": 6,
+        "duplicate_predictions": 0,
+        "unassociated_predictions": 0
+      },
+      "weights": "D:\\hands_detection\\outputs\\detector_fullframe_20261014_02\\fit\\weights\\last.pt",
+      "weights_sha256": "a65f9419f374540f6f8e33895108c660a7ba79eb172e8d3349f79425e1e5aab9",
+      "seed_manifest_sha256": "1494330cd91c6b9e09a5f5013ce1e21377a14509f33afaaf1407bc156590efc0"
+    }
+  ],
+  "selected_review_trial": 1,
+  "production_ready": false,
+  "data_manifest_sha256": "1494330cd91c6b9e09a5f5013ce1e21377a14509f33afaaf1407bc156590efc0",
+  "summary_report": "D:\\hands_detection\\outputs\\detector_fullframe_summary_20261014\\report.md",
+  "note": "数据清单中的未训练说明是导出时状态；本文件记录后续训练，原标签与清单保持不变。"
+}

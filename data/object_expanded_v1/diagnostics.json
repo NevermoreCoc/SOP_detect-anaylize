@@ -1,0 +1,165 @@
+{
+  "role": "same_recording_class_scoped_diagnostic",
+  "independent_test": false,
+  "selection_note": "针对第一轮已发现的问题挑选；同录像且部分时间邻近，不能据此估计泛化准确率。",
+  "annotation_origin": "assistant_manual_visual_review",
+  "classes": [
+    {
+      "id": 0,
+      "name": "tank",
+      "display_name": "油箱"
+    },
+    {
+      "id": 1,
+      "name": "coupling_with_plug",
+      "display_name": "接头+堵头"
+    },
+    {
+      "id": 2,
+      "name": "coupling_with_plug_and_nut",
+      "display_name": "接头+堵头+螺母"
+    },
+    {
+      "id": 3,
+      "name": "tank_o_ring",
+      "display_name": "O型圈（油箱用）"
+    },
+    {
+      "id": 4,
+      "name": "nut",
+      "display_name": "螺母"
+    },
+    {
+      "id": 5,
+      "name": "torque_wrench",
+      "display_name": "力矩扳手"
+    },
+    {
+      "id": 6,
+      "name": "air_gun",
+      "display_name": "气枪"
+    },
+    {
+      "id": 7,
+      "name": "cleaning_pad",
+      "display_name": "百洁布"
+    },
+    {
+      "id": 8,
+      "name": "silicone_grease_container",
+      "display_name": "硅脂盒"
+    },
+    {
+      "id": 9,
+      "name": "indicator_o_ring",
+      "display_name": "O型圈（油位指示器用）"
+    },
+    {
+      "id": 10,
+      "name": "level_indicator",
+      "display_name": "油位指示器"
+    },
+    {
+      "id": 11,
+      "name": "indicator_fixture",
+      "display_name": "油位指示器工装"
+    },
+    {
+      "id": 12,
+      "name": "alcohol_bottle",
+      "display_name": "酒精瓶"
+    }
+  ],
+  "images": [
+    {
+      "image": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0248.00.jpg",
+      "image_sha256": "e7d8df7e8128f28cf1de0e703504a23b3f29e0a6121c92fbf70a36bf41d773ab",
+      "source_time_seconds": 248,
+      "class_scope": [
+        5
+      ],
+      "objects": [
+        {
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            268,
+            34,
+            318,
+            362
+          ],
+          "yolo_xywh": [
+            0.5386029411764706,
+            0.20625,
+            0.09191176470588236,
+            0.3416666666666667
+          ],
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "note": "仅评估力矩扳手：竖直、握持遮挡。"
+    },
+    {
+      "image": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0334.00.jpg",
+      "image_sha256": "01aafcff38283cec4345a74c8aa988244c2d09ff2dbe8b56cf525ed182544646",
+      "source_time_seconds": 334,
+      "class_scope": [
+        0
+      ],
+      "objects": [
+        {
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            119,
+            236,
+            404,
+            412
+          ],
+          "yolo_xywh": [
+            0.4806985294117647,
+            0.3375,
+            0.5238970588235294,
+            0.18333333333333332
+          ],
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "note": "仅评估油箱：真实油箱与帽子同时出现，用于检查帽子误检。"
+    },
+    {
+      "image": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0186.00.jpg",
+      "image_sha256": "d73074d4876a6e9110860b1fd6cdac24b72849cc1cea7c862ec193825717d43d",
+      "source_time_seconds": 186,
+      "class_scope": [
+        12
+      ],
+      "objects": [
+        {
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            0,
+            392,
+            77,
+            657
+          ],
+          "yolo_xywh": [
+            0.07077205882352941,
+            0.5463541666666667,
+            0.14154411764705882,
+            0.2760416666666667
+          ],
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "note": "仅评估酒精瓶：画面左边缘的局部瓶体，遮挡及截断。"
+    }
+  ]
+}

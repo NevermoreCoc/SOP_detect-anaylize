@@ -1,0 +1,621 @@
+{
+  "source": "D:\\hands_detection\\图像标注_紧固标识",
+  "format": "VOC pixel boxes → YOLO normalized xywh",
+  "coordinate_note": "保留XML像素边界值，不自动平移坐标或改动原始标注",
+  "classes": [
+    {
+      "id": 0,
+      "name": "tank",
+      "display_name": "油箱"
+    },
+    {
+      "id": 1,
+      "name": "coupling_with_plug",
+      "display_name": "接头+堵头"
+    },
+    {
+      "id": 2,
+      "name": "coupling_with_plug_and_nut",
+      "display_name": "接头+堵头+螺母"
+    },
+    {
+      "id": 3,
+      "name": "tank_o_ring",
+      "display_name": "O型圈（油箱用）"
+    },
+    {
+      "id": 4,
+      "name": "nut",
+      "display_name": "螺母"
+    },
+    {
+      "id": 5,
+      "name": "torque_wrench",
+      "display_name": "力矩扳手"
+    },
+    {
+      "id": 6,
+      "name": "air_gun",
+      "display_name": "气枪"
+    },
+    {
+      "id": 7,
+      "name": "cleaning_pad",
+      "display_name": "百洁布"
+    },
+    {
+      "id": 8,
+      "name": "silicone_grease_container",
+      "display_name": "硅脂盒"
+    },
+    {
+      "id": 9,
+      "name": "indicator_o_ring",
+      "display_name": "O型圈（油位指示器用）"
+    },
+    {
+      "id": 10,
+      "name": "level_indicator",
+      "display_name": "油位指示器"
+    },
+    {
+      "id": 11,
+      "name": "indicator_fixture",
+      "display_name": "油位指示器工装"
+    },
+    {
+      "id": 12,
+      "name": "alcohol_bottle",
+      "display_name": "酒精瓶"
+    },
+    {
+      "id": 13,
+      "name": "red_paint_can",
+      "display_name": "红色油漆罐"
+    },
+    {
+      "id": 14,
+      "name": "paint_pen",
+      "display_name": "油漆笔"
+    }
+  ],
+  "accepted": [
+    {
+      "image": "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0314.00.jpg",
+      "annotation": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0314.00.xml",
+      "width": 544,
+      "height": 960,
+      "objects": [
+        {
+          "source_object_index": 1,
+          "source_name": "红色油漆罐",
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "bbox_xyxy": [
+            193.0,
+            349.0,
+            320.0,
+            517.0
+          ],
+          "yolo_xywh": [
+            0.47150735294117646,
+            0.4510416666666667,
+            0.23345588235294118,
+            0.175
+          ],
+          "occluded": true,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "assistant_visual_review",
+          "occlusion_reason": "画面中手遮挡罐体",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0314.00.xml",
+          "annotation_source_sha256": "9d9bfd61448d61eddc10c77f36c4c892916aa59b94fcc25b3a07ec2258f78f41",
+          "source_xml_object_index": 1
+        },
+        {
+          "source_object_index": 2,
+          "source_name": "油漆笔",
+          "class_id": 14,
+          "class_name": "paint_pen",
+          "bbox_xyxy": [
+            223.0,
+            195.0,
+            301.0,
+            383.0
+          ],
+          "yolo_xywh": [
+            0.48161764705882354,
+            0.30104166666666665,
+            0.14338235294117646,
+            0.19583333333333333
+          ],
+          "occluded": true,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "user_confirmed",
+          "occlusion_reason": "手攥住笔杆，遮挡部分笔身",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0314.00.xml",
+          "annotation_source_sha256": "9d9bfd61448d61eddc10c77f36c4c892916aa59b94fcc25b3a07ec2258f78f41",
+          "source_xml_object_index": 2
+        }
+      ],
+      "warnings": [],
+      "image_sha256": "2c3a54e26a9da833c35b8bc089839c47a03462b218988cdb63b16613f47bb4a6",
+      "annotation_sha256": "9d9bfd61448d61eddc10c77f36c4c892916aa59b94fcc25b3a07ec2258f78f41",
+      "held_objects": [],
+      "split": "unassigned"
+    },
+    {
+      "image": "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0318.00.jpg",
+      "annotation": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0318.00.xml",
+      "width": 544,
+      "height": 960,
+      "objects": [
+        {
+          "source_object_index": 1,
+          "source_name": "油漆笔",
+          "class_id": 14,
+          "class_name": "paint_pen",
+          "bbox_xyxy": [
+            301.0,
+            156.0,
+            385.0,
+            343.0
+          ],
+          "yolo_xywh": [
+            0.6305147058823529,
+            0.2598958333333333,
+            0.15441176470588236,
+            0.19479166666666667
+          ],
+          "occluded": true,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "user_confirmed",
+          "occlusion_reason": "手攥住笔杆，遮挡部分笔身",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0318.00.xml",
+          "annotation_source_sha256": "2bba18b2bb285722ac3b28946edf7df5afd19f46a58e731e764a6b857cf1b368",
+          "source_xml_object_index": 1
+        },
+        {
+          "source_object_index": 2,
+          "source_name": "红色油漆罐",
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "bbox_xyxy": [
+            247.0,
+            313.0,
+            373.0,
+            479.0
+          ],
+          "yolo_xywh": [
+            0.5698529411764706,
+            0.4125,
+            0.23161764705882354,
+            0.17291666666666666
+          ],
+          "occluded": true,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "assistant_visual_review",
+          "occlusion_reason": "画面中手遮挡罐体",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0318.00.xml",
+          "annotation_source_sha256": "2bba18b2bb285722ac3b28946edf7df5afd19f46a58e731e764a6b857cf1b368",
+          "source_xml_object_index": 2
+        }
+      ],
+      "warnings": [],
+      "image_sha256": "6eb2c9419d5c359d44e9ed28f3ff61931b3d0b2166173ef20d6ea13d253bae22",
+      "annotation_sha256": "2bba18b2bb285722ac3b28946edf7df5afd19f46a58e731e764a6b857cf1b368",
+      "held_objects": [],
+      "split": "unassigned"
+    },
+    {
+      "image": "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0320.00.jpg",
+      "annotation": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0320.00.xml",
+      "width": 544,
+      "height": 960,
+      "objects": [
+        {
+          "source_object_index": 1,
+          "source_name": "油漆笔",
+          "class_id": 14,
+          "class_name": "paint_pen",
+          "bbox_xyxy": [
+            300.0,
+            118.0,
+            396.0,
+            330.0
+          ],
+          "yolo_xywh": [
+            0.6397058823529411,
+            0.23333333333333334,
+            0.17647058823529413,
+            0.22083333333333333
+          ],
+          "occluded": true,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "user_confirmed",
+          "occlusion_reason": "手攥住笔杆，遮挡部分笔身",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0320.00.xml",
+          "annotation_source_sha256": "3ab526744b098f20826b2081b9969804924d9ffc999725c83b3e9d42ae82d7d5",
+          "source_xml_object_index": 1
+        },
+        {
+          "source_object_index": 2,
+          "source_name": "红色油漆罐",
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "bbox_xyxy": [
+            248.0,
+            300.0,
+            381.0,
+            479.0
+          ],
+          "yolo_xywh": [
+            0.578125,
+            0.40572916666666664,
+            0.24448529411764705,
+            0.18645833333333334
+          ],
+          "occluded": true,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "assistant_visual_review",
+          "occlusion_reason": "画面中手遮挡罐体",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0320.00.xml",
+          "annotation_source_sha256": "3ab526744b098f20826b2081b9969804924d9ffc999725c83b3e9d42ae82d7d5",
+          "source_xml_object_index": 2
+        }
+      ],
+      "warnings": [],
+      "image_sha256": "27e49f6c6d8ab0e492738a424b576e800526c6f40111a1ea1f1dd2673643685c",
+      "annotation_sha256": "3ab526744b098f20826b2081b9969804924d9ffc999725c83b3e9d42ae82d7d5",
+      "held_objects": [],
+      "split": "unassigned"
+    },
+    {
+      "image": "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0324.00.jpg",
+      "annotation": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0324.00.xml",
+      "width": 544,
+      "height": 960,
+      "objects": [
+        {
+          "source_object_index": 1,
+          "source_name": "红色油漆罐",
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "bbox_xyxy": [
+            177.0,
+            324.0,
+            303.0,
+            508.0
+          ],
+          "yolo_xywh": [
+            0.4411764705882353,
+            0.43333333333333335,
+            0.23161764705882354,
+            0.19166666666666668
+          ],
+          "occluded": false,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "user_confirmed",
+          "occlusion_reason": "用户明确说明该帧油漆罐无遮挡",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0324.00.xml",
+          "annotation_source_sha256": "51720b37377bce6f5b4274d1a70be575c3cf58a50e14c4591505ca64cea6bfe4",
+          "source_xml_object_index": 1
+        },
+        {
+          "source_object_index": 2,
+          "source_name": "油漆笔",
+          "class_id": 14,
+          "class_name": "paint_pen",
+          "bbox_xyxy": [
+            353.0,
+            200.0,
+            491.0,
+            269.0
+          ],
+          "yolo_xywh": [
+            0.7757352941176471,
+            0.24427083333333333,
+            0.2536764705882353,
+            0.071875
+          ],
+          "occluded": true,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "user_confirmed",
+          "occlusion_reason": "手攥住笔杆，遮挡部分笔身",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0324.00.xml",
+          "annotation_source_sha256": "51720b37377bce6f5b4274d1a70be575c3cf58a50e14c4591505ca64cea6bfe4",
+          "source_xml_object_index": 2
+        }
+      ],
+      "warnings": [],
+      "image_sha256": "e99761c887d1fb83be175f8efd03bbf78a0060dfe55c38c96ce5880af29366c4",
+      "annotation_sha256": "51720b37377bce6f5b4274d1a70be575c3cf58a50e14c4591505ca64cea6bfe4",
+      "held_objects": [],
+      "split": "unassigned"
+    },
+    {
+      "image": "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0330.00.jpg",
+      "annotation": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0330.00.xml",
+      "width": 544,
+      "height": 960,
+      "objects": [
+        {
+          "source_object_index": 1,
+          "source_name": "油漆笔",
+          "class_id": 14,
+          "class_name": "paint_pen",
+          "bbox_xyxy": [
+            312.0,
+            205.0,
+            402.0,
+            409.0
+          ],
+          "yolo_xywh": [
+            0.65625,
+            0.31979166666666664,
+            0.16544117647058823,
+            0.2125
+          ],
+          "occluded": true,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "user_confirmed",
+          "occlusion_reason": "手攥住笔杆，遮挡部分笔身",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0330.00.xml",
+          "annotation_source_sha256": "487edf0bd083e649d9eda97ce8dfa67648730298e33fff3251f6d8229066cd6b",
+          "source_xml_object_index": 1
+        },
+        {
+          "source_object_index": 2,
+          "source_name": "红色油漆罐",
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "bbox_xyxy": [
+            269.0,
+            378.0,
+            400.0,
+            574.0
+          ],
+          "yolo_xywh": [
+            0.6148897058823529,
+            0.49583333333333335,
+            0.24080882352941177,
+            0.20416666666666666
+          ],
+          "occluded": true,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "assistant_visual_review",
+          "occlusion_reason": "画面中手遮挡罐体",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0330.00.xml",
+          "annotation_source_sha256": "487edf0bd083e649d9eda97ce8dfa67648730298e33fff3251f6d8229066cd6b",
+          "source_xml_object_index": 2
+        }
+      ],
+      "warnings": [],
+      "image_sha256": "de79460afffc61a23e30535a2c29ef4388facd3931aece7b476ac3b51c3d27e5",
+      "annotation_sha256": "487edf0bd083e649d9eda97ce8dfa67648730298e33fff3251f6d8229066cd6b",
+      "held_objects": [],
+      "split": "unassigned"
+    },
+    {
+      "image": "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0334.00.jpg",
+      "annotation": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0334.00.xml",
+      "width": 544,
+      "height": 960,
+      "objects": [
+        {
+          "source_object_index": 1,
+          "source_name": "红色油漆罐",
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "bbox_xyxy": [
+            253.0,
+            397.0,
+            387.0,
+            578.0
+          ],
+          "yolo_xywh": [
+            0.5882352941176471,
+            0.5078125,
+            0.24632352941176472,
+            0.18854166666666666
+          ],
+          "occluded": true,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "assistant_visual_review",
+          "occlusion_reason": "画面中手遮挡罐体",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0334.00.xml",
+          "annotation_source_sha256": "a5986a1fc5338467048209a358b54ef6322ca50f30197dd9729bdd4ca42128d8",
+          "source_xml_object_index": 1
+        }
+      ],
+      "warnings": [],
+      "image_sha256": "01aafcff38283cec4345a74c8aa988244c2d09ff2dbe8b56cf525ed182544646",
+      "annotation_sha256": "a5986a1fc5338467048209a358b54ef6322ca50f30197dd9729bdd4ca42128d8",
+      "held_objects": [],
+      "split": "unassigned"
+    },
+    {
+      "image": "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0338.00.jpg",
+      "annotation": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0338.00.xml",
+      "width": 544,
+      "height": 960,
+      "objects": [
+        {
+          "source_object_index": 1,
+          "source_name": "红色油漆罐",
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "bbox_xyxy": [
+            189.0,
+            426.0,
+            322.0,
+            615.0
+          ],
+          "yolo_xywh": [
+            0.4696691176470588,
+            0.5421875,
+            0.24448529411764705,
+            0.196875
+          ],
+          "occluded": false,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "user_confirmed",
+          "occlusion_reason": "用户明确说明该帧油漆罐无遮挡",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0338.00.xml",
+          "annotation_source_sha256": "d94bcdfc84a0e52f6f72c94e045b361ca87ee90f1c8b1067318c765a0bc4527b",
+          "source_xml_object_index": 1
+        },
+        {
+          "source_object_index": 2,
+          "source_name": "油漆笔",
+          "class_id": 14,
+          "class_name": "paint_pen",
+          "bbox_xyxy": [
+            345.0,
+            150.0,
+            540.0,
+            293.0
+          ],
+          "yolo_xywh": [
+            0.8134191176470589,
+            0.23072916666666668,
+            0.3584558823529412,
+            0.14895833333333333
+          ],
+          "occluded": true,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "user_confirmed",
+          "occlusion_reason": "手攥住笔杆，遮挡部分笔身",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0338.00.xml",
+          "annotation_source_sha256": "d94bcdfc84a0e52f6f72c94e045b361ca87ee90f1c8b1067318c765a0bc4527b",
+          "source_xml_object_index": 2
+        }
+      ],
+      "warnings": [],
+      "image_sha256": "e1409abe2074c0d1b3b50d313dd88ec85ddbcbed99c592dc59e528b98201cb38",
+      "annotation_sha256": "d94bcdfc84a0e52f6f72c94e045b361ca87ee90f1c8b1067318c765a0bc4527b",
+      "held_objects": [],
+      "split": "unassigned"
+    },
+    {
+      "image": "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0344.00.jpg",
+      "annotation": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0344.00.xml",
+      "width": 544,
+      "height": 960,
+      "objects": [
+        {
+          "source_object_index": 1,
+          "source_name": "红色油漆罐",
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "bbox_xyxy": [
+            228.0,
+            424.0,
+            367.0,
+            613.0
+          ],
+          "yolo_xywh": [
+            0.546875,
+            0.5401041666666667,
+            0.2555147058823529,
+            0.196875
+          ],
+          "occluded": false,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "user_confirmed",
+          "occlusion_reason": "用户明确说明该帧油漆罐无遮挡",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0344.00.xml",
+          "annotation_source_sha256": "482be9e710275fb683fcac5e1e3460ea18daa9642b286fec979ec456822faeca",
+          "source_xml_object_index": 1
+        },
+        {
+          "source_object_index": 2,
+          "source_name": "油漆笔",
+          "class_id": 14,
+          "class_name": "paint_pen",
+          "bbox_xyxy": [
+            356.0,
+            247.0,
+            440.0,
+            320.0
+          ],
+          "yolo_xywh": [
+            0.7316176470588235,
+            0.2953125,
+            0.15441176470588236,
+            0.07604166666666666
+          ],
+          "occluded": true,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "user_confirmed",
+          "occlusion_reason": "手攥住笔杆，遮挡部分笔身",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0344.00.xml",
+          "annotation_source_sha256": "482be9e710275fb683fcac5e1e3460ea18daa9642b286fec979ec456822faeca",
+          "source_xml_object_index": 2
+        }
+      ],
+      "warnings": [],
+      "image_sha256": "1ea3e281b2e2995d920542f0f0ee3ee9dd6b760554e59cdc18bc29b279963640",
+      "annotation_sha256": "482be9e710275fb683fcac5e1e3460ea18daa9642b286fec979ec456822faeca",
+      "held_objects": [],
+      "split": "unassigned"
+    }
+  ],
+  "held": [],
+  "counts": {
+    "红色油漆罐": 8,
+    "油漆笔": 7
+  },
+  "held_object_count": 0,
+  "training_note": "这是身份确认种子数据，尚未拆分训练／验证，也未启动模型训练；两种用途O型圈及预装组件状态保留独立类别",
+  "annotation_scope": [
+    "红色油漆罐",
+    "油漆笔"
+  ],
+  "completeness": "partial_classes_only",
+  "training_eligible_alone": false,
+  "annotation_scope_sha256": "a608daf07312a14a2f0187dd82d81812a1d4ad736fa567c479e882a9cbaa0182",
+  "user_occlusion_confirmation": {
+    "unoccluded_paint_can_times": [
+      324,
+      338,
+      344
+    ],
+    "paint_pen_occluded_by_hand": true,
+    "source_tool": "makesense_without_occluded_field",
+    "note": "未设置occluded不代表无遮挡；遮挡是对象仍可辨认的训练条件，不是删除框的理由。"
+  },
+  "annotation_status": "accepted_with_occlusion_and_partial_scope",
+  "missing_pen_label_times": [
+    334
+  ]
+}

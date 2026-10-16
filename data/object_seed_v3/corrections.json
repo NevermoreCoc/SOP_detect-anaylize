@@ -1,0 +1,14 @@
+{
+  "corrections": [
+    {
+      "source_annotation": "D:\\hands_detection\\图像标注\\标注\\3.xml",
+      "source_object_index": 1,
+      "original_name": "O型圈（油位指示器用）",
+      "corrected_name": "油位指示器",
+      "bbox_xyxy": [304, 343, 454, 401],
+      "coordinates_changed": false,
+      "basis": "用户明确确认：这是标注错误，实际为油位指示器本身",
+      "original_xml_backup": "D:\\hands_detection\\data\\object_seed_v2\\source_snapshot\\3_before_name_fix.xml"
+    }
+  ]
+}

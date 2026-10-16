@@ -1,0 +1,585 @@
+{
+  "source": "D:\\hands_detection\\图像标注",
+  "format": "VOC pixel boxes → YOLO normalized xywh",
+  "coordinate_note": "保留XML像素边界值，不自动平移坐标或改动原始标注",
+  "classes": [
+    {
+      "id": 0,
+      "name": "tank",
+      "display_name": "油箱"
+    },
+    {
+      "id": 1,
+      "name": "coupling_with_plug",
+      "display_name": "接头+堵头"
+    },
+    {
+      "id": 2,
+      "name": "coupling_with_plug_and_nut",
+      "display_name": "接头+堵头+螺母"
+    },
+    {
+      "id": 3,
+      "name": "tank_o_ring",
+      "display_name": "O型圈（油箱用）"
+    },
+    {
+      "id": 4,
+      "name": "nut",
+      "display_name": "螺母"
+    },
+    {
+      "id": 5,
+      "name": "torque_wrench",
+      "display_name": "力矩扳手"
+    },
+    {
+      "id": 6,
+      "name": "air_gun",
+      "display_name": "气枪"
+    },
+    {
+      "id": 7,
+      "name": "cleaning_pad",
+      "display_name": "百洁布"
+    },
+    {
+      "id": 8,
+      "name": "silicone_grease_container",
+      "display_name": "硅脂盒"
+    },
+    {
+      "id": 9,
+      "name": "indicator_o_ring",
+      "display_name": "O型圈（油位指示器用）"
+    },
+    {
+      "id": 10,
+      "name": "level_indicator",
+      "display_name": "油位指示器"
+    },
+    {
+      "id": 11,
+      "name": "indicator_fixture",
+      "display_name": "油位指示器工装"
+    },
+    {
+      "id": 12,
+      "name": "alcohol_bottle",
+      "display_name": "酒精瓶"
+    }
+  ],
+  "accepted": [
+    {
+      "image": "D:\\hands_detection\\图像标注\\1.jpg",
+      "annotation": "D:\\hands_detection\\图像标注\\标注\\1.xml",
+      "width": 544,
+      "height": 960,
+      "objects": [
+        {
+          "source_name": "油箱",
+          "class_id": 0,
+          "class_name": "tank",
+          "bbox_xyxy": [
+            145.0,
+            298.0,
+            441.0,
+            539.0
+          ],
+          "yolo_xywh": [
+            0.5386029411764706,
+            0.4359375,
+            0.5441176470588235,
+            0.25104166666666666
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "接头+堵头",
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "bbox_xyxy": [
+            44.0,
+            310.0,
+            69.0,
+            348.0
+          ],
+          "yolo_xywh": [
+            0.10386029411764706,
+            0.34270833333333334,
+            0.04595588235294118,
+            0.03958333333333333
+          ],
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_name": "接头+堵头",
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "bbox_xyxy": [
+            59.0,
+            292.0,
+            83.0,
+            328.0
+          ],
+          "yolo_xywh": [
+            0.13051470588235295,
+            0.3229166666666667,
+            0.04411764705882353,
+            0.0375
+          ],
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_name": "O型圈（油箱用）",
+          "class_id": 3,
+          "class_name": "tank_o_ring",
+          "bbox_xyxy": [
+            2.0,
+            300.0,
+            149.0,
+            394.0
+          ],
+          "yolo_xywh": [
+            0.13878676470588236,
+            0.3614583333333333,
+            0.2702205882352941,
+            0.09791666666666667
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "螺母",
+          "class_id": 4,
+          "class_name": "nut",
+          "bbox_xyxy": [
+            32.0,
+            338.0,
+            57.0,
+            364.0
+          ],
+          "yolo_xywh": [
+            0.0818014705882353,
+            0.365625,
+            0.04595588235294118,
+            0.027083333333333334
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "螺母",
+          "class_id": 4,
+          "class_name": "nut",
+          "bbox_xyxy": [
+            22.0,
+            352.0,
+            49.0,
+            379.0
+          ],
+          "yolo_xywh": [
+            0.06525735294117647,
+            0.3807291666666667,
+            0.04963235294117647,
+            0.028125
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "力矩扳手",
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "bbox_xyxy": [
+            295.0,
+            197.0,
+            537.0,
+            254.0
+          ],
+          "yolo_xywh": [
+            0.7647058823529411,
+            0.23489583333333333,
+            0.44485294117647056,
+            0.059375
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "气枪",
+          "class_id": 6,
+          "class_name": "air_gun",
+          "bbox_xyxy": [
+            174.0,
+            2.0,
+            250.0,
+            114.0
+          ],
+          "yolo_xywh": [
+            0.3897058823529412,
+            0.06041666666666667,
+            0.13970588235294118,
+            0.11666666666666667
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "百洁布",
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "bbox_xyxy": [
+            4.0,
+            144.0,
+            186.0,
+            233.0
+          ],
+          "yolo_xywh": [
+            0.17463235294117646,
+            0.19635416666666666,
+            0.33455882352941174,
+            0.09270833333333334
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "硅脂盒",
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "bbox_xyxy": [
+            147.0,
+            106.0,
+            188.0,
+            149.0
+          ],
+          "yolo_xywh": [
+            0.3079044117647059,
+            0.1328125,
+            0.07536764705882353,
+            0.04479166666666667
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "O型圈（油位指示器用）",
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "bbox_xyxy": [
+            69.0,
+            337.0,
+            111.0,
+            364.0
+          ],
+          "yolo_xywh": [
+            0.16544117647058823,
+            0.3651041666666667,
+            0.07720588235294118,
+            0.028125
+          ],
+          "component_state": null
+        }
+      ],
+      "warnings": [
+        "XML内文件名与实际文件名不同；按同名图片／XML配对，保留原始路径供追溯"
+      ],
+      "image_sha256": "c9265dd2ece75f04c55f9d293f0ae50dc1fa33c50b81b32c983d594409d237fc",
+      "annotation_sha256": "5c7d5a75bef227ac3fbb0f2e8a921ded6c0e3d85b463c6d58132d6dacf313962",
+      "split": "unassigned"
+    },
+    {
+      "image": "D:\\hands_detection\\图像标注\\2.jpg",
+      "annotation": "D:\\hands_detection\\图像标注\\标注\\2.xml",
+      "width": 544,
+      "height": 960,
+      "objects": [
+        {
+          "source_name": "油箱",
+          "class_id": 0,
+          "class_name": "tank",
+          "bbox_xyxy": [
+            31.0,
+            430.0,
+            338.0,
+            669.0
+          ],
+          "yolo_xywh": [
+            0.3391544117647059,
+            0.5723958333333333,
+            0.5643382352941176,
+            0.24895833333333334
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "油位指示器",
+          "class_id": 10,
+          "class_name": "level_indicator",
+          "bbox_xyxy": [
+            324.0,
+            501.0,
+            481.0,
+            566.0
+          ],
+          "yolo_xywh": [
+            0.7398897058823529,
+            0.5557291666666667,
+            0.28860294117647056,
+            0.06770833333333333
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "接头+堵头+螺母",
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "bbox_xyxy": [
+            267.0,
+            584.0,
+            316.0,
+            631.0
+          ],
+          "yolo_xywh": [
+            0.5358455882352942,
+            0.6328125,
+            0.0900735294117647,
+            0.04895833333333333
+          ],
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_name": "接头+堵头+螺母",
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "bbox_xyxy": [
+            161.0,
+            422.0,
+            182.0,
+            430.0
+          ],
+          "yolo_xywh": [
+            0.31525735294117646,
+            0.44375,
+            0.03860294117647059,
+            0.008333333333333333
+          ],
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_name": "气枪",
+          "class_id": 6,
+          "class_name": "air_gun",
+          "bbox_xyxy": [
+            69.0,
+            90.0,
+            142.0,
+            270.0
+          ],
+          "yolo_xywh": [
+            0.19393382352941177,
+            0.1875,
+            0.13419117647058823,
+            0.1875
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "硅脂盒",
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "bbox_xyxy": [
+            45.0,
+            257.0,
+            81.0,
+            299.0
+          ],
+          "yolo_xywh": [
+            0.11580882352941177,
+            0.28958333333333336,
+            0.0661764705882353,
+            0.04375
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "油位指示器工装",
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "bbox_xyxy": [
+            224.0,
+            115.0,
+            365.0,
+            237.0
+          ],
+          "yolo_xywh": [
+            0.5413602941176471,
+            0.18333333333333332,
+            0.25919117647058826,
+            0.12708333333333333
+          ],
+          "component_state": null
+        }
+      ],
+      "warnings": [
+        "XML内文件名与实际文件名不同；按同名图片／XML配对，保留原始路径供追溯",
+        "第4个框（接头+堵头+螺母）较小：21×8像素；保留标注，后续需更多清晰样本"
+      ],
+      "image_sha256": "7d327d4daeb3c9118821e41d023034298b612b24a88735bdcefe22e42316bfa9",
+      "annotation_sha256": "d605c2a1c1b426804ca6944478d640f1743df5eff4664832a46f894954d0b7e0",
+      "split": "unassigned"
+    }
+  ],
+  "held": [
+    {
+      "image": "D:\\hands_detection\\图像标注\\3.jpg",
+      "annotation": "D:\\hands_detection\\图像标注\\标注\\3.xml",
+      "width": 544,
+      "height": 960,
+      "objects": [
+        {
+          "source_name": "油箱",
+          "class_id": 0,
+          "class_name": "tank",
+          "bbox_xyxy": [
+            31.0,
+            430.0,
+            338.0,
+            669.0
+          ],
+          "yolo_xywh": [
+            0.3391544117647059,
+            0.5723958333333333,
+            0.5643382352941176,
+            0.24895833333333334
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "油位指示器",
+          "class_id": 10,
+          "class_name": "level_indicator",
+          "bbox_xyxy": [
+            324.0,
+            501.0,
+            481.0,
+            566.0
+          ],
+          "yolo_xywh": [
+            0.7398897058823529,
+            0.5557291666666667,
+            0.28860294117647056,
+            0.06770833333333333
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "接头+堵头+螺母",
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "bbox_xyxy": [
+            267.0,
+            584.0,
+            316.0,
+            631.0
+          ],
+          "yolo_xywh": [
+            0.5358455882352942,
+            0.6328125,
+            0.0900735294117647,
+            0.04895833333333333
+          ],
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_name": "接头+堵头+螺母",
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "bbox_xyxy": [
+            161.0,
+            422.0,
+            182.0,
+            430.0
+          ],
+          "yolo_xywh": [
+            0.31525735294117646,
+            0.44375,
+            0.03860294117647059,
+            0.008333333333333333
+          ],
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_name": "气枪",
+          "class_id": 6,
+          "class_name": "air_gun",
+          "bbox_xyxy": [
+            69.0,
+            90.0,
+            142.0,
+            270.0
+          ],
+          "yolo_xywh": [
+            0.19393382352941177,
+            0.1875,
+            0.13419117647058823,
+            0.1875
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "硅脂盒",
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "bbox_xyxy": [
+            45.0,
+            257.0,
+            81.0,
+            299.0
+          ],
+          "yolo_xywh": [
+            0.11580882352941177,
+            0.28958333333333336,
+            0.0661764705882353,
+            0.04375
+          ],
+          "component_state": null
+        },
+        {
+          "source_name": "油位指示器工装",
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "bbox_xyxy": [
+            224.0,
+            115.0,
+            365.0,
+            237.0
+          ],
+          "yolo_xywh": [
+            0.5413602941176471,
+            0.18333333333333332,
+            0.25919117647058826,
+            0.12708333333333333
+          ],
+          "component_state": null
+        }
+      ],
+      "warnings": [
+        "XML内文件名与实际文件名不同；按同名图片／XML配对，保留原始路径供追溯",
+        "第4个框（接头+堵头+螺母）较小：21×8像素；保留标注，后续需更多清晰样本"
+      ],
+      "image_sha256": "51f51bc59f29bba83180f1c023e26416538280edd4f5320e0c2650ccfae353ae",
+      "annotation_sha256": "d605c2a1c1b426804ca6944478d640f1743df5eff4664832a46f894954d0b7e0",
+      "reason": "标注与2.xml完全相同，但图片不同；需重新导出对应标注"
+    }
+  ],
+  "counts": {
+    "油箱": 2,
+    "接头+堵头": 2,
+    "O型圈（油箱用）": 1,
+    "螺母": 2,
+    "力矩扳手": 1,
+    "气枪": 2,
+    "百洁布": 1,
+    "硅脂盒": 2,
+    "O型圈（油位指示器用）": 1,
+    "油位指示器": 1,
+    "接头+堵头+螺母": 2,
+    "油位指示器工装": 1
+  },
+  "training_note": "这是身份确认种子数据，尚未拆分训练／验证，也未启动模型训练；两种用途O型圈及预装组件状态保留独立类别"
+}

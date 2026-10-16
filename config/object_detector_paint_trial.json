@@ -1,0 +1,21 @@
+{
+  "role": "trained_detector_candidate_for_manual_review",
+  "model": "D:\\hands_detection\\outputs\\detector_paint_20261014_01\\fit\\weights\\last.pt",
+  "model_sha256": "4a28b568852f6cb200588fe81cfded0b1ede0e9b9fea1628cc8bcf0ffa724b1d",
+  "annotation_manifest": "data/object_fullframe_v3/training_ready/manifest.json",
+  "parameters": {
+    "imgsz": 640,
+    "confidence_threshold": 0.25,
+    "nms_iou_threshold": 0.5,
+    "suppress_pen_fragments": true,
+    "pen_fragment_policy": {
+      "name": "suppress_nested_pen_fragments",
+      "class_id": 14,
+      "containment_threshold": 0.9,
+      "minimum_whole_to_part_confidence_ratio": 0.8,
+      "maximum_part_to_whole_area_ratio": 0.7
+    }
+  },
+  "production_ready": false,
+  "sop_completion_inferred": false
+}

@@ -1,0 +1,6916 @@
+{
+  "classes": [
+    {
+      "id": 0,
+      "name": "tank",
+      "display_name": "油箱"
+    },
+    {
+      "id": 1,
+      "name": "coupling_with_plug",
+      "display_name": "接头+堵头"
+    },
+    {
+      "id": 2,
+      "name": "coupling_with_plug_and_nut",
+      "display_name": "接头+堵头+螺母"
+    },
+    {
+      "id": 3,
+      "name": "tank_o_ring",
+      "display_name": "O型圈（油箱用）"
+    },
+    {
+      "id": 4,
+      "name": "nut",
+      "display_name": "螺母"
+    },
+    {
+      "id": 5,
+      "name": "torque_wrench",
+      "display_name": "力矩扳手"
+    },
+    {
+      "id": 6,
+      "name": "air_gun",
+      "display_name": "气枪"
+    },
+    {
+      "id": 7,
+      "name": "cleaning_pad",
+      "display_name": "百洁布"
+    },
+    {
+      "id": 8,
+      "name": "silicone_grease_container",
+      "display_name": "硅脂盒"
+    },
+    {
+      "id": 9,
+      "name": "indicator_o_ring",
+      "display_name": "O型圈（油位指示器用）"
+    },
+    {
+      "id": 10,
+      "name": "level_indicator",
+      "display_name": "油位指示器"
+    },
+    {
+      "id": 11,
+      "name": "indicator_fixture",
+      "display_name": "油位指示器工装"
+    },
+    {
+      "id": 12,
+      "name": "alcohol_bottle",
+      "display_name": "酒精瓶"
+    }
+  ],
+  "accepted": [
+    {
+      "name": "frame_0150.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0150.00.jpg",
+      "image_sha256": "d59d34e5e5a6141318778fedba403607c800cfa77dc4ec66602b76dd03678c25",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0150.00.jpg",
+      "source_frame_sha256": "d59d34e5e5a6141318778fedba403607c800cfa77dc4ec66602b76dd03678c25",
+      "source_time_seconds": 150.0,
+      "source_frame_idx": 4498,
+      "width": 544,
+      "height": 960,
+      "phase": "油箱检查／物体尚未安装",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            148,
+            350,
+            465,
+            589
+          ],
+          "yolo_xywh": [
+            0.5634191176470589,
+            0.4890625,
+            0.5827205882352942,
+            0.24895833333333334
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            68,
+            345,
+            93,
+            380
+          ],
+          "yolo_xywh": [
+            0.1479779411764706,
+            0.3776041666666667,
+            0.04595588235294118,
+            0.036458333333333336
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            47,
+            361,
+            74,
+            399
+          ],
+          "yolo_xywh": [
+            0.11121323529411764,
+            0.3958333333333333,
+            0.04963235294117647,
+            0.03958333333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 3,
+          "class_name": "tank_o_ring",
+          "source_name": "O型圈（油箱用）",
+          "bbox_xyxy": [
+            0,
+            347,
+            156,
+            444
+          ],
+          "yolo_xywh": [
+            0.14338235294117646,
+            0.4119791666666667,
+            0.2867647058823529,
+            0.10104166666666667
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            35,
+            388,
+            60,
+            412
+          ],
+          "yolo_xywh": [
+            0.08731617647058823,
+            0.4166666666666667,
+            0.04595588235294118,
+            0.025
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            24,
+            402,
+            49,
+            427
+          ],
+          "yolo_xywh": [
+            0.06709558823529412,
+            0.4317708333333333,
+            0.04595588235294118,
+            0.026041666666666668
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            298,
+            248,
+            544,
+            298
+          ],
+          "yolo_xywh": [
+            0.7738970588235294,
+            0.284375,
+            0.4522058823529412,
+            0.052083333333333336
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            177,
+            0,
+            257,
+            165
+          ],
+          "yolo_xywh": [
+            0.39889705882352944,
+            0.0859375,
+            0.14705882352941177,
+            0.171875
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            0,
+            189,
+            143,
+            285
+          ],
+          "yolo_xywh": [
+            0.13143382352941177,
+            0.246875,
+            0.26286764705882354,
+            0.1
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 10,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            154,
+            158,
+            194,
+            203
+          ],
+          "yolo_xywh": [
+            0.31985294117647056,
+            0.18802083333333333,
+            0.07352941176470588,
+            0.046875
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 11,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            76,
+            389,
+            116,
+            417
+          ],
+          "yolo_xywh": [
+            0.17647058823529413,
+            0.4197916666666667,
+            0.07352941176470588,
+            0.029166666666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 12,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            403,
+            205,
+            465,
+            252
+          ],
+          "yolo_xywh": [
+            0.7977941176470589,
+            0.23802083333333332,
+            0.11397058823529412,
+            0.04895833333333333
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0154.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0154.00.jpg",
+      "image_sha256": "8cfeb45e26403ed7dfe0cbdb8f51084800fa09abdf1fd43972b85cf66bcec607",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0154.00.jpg",
+      "source_frame_sha256": "8cfeb45e26403ed7dfe0cbdb8f51084800fa09abdf1fd43972b85cf66bcec607",
+      "source_time_seconds": 154.0,
+      "source_frame_idx": 4618,
+      "width": 544,
+      "height": 960,
+      "phase": "油箱抬起／倾斜",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            220,
+            125,
+            534,
+            388
+          ],
+          "yolo_xywh": [
+            0.6930147058823529,
+            0.2671875,
+            0.5772058823529411,
+            0.27395833333333336
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            88,
+            216,
+            113,
+            254
+          ],
+          "yolo_xywh": [
+            0.18474264705882354,
+            0.24479166666666666,
+            0.04595588235294118,
+            0.03958333333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            72,
+            234,
+            99,
+            272
+          ],
+          "yolo_xywh": [
+            0.15716911764705882,
+            0.2635416666666667,
+            0.04963235294117647,
+            0.03958333333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 3,
+          "class_name": "tank_o_ring",
+          "source_name": "O型圈（油箱用）",
+          "bbox_xyxy": [
+            0,
+            225,
+            174,
+            307
+          ],
+          "yolo_xywh": [
+            0.15992647058823528,
+            0.27708333333333335,
+            0.31985294117647056,
+            0.08541666666666667
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            62,
+            261,
+            90,
+            281
+          ],
+          "yolo_xywh": [
+            0.13970588235294118,
+            0.28229166666666666,
+            0.051470588235294115,
+            0.020833333333333332
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            51,
+            272,
+            79,
+            291
+          ],
+          "yolo_xywh": [
+            0.11948529411764706,
+            0.29322916666666665,
+            0.051470588235294115,
+            0.019791666666666666
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            455,
+            148,
+            544,
+            174
+          ],
+          "yolo_xywh": [
+            0.9181985294117647,
+            0.16770833333333332,
+            0.1636029411764706,
+            0.027083333333333334
+          ],
+          "occluded": true,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            219,
+            0,
+            289,
+            74
+          ],
+          "yolo_xywh": [
+            0.46691176470588236,
+            0.03854166666666667,
+            0.12867647058823528,
+            0.07708333333333334
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            27,
+            89,
+            159,
+            176
+          ],
+          "yolo_xywh": [
+            0.17095588235294118,
+            0.13802083333333334,
+            0.2426470588235294,
+            0.090625
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 10,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            184,
+            56,
+            219,
+            96
+          ],
+          "yolo_xywh": [
+            0.3704044117647059,
+            0.07916666666666666,
+            0.06433823529411764,
+            0.041666666666666664
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 11,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            98,
+            260,
+            136,
+            286
+          ],
+          "yolo_xywh": [
+            0.21507352941176472,
+            0.284375,
+            0.06985294117647059,
+            0.027083333333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 12,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            425,
+            99,
+            478,
+            142
+          ],
+          "yolo_xywh": [
+            0.8299632352941176,
+            0.12552083333333333,
+            0.0974264705882353,
+            0.04479166666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "仅框可见的扳手部分，未把手及帽子纳入对象。",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0160.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0160.00.jpg",
+      "image_sha256": "f3de8e454e6d8796088065800509a346276ef797dc54a828cdcca32577aa8e7f",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0160.00.jpg",
+      "source_frame_sha256": "f3de8e454e6d8796088065800509a346276ef797dc54a828cdcca32577aa8e7f",
+      "source_time_seconds": 160.0,
+      "source_frame_idx": 4798,
+      "width": 544,
+      "height": 960,
+      "phase": "倒酒精至百洁布",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            244,
+            234,
+            534,
+            449
+          ],
+          "yolo_xywh": [
+            0.7150735294117647,
+            0.35572916666666665,
+            0.5330882352941176,
+            0.22395833333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            105,
+            238,
+            133,
+            281
+          ],
+          "yolo_xywh": [
+            0.21875,
+            0.2703125,
+            0.051470588235294115,
+            0.04479166666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            86,
+            254,
+            114,
+            295
+          ],
+          "yolo_xywh": [
+            0.18382352941176472,
+            0.2859375,
+            0.051470588235294115,
+            0.042708333333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 3,
+          "class_name": "tank_o_ring",
+          "source_name": "O型圈（油箱用）",
+          "bbox_xyxy": [
+            4,
+            242,
+            192,
+            323
+          ],
+          "yolo_xywh": [
+            0.1801470588235294,
+            0.2942708333333333,
+            0.34558823529411764,
+            0.084375
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            78,
+            279,
+            107,
+            300
+          ],
+          "yolo_xywh": [
+            0.17003676470588236,
+            0.3015625,
+            0.05330882352941176,
+            0.021875
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            74,
+            289,
+            99,
+            309
+          ],
+          "yolo_xywh": [
+            0.15900735294117646,
+            0.31145833333333334,
+            0.04595588235294118,
+            0.020833333333333332
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            329,
+            150,
+            544,
+            195
+          ],
+          "yolo_xywh": [
+            0.8023897058823529,
+            0.1796875,
+            0.3952205882352941,
+            0.046875
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            212,
+            0,
+            298,
+            81
+          ],
+          "yolo_xywh": [
+            0.46875,
+            0.0421875,
+            0.15808823529411764,
+            0.084375
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            180,
+            378,
+            418,
+            604
+          ],
+          "yolo_xywh": [
+            0.5496323529411765,
+            0.5114583333333333,
+            0.4375,
+            0.23541666666666666
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 10,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            192,
+            65,
+            224,
+            104
+          ],
+          "yolo_xywh": [
+            0.38235294117647056,
+            0.08802083333333334,
+            0.058823529411764705,
+            0.040625
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 11,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            117,
+            278,
+            156,
+            303
+          ],
+          "yolo_xywh": [
+            0.2509191176470588,
+            0.3026041666666667,
+            0.07169117647058823,
+            0.026041666666666668
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 12,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            437,
+            114,
+            492,
+            156
+          ],
+          "yolo_xywh": [
+            0.8538602941176471,
+            0.140625,
+            0.10110294117647059,
+            0.04375
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 13,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            321,
+            0,
+            430,
+            160
+          ],
+          "yolo_xywh": [
+            0.6902573529411765,
+            0.08333333333333333,
+            0.20036764705882354,
+            0.16666666666666666
+          ],
+          "occluded": true,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "酒精瓶框含瓶体与瓶盖，不含细长滴液管。",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0166.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0166.00.jpg",
+      "image_sha256": "f902309394f0c58823d4c476168a1d0b3969c309fbfb3e68c96167772677ae4c",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0166.00.jpg",
+      "source_frame_sha256": "f902309394f0c58823d4c476168a1d0b3969c309fbfb3e68c96167772677ae4c",
+      "source_time_seconds": 166.0,
+      "source_frame_idx": 4978,
+      "width": 544,
+      "height": 960,
+      "phase": "擦拭油箱／瓶体位于边缘",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            236,
+            271,
+            514,
+            507
+          ],
+          "yolo_xywh": [
+            0.6893382352941176,
+            0.40520833333333334,
+            0.5110294117647058,
+            0.24583333333333332
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            96,
+            270,
+            121,
+            305
+          ],
+          "yolo_xywh": [
+            0.19944852941176472,
+            0.2994791666666667,
+            0.04595588235294118,
+            0.036458333333333336
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            81,
+            284,
+            108,
+            319
+          ],
+          "yolo_xywh": [
+            0.17371323529411764,
+            0.3140625,
+            0.04963235294117647,
+            0.036458333333333336
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 3,
+          "class_name": "tank_o_ring",
+          "source_name": "O型圈（油箱用）",
+          "bbox_xyxy": [
+            0,
+            278,
+            177,
+            355
+          ],
+          "yolo_xywh": [
+            0.16268382352941177,
+            0.3296875,
+            0.32536764705882354,
+            0.08020833333333334
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            69,
+            309,
+            96,
+            330
+          ],
+          "yolo_xywh": [
+            0.15165441176470587,
+            0.3328125,
+            0.04963235294117647,
+            0.021875
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            57,
+            320,
+            85,
+            340
+          ],
+          "yolo_xywh": [
+            0.13051470588235295,
+            0.34375,
+            0.051470588235294115,
+            0.020833333333333332
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            316,
+            192,
+            503,
+            237
+          ],
+          "yolo_xywh": [
+            0.7527573529411765,
+            0.2234375,
+            0.34375,
+            0.046875
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            190,
+            0,
+            284,
+            112
+          ],
+          "yolo_xywh": [
+            0.43566176470588236,
+            0.058333333333333334,
+            0.17279411764705882,
+            0.11666666666666667
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            391,
+            250,
+            525,
+            319
+          ],
+          "yolo_xywh": [
+            0.8419117647058824,
+            0.29635416666666664,
+            0.24632352941176472,
+            0.071875
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 10,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            179,
+            109,
+            213,
+            151
+          ],
+          "yolo_xywh": [
+            0.3602941176470588,
+            0.13541666666666666,
+            0.0625,
+            0.04375
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 11,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            103,
+            312,
+            143,
+            337
+          ],
+          "yolo_xywh": [
+            0.2261029411764706,
+            0.3380208333333333,
+            0.07352941176470588,
+            0.026041666666666668
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 12,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            416,
+            159,
+            470,
+            201
+          ],
+          "yolo_xywh": [
+            0.8143382352941176,
+            0.1875,
+            0.09926470588235294,
+            0.04375
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 13,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            0,
+            330,
+            107,
+            607
+          ],
+          "yolo_xywh": [
+            0.09834558823529412,
+            0.48802083333333335,
+            0.19669117647058823,
+            0.28854166666666664
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0174.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0174.00.jpg",
+      "image_sha256": "94a3daa7eaec95aac7de457cf5907a180e94957fac75b95e560a832d24f9441b",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0174.00.jpg",
+      "source_frame_sha256": "94a3daa7eaec95aac7de457cf5907a180e94957fac75b95e560a832d24f9441b",
+      "source_time_seconds": 174.0,
+      "source_frame_idx": 5218,
+      "width": 544,
+      "height": 960,
+      "phase": "油箱翻转／擦拭",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            204,
+            248,
+            466,
+            389
+          ],
+          "yolo_xywh": [
+            0.6158088235294118,
+            0.33177083333333335,
+            0.48161764705882354,
+            0.146875
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            89,
+            243,
+            114,
+            279
+          ],
+          "yolo_xywh": [
+            0.18658088235294118,
+            0.271875,
+            0.04595588235294118,
+            0.0375
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            73,
+            259,
+            101,
+            296
+          ],
+          "yolo_xywh": [
+            0.15992647058823528,
+            0.2890625,
+            0.051470588235294115,
+            0.03854166666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 3,
+          "class_name": "tank_o_ring",
+          "source_name": "O型圈（油箱用）",
+          "bbox_xyxy": [
+            0,
+            251,
+            177,
+            330
+          ],
+          "yolo_xywh": [
+            0.16268382352941177,
+            0.3026041666666667,
+            0.32536764705882354,
+            0.08229166666666667
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            65,
+            285,
+            90,
+            307
+          ],
+          "yolo_xywh": [
+            0.14246323529411764,
+            0.30833333333333335,
+            0.04595588235294118,
+            0.022916666666666665
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            54,
+            297,
+            81,
+            320
+          ],
+          "yolo_xywh": [
+            0.12408088235294118,
+            0.32135416666666666,
+            0.04963235294117647,
+            0.023958333333333335
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            316,
+            156,
+            504,
+            200
+          ],
+          "yolo_xywh": [
+            0.7536764705882353,
+            0.18541666666666667,
+            0.34558823529411764,
+            0.04583333333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            190,
+            0,
+            282,
+            89
+          ],
+          "yolo_xywh": [
+            0.4338235294117647,
+            0.04635416666666667,
+            0.16911764705882354,
+            0.09270833333333334
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            387,
+            210,
+            517,
+            317
+          ],
+          "yolo_xywh": [
+            0.8308823529411765,
+            0.27447916666666666,
+            0.23897058823529413,
+            0.11145833333333334
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 10,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            178,
+            81,
+            213,
+            123
+          ],
+          "yolo_xywh": [
+            0.359375,
+            0.10625,
+            0.06433823529411764,
+            0.04375
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 11,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            100,
+            287,
+            141,
+            310
+          ],
+          "yolo_xywh": [
+            0.22150735294117646,
+            0.3109375,
+            0.07536764705882353,
+            0.023958333333333335
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 12,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            420,
+            123,
+            475,
+            166
+          ],
+          "yolo_xywh": [
+            0.8226102941176471,
+            0.15052083333333333,
+            0.10110294117647059,
+            0.04479166666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 13,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            0,
+            319,
+            113,
+            587
+          ],
+          "yolo_xywh": [
+            0.10386029411764706,
+            0.471875,
+            0.20772058823529413,
+            0.2791666666666667
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0180.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0180.00.jpg",
+      "image_sha256": "2c719123c38ac2f8144ed8673783de1e26f6308323a77f1a1d094c6851874fd1",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0180.00.jpg",
+      "source_frame_sha256": "2c719123c38ac2f8144ed8673783de1e26f6308323a77f1a1d094c6851874fd1",
+      "source_time_seconds": 180.0,
+      "source_frame_idx": 5398,
+      "width": 544,
+      "height": 960,
+      "phase": "手持百洁布／油箱无遮挡",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            184,
+            282,
+            453,
+            493
+          ],
+          "yolo_xywh": [
+            0.5854779411764706,
+            0.4036458333333333,
+            0.4944852941176471,
+            0.21979166666666666
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            73,
+            291,
+            99,
+            325
+          ],
+          "yolo_xywh": [
+            0.15808823529411764,
+            0.32083333333333336,
+            0.04779411764705882,
+            0.035416666666666666
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            58,
+            305,
+            87,
+            340
+          ],
+          "yolo_xywh": [
+            0.1332720588235294,
+            0.3359375,
+            0.05330882352941176,
+            0.036458333333333336
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 3,
+          "class_name": "tank_o_ring",
+          "source_name": "O型圈（油箱用）",
+          "bbox_xyxy": [
+            0,
+            298,
+            157,
+            376
+          ],
+          "yolo_xywh": [
+            0.14430147058823528,
+            0.35104166666666664,
+            0.28860294117647056,
+            0.08125
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            50,
+            329,
+            77,
+            350
+          ],
+          "yolo_xywh": [
+            0.11672794117647059,
+            0.3536458333333333,
+            0.04963235294117647,
+            0.021875
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            39,
+            340,
+            66,
+            363
+          ],
+          "yolo_xywh": [
+            0.09650735294117647,
+            0.36614583333333334,
+            0.04963235294117647,
+            0.023958333333333335
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            204,
+            201,
+            415,
+            230
+          ],
+          "yolo_xywh": [
+            0.5689338235294118,
+            0.22447916666666667,
+            0.38786764705882354,
+            0.030208333333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            178,
+            0,
+            266,
+            139
+          ],
+          "yolo_xywh": [
+            0.40808823529411764,
+            0.07239583333333334,
+            0.16176470588235295,
+            0.14479166666666668
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            402,
+            145,
+            544,
+            277
+          ],
+          "yolo_xywh": [
+            0.8694852941176471,
+            0.21979166666666666,
+            0.2610294117647059,
+            0.1375
+          ],
+          "occluded": true,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 10,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            159,
+            124,
+            195,
+            169
+          ],
+          "yolo_xywh": [
+            0.32536764705882354,
+            0.15260416666666668,
+            0.0661764705882353,
+            0.046875
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 11,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            82,
+            331,
+            122,
+            355
+          ],
+          "yolo_xywh": [
+            0.1875,
+            0.3572916666666667,
+            0.07352941176470588,
+            0.025
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 12,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            389,
+            168,
+            438,
+            205
+          ],
+          "yolo_xywh": [
+            0.7601102941176471,
+            0.19427083333333334,
+            0.0900735294117647,
+            0.03854166666666667
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 13,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            0,
+            392,
+            92,
+            660
+          ],
+          "yolo_xywh": [
+            0.08455882352941177,
+            0.5479166666666667,
+            0.16911764705882354,
+            0.2791666666666667
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0190.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0190.00.jpg",
+      "image_sha256": "5243c1f6d67788b5bc02838ef53606191fe6558641af310fdab1d4b8de0f5d9c",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0190.00.jpg",
+      "source_frame_sha256": "5243c1f6d67788b5bc02838ef53606191fe6558641af310fdab1d4b8de0f5d9c",
+      "source_time_seconds": 190.0,
+      "source_frame_idx": 5698,
+      "width": 544,
+      "height": 960,
+      "phase": "擦拭小环状件",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            168,
+            278,
+            436,
+            490
+          ],
+          "yolo_xywh": [
+            0.5551470588235294,
+            0.4,
+            0.49264705882352944,
+            0.22083333333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            57,
+            275,
+            81,
+            310
+          ],
+          "yolo_xywh": [
+            0.12683823529411764,
+            0.3046875,
+            0.04411764705882353,
+            0.036458333333333336
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            43,
+            289,
+            70,
+            326
+          ],
+          "yolo_xywh": [
+            0.10386029411764706,
+            0.3203125,
+            0.04963235294117647,
+            0.03854166666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 3,
+          "class_name": "tank_o_ring",
+          "source_name": "O型圈（油箱用）",
+          "bbox_xyxy": [
+            466,
+            187,
+            539,
+            274
+          ],
+          "yolo_xywh": [
+            0.9237132352941176,
+            0.24010416666666667,
+            0.13419117647058823,
+            0.090625
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            32,
+            315,
+            59,
+            338
+          ],
+          "yolo_xywh": [
+            0.08363970588235294,
+            0.34010416666666665,
+            0.04963235294117647,
+            0.023958333333333335
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            20,
+            326,
+            47,
+            349
+          ],
+          "yolo_xywh": [
+            0.06158088235294118,
+            0.3515625,
+            0.04963235294117647,
+            0.023958333333333335
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            194,
+            190,
+            413,
+            226
+          ],
+          "yolo_xywh": [
+            0.5579044117647058,
+            0.21666666666666667,
+            0.4025735294117647,
+            0.0375
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            157,
+            0,
+            255,
+            133
+          ],
+          "yolo_xywh": [
+            0.3786764705882353,
+            0.06927083333333334,
+            0.1801470588235294,
+            0.13854166666666667
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            477,
+            216,
+            544,
+            375
+          ],
+          "yolo_xywh": [
+            0.9384191176470589,
+            0.3078125,
+            0.12316176470588236,
+            0.165625
+          ],
+          "occluded": true,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 10,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            151,
+            111,
+            188,
+            156
+          ],
+          "yolo_xywh": [
+            0.3115808823529412,
+            0.1390625,
+            0.06801470588235294,
+            0.046875
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 11,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            65,
+            315,
+            105,
+            340
+          ],
+          "yolo_xywh": [
+            0.15625,
+            0.3411458333333333,
+            0.07352941176470588,
+            0.026041666666666668
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 12,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            390,
+            162,
+            439,
+            204
+          ],
+          "yolo_xywh": [
+            0.7619485294117647,
+            0.190625,
+            0.0900735294117647,
+            0.04375
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 13,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            0,
+            388,
+            69,
+            639
+          ],
+          "yolo_xywh": [
+            0.06341911764705882,
+            0.5348958333333333,
+            0.12683823529411764,
+            0.26145833333333335
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "大O型圈在手中被布部分遮挡；台面小O型圈仍单独可见。",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0198.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0198.00.jpg",
+      "image_sha256": "9965e5fdbc7a5236c71f94d5bcd921f7eebf9671d47b82124a769b2016c46c64",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0198.00.jpg",
+      "source_frame_sha256": "9965e5fdbc7a5236c71f94d5bcd921f7eebf9671d47b82124a769b2016c46c64",
+      "source_time_seconds": 198.0,
+      "source_frame_idx": 5938,
+      "width": 544,
+      "height": 960,
+      "phase": "手持气枪朝油箱内侧操作",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            177,
+            260,
+            467,
+            485
+          ],
+          "yolo_xywh": [
+            0.5919117647058824,
+            0.3880208333333333,
+            0.5330882352941176,
+            0.234375
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            90,
+            250,
+            117,
+            286
+          ],
+          "yolo_xywh": [
+            0.19025735294117646,
+            0.2791666666666667,
+            0.04963235294117647,
+            0.0375
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            72,
+            269,
+            99,
+            305
+          ],
+          "yolo_xywh": [
+            0.15716911764705882,
+            0.2989583333333333,
+            0.04963235294117647,
+            0.0375
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 3,
+          "class_name": "tank_o_ring",
+          "source_name": "O型圈（油箱用）",
+          "bbox_xyxy": [
+            79,
+            196,
+            253,
+            269
+          ],
+          "yolo_xywh": [
+            0.30514705882352944,
+            0.2421875,
+            0.31985294117647056,
+            0.07604166666666666
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            62,
+            296,
+            91,
+            318
+          ],
+          "yolo_xywh": [
+            0.140625,
+            0.31979166666666664,
+            0.05330882352941176,
+            0.022916666666666665
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            46,
+            306,
+            74,
+            329
+          ],
+          "yolo_xywh": [
+            0.11029411764705882,
+            0.3307291666666667,
+            0.051470588235294115,
+            0.023958333333333335
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            247,
+            161,
+            479,
+            201
+          ],
+          "yolo_xywh": [
+            0.6672794117647058,
+            0.18854166666666666,
+            0.4264705882352941,
+            0.041666666666666664
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            389,
+            0,
+            458,
+            347
+          ],
+          "yolo_xywh": [
+            0.7784926470588235,
+            0.18072916666666666,
+            0.12683823529411764,
+            0.3614583333333333
+          ],
+          "occluded": true,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            125,
+            134,
+            221,
+            208
+          ],
+          "yolo_xywh": [
+            0.3180147058823529,
+            0.178125,
+            0.17647058823529413,
+            0.07708333333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 10,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            215,
+            84,
+            251,
+            129
+          ],
+          "yolo_xywh": [
+            0.42830882352941174,
+            0.1109375,
+            0.0661764705882353,
+            0.046875
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 11,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            94,
+            297,
+            136,
+            323
+          ],
+          "yolo_xywh": [
+            0.2113970588235294,
+            0.3229166666666667,
+            0.07720588235294118,
+            0.027083333333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 12,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            467,
+            137,
+            514,
+            180
+          ],
+          "yolo_xywh": [
+            0.9016544117647058,
+            0.16510416666666666,
+            0.08639705882352941,
+            0.04479166666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 13,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            0,
+            410,
+            47,
+            608
+          ],
+          "yolo_xywh": [
+            0.043198529411764705,
+            0.5302083333333333,
+            0.08639705882352941,
+            0.20625
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0206.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0206.00.jpg",
+      "image_sha256": "a252706b14952f61b1c082c43f2e2c322c93b138b988dc3b72842e047ebeffc5",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0206.00.jpg",
+      "source_frame_sha256": "a252706b14952f61b1c082c43f2e2c322c93b138b988dc3b72842e047ebeffc5",
+      "source_time_seconds": 206.0,
+      "source_frame_idx": 6178,
+      "width": 544,
+      "height": 960,
+      "phase": "安装前油箱／台面工具",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            166,
+            278,
+            454,
+            486
+          ],
+          "yolo_xywh": [
+            0.5698529411764706,
+            0.39791666666666664,
+            0.5294117647058824,
+            0.21666666666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            40,
+            330,
+            65,
+            352
+          ],
+          "yolo_xywh": [
+            0.09650735294117647,
+            0.35520833333333335,
+            0.04595588235294118,
+            0.022916666666666665
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            27,
+            342,
+            54,
+            365
+          ],
+          "yolo_xywh": [
+            0.0744485294117647,
+            0.36822916666666666,
+            0.04963235294117647,
+            0.023958333333333335
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            223,
+            214,
+            444,
+            255
+          ],
+          "yolo_xywh": [
+            0.6130514705882353,
+            0.24427083333333333,
+            0.40625,
+            0.042708333333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            227,
+            0,
+            305,
+            156
+          ],
+          "yolo_xywh": [
+            0.4889705882352941,
+            0.08125,
+            0.14338235294117646,
+            0.1625
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            87,
+            184,
+            191,
+            255
+          ],
+          "yolo_xywh": [
+            0.2555147058823529,
+            0.22864583333333333,
+            0.19117647058823528,
+            0.07395833333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            193,
+            137,
+            229,
+            180
+          ],
+          "yolo_xywh": [
+            0.38786764705882354,
+            0.16510416666666666,
+            0.0661764705882353,
+            0.04479166666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            74,
+            335,
+            114,
+            360
+          ],
+          "yolo_xywh": [
+            0.17279411764705882,
+            0.3619791666666667,
+            0.07352941176470588,
+            0.026041666666666668
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            428,
+            188,
+            479,
+            233
+          ],
+          "yolo_xywh": [
+            0.8336397058823529,
+            0.21927083333333333,
+            0.09375,
+            0.046875
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 10,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            0,
+            468,
+            24,
+            646
+          ],
+          "yolo_xywh": [
+            0.022058823529411766,
+            0.5802083333333333,
+            0.04411764705882353,
+            0.18541666666666667
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0212.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0212.00.jpg",
+      "image_sha256": "e1953791f981bccdd6262e05022180b46b7ba561d87b786cd6f50c54cf220c02",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0212.00.jpg",
+      "source_frame_sha256": "e1953791f981bccdd6262e05022180b46b7ba561d87b786cd6f50c54cf220c02",
+      "source_time_seconds": 212.0,
+      "source_frame_idx": 6358,
+      "width": 544,
+      "height": 960,
+      "phase": "接头位置手工安装／遮挡",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            83,
+            286,
+            352,
+            490
+          ],
+          "yolo_xywh": [
+            0.39981617647058826,
+            0.4041666666666667,
+            0.4944852941176471,
+            0.2125
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            137,
+            222,
+            354,
+            253
+          ],
+          "yolo_xywh": [
+            0.45128676470588236,
+            0.24739583333333334,
+            0.39889705882352944,
+            0.03229166666666667
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            138,
+            0,
+            211,
+            163
+          ],
+          "yolo_xywh": [
+            0.32077205882352944,
+            0.08489583333333334,
+            0.13419117647058823,
+            0.16979166666666667
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            0,
+            207,
+            111,
+            273
+          ],
+          "yolo_xywh": [
+            0.10202205882352941,
+            0.25,
+            0.20404411764705882,
+            0.06875
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            102,
+            148,
+            139,
+            192
+          ],
+          "yolo_xywh": [
+            0.22150735294117646,
+            0.17708333333333334,
+            0.06801470588235294,
+            0.04583333333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            0,
+            350,
+            28,
+            377
+          ],
+          "yolo_xywh": [
+            0.025735294117647058,
+            0.37864583333333335,
+            0.051470588235294115,
+            0.028125
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            340,
+            189,
+            385,
+            236
+          ],
+          "yolo_xywh": [
+            0.6663602941176471,
+            0.22135416666666666,
+            0.08272058823529412,
+            0.04895833333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "正在操作的组件被双手遮住，未推断其装配状态。",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0218.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0218.00.jpg",
+      "image_sha256": "16e1ca142ae76a70aa6769d548a2af13fc536c3f784a0813ca0f36e261eee123",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0218.00.jpg",
+      "source_frame_sha256": "16e1ca142ae76a70aa6769d548a2af13fc536c3f784a0813ca0f36e261eee123",
+      "source_time_seconds": 218.0,
+      "source_frame_idx": 6538,
+      "width": 544,
+      "height": 960,
+      "phase": "转动油箱／手部局部遮挡",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            112,
+            274,
+            395,
+            476
+          ],
+          "yolo_xywh": [
+            0.46599264705882354,
+            0.390625,
+            0.5202205882352942,
+            0.21041666666666667
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            165,
+            212,
+            383,
+            247
+          ],
+          "yolo_xywh": [
+            0.5036764705882353,
+            0.2390625,
+            0.4007352941176471,
+            0.036458333333333336
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            160,
+            0,
+            240,
+            149
+          ],
+          "yolo_xywh": [
+            0.36764705882352944,
+            0.07760416666666667,
+            0.14705882352941177,
+            0.15520833333333334
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            8,
+            192,
+            139,
+            260
+          ],
+          "yolo_xywh": [
+            0.13511029411764705,
+            0.23541666666666666,
+            0.24080882352941177,
+            0.07083333333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            129,
+            140,
+            169,
+            185
+          ],
+          "yolo_xywh": [
+            0.27389705882352944,
+            0.16927083333333334,
+            0.07352941176470588,
+            0.046875
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            20,
+            341,
+            60,
+            366
+          ],
+          "yolo_xywh": [
+            0.07352941176470588,
+            0.36822916666666666,
+            0.07352941176470588,
+            0.026041666666666668
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            0,
+            340,
+            8,
+            359
+          ],
+          "yolo_xywh": [
+            0.007352941176470588,
+            0.3640625,
+            0.014705882352941176,
+            0.019791666666666666
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            365,
+            185,
+            414,
+            230
+          ],
+          "yolo_xywh": [
+            0.7159926470588235,
+            0.21614583333333334,
+            0.0900735294117647,
+            0.046875
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0220.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0220.00.jpg",
+      "image_sha256": "b495e93c11808425e0aef74759cd4c67c133d2731513eb0755e0862fc8a441c7",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0220.00.jpg",
+      "source_frame_sha256": "b495e93c11808425e0aef74759cd4c67c133d2731513eb0755e0862fc8a441c7",
+      "source_time_seconds": 220.0,
+      "source_frame_idx": 6598,
+      "width": 544,
+      "height": 960,
+      "phase": "接头位置手工旋拧",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            129,
+            259,
+            415,
+            463
+          ],
+          "yolo_xywh": [
+            0.5,
+            0.37604166666666666,
+            0.5257352941176471,
+            0.2125
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            4,
+            321,
+            27,
+            340
+          ],
+          "yolo_xywh": [
+            0.02849264705882353,
+            0.34427083333333336,
+            0.042279411764705885,
+            0.019791666666666666
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            0,
+            330,
+            17,
+            353
+          ],
+          "yolo_xywh": [
+            0.015625,
+            0.35572916666666665,
+            0.03125,
+            0.023958333333333335
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            184,
+            199,
+            402,
+            229
+          ],
+          "yolo_xywh": [
+            0.5386029411764706,
+            0.22291666666666668,
+            0.4007352941176471,
+            0.03125
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            175,
+            0,
+            254,
+            143
+          ],
+          "yolo_xywh": [
+            0.3943014705882353,
+            0.07447916666666667,
+            0.14522058823529413,
+            0.14895833333333333
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            40,
+            178,
+            160,
+            247
+          ],
+          "yolo_xywh": [
+            0.18382352941176472,
+            0.22135416666666666,
+            0.22058823529411764,
+            0.071875
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            153,
+            126,
+            189,
+            169
+          ],
+          "yolo_xywh": [
+            0.31433823529411764,
+            0.15364583333333334,
+            0.0661764705882353,
+            0.04479166666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            39,
+            325,
+            78,
+            350
+          ],
+          "yolo_xywh": [
+            0.10753676470588236,
+            0.3515625,
+            0.07169117647058823,
+            0.026041666666666668
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            388,
+            172,
+            434,
+            213
+          ],
+          "yolo_xywh": [
+            0.7555147058823529,
+            0.20052083333333334,
+            0.08455882352941177,
+            0.042708333333333334
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0224.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0224.00.jpg",
+      "image_sha256": "cc59e0a7782ab5b6fca035709a2a5a4260da5777b9d98d580e4d8f4796114e6c",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0224.00.jpg",
+      "source_frame_sha256": "cc59e0a7782ab5b6fca035709a2a5a4260da5777b9d98d580e4d8f4796114e6c",
+      "source_time_seconds": 224.0,
+      "source_frame_idx": 6718,
+      "width": 544,
+      "height": 960,
+      "phase": "接头紧固／竖直扳手",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            140,
+            233,
+            410,
+            430
+          ],
+          "yolo_xywh": [
+            0.5055147058823529,
+            0.3453125,
+            0.4963235294117647,
+            0.20520833333333333
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            402,
+            90,
+            493,
+            335
+          ],
+          "yolo_xywh": [
+            0.8226102941176471,
+            0.22135416666666666,
+            0.16727941176470587,
+            0.2552083333333333
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            178,
+            0,
+            264,
+            136
+          ],
+          "yolo_xywh": [
+            0.40625,
+            0.07083333333333333,
+            0.15808823529411764,
+            0.14166666666666666
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            27,
+            170,
+            166,
+            229
+          ],
+          "yolo_xywh": [
+            0.17738970588235295,
+            0.2078125,
+            0.2555147058823529,
+            0.06145833333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            155,
+            115,
+            191,
+            154
+          ],
+          "yolo_xywh": [
+            0.3180147058823529,
+            0.14010416666666667,
+            0.0661764705882353,
+            0.040625
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            392,
+            158,
+            441,
+            205
+          ],
+          "yolo_xywh": [
+            0.765625,
+            0.1890625,
+            0.0900735294117647,
+            0.04895833333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            0,
+            321,
+            16,
+            342
+          ],
+          "yolo_xywh": [
+            0.014705882352941176,
+            0.3453125,
+            0.029411764705882353,
+            0.021875
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            10,
+            312,
+            29,
+            332
+          ],
+          "yolo_xywh": [
+            0.035845588235294115,
+            0.33541666666666664,
+            0.034926470588235295,
+            0.020833333333333332
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            41,
+            313,
+            80,
+            339
+          ],
+          "yolo_xywh": [
+            0.11121323529411764,
+            0.33958333333333335,
+            0.07169117647058823,
+            0.027083333333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0228.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0228.00.jpg",
+      "image_sha256": "cb63eeaa671f00f4e35871898cced21b5f4883b4b1d971a1c1264d27c10cbab0",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0228.00.jpg",
+      "source_frame_sha256": "cb63eeaa671f00f4e35871898cced21b5f4883b4b1d971a1c1264d27c10cbab0",
+      "source_time_seconds": 228.0,
+      "source_frame_idx": 6838,
+      "width": 544,
+      "height": 960,
+      "phase": "接头紧固／大面积手臂遮挡",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            78,
+            291,
+            335,
+            503
+          ],
+          "yolo_xywh": [
+            0.3795955882352941,
+            0.41354166666666664,
+            0.4724264705882353,
+            0.22083333333333333
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            311,
+            116,
+            345,
+            261
+          ],
+          "yolo_xywh": [
+            0.6029411764705882,
+            0.19635416666666666,
+            0.0625,
+            0.15104166666666666
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            92,
+            0,
+            181,
+            182
+          ],
+          "yolo_xywh": [
+            0.2509191176470588,
+            0.09479166666666666,
+            0.1636029411764706,
+            0.18958333333333333
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            0,
+            235,
+            54,
+            288
+          ],
+          "yolo_xywh": [
+            0.04963235294117647,
+            0.27239583333333334,
+            0.09926470588235294,
+            0.05520833333333333
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            75,
+            152,
+            111,
+            198
+          ],
+          "yolo_xywh": [
+            0.17095588235294118,
+            0.18229166666666666,
+            0.0661764705882353,
+            0.04791666666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            0,
+            376,
+            8,
+            401
+          ],
+          "yolo_xywh": [
+            0.007352941176470588,
+            0.4046875,
+            0.014705882352941176,
+            0.026041666666666668
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            339,
+            210,
+            370,
+            250
+          ],
+          "yolo_xywh": [
+            0.6516544117647058,
+            0.23958333333333334,
+            0.05698529411764706,
+            0.041666666666666664
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "前侧组件仅有极小不可辨识碎片露出，未假定零件状态。",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0234.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0234.00.jpg",
+      "image_sha256": "99f64ea74197bcc5cffd39182686286946482c0611cac1a0017ed033d701200f",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0234.00.jpg",
+      "source_frame_sha256": "99f64ea74197bcc5cffd39182686286946482c0611cac1a0017ed033d701200f",
+      "source_time_seconds": 234.0,
+      "source_frame_idx": 7018,
+      "width": 544,
+      "height": 960,
+      "phase": "第二处组件／螺母安装前",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            117,
+            217,
+            418,
+            432
+          ],
+          "yolo_xywh": [
+            0.49172794117647056,
+            0.3380208333333333,
+            0.5533088235294118,
+            0.22395833333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "user_state_confirmed_assistant_box",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 1,
+          "class_name": "coupling_with_plug",
+          "source_name": "接头+堵头",
+          "bbox_xyxy": [
+            282,
+            369,
+            315,
+            407
+          ],
+          "yolo_xywh": [
+            0.5487132352941176,
+            0.4041666666666667,
+            0.06066176470588235,
+            0.03958333333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_preassembled"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 4,
+          "class_name": "nut",
+          "source_name": "螺母",
+          "bbox_xyxy": [
+            303,
+            420,
+            330,
+            443
+          ],
+          "yolo_xywh": [
+            0.5818014705882353,
+            0.44947916666666665,
+            0.04963235294117647,
+            0.023958333333333335
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            19,
+            160,
+            227,
+            274
+          ],
+          "yolo_xywh": [
+            0.2261029411764706,
+            0.22604166666666667,
+            0.38235294117647056,
+            0.11875
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            80,
+            0,
+            148,
+            110
+          ],
+          "yolo_xywh": [
+            0.20955882352941177,
+            0.057291666666666664,
+            0.125,
+            0.11458333333333333
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            0,
+            176,
+            72,
+            237
+          ],
+          "yolo_xywh": [
+            0.0661764705882353,
+            0.21510416666666668,
+            0.1323529411764706,
+            0.06354166666666666
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            55,
+            97,
+            91,
+            144
+          ],
+          "yolo_xywh": [
+            0.13419117647058823,
+            0.12552083333333333,
+            0.0661764705882353,
+            0.04895833333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            0,
+            335,
+            39,
+            365
+          ],
+          "yolo_xywh": [
+            0.035845588235294115,
+            0.3645833333333333,
+            0.07169117647058823,
+            0.03125
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            309,
+            132,
+            371,
+            171
+          ],
+          "yolo_xywh": [
+            0.625,
+            0.1578125,
+            0.11397058823529412,
+            0.040625
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 10,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            0,
+            431,
+            53,
+            677
+          ],
+          "yolo_xywh": [
+            0.04871323529411765,
+            0.5770833333333333,
+            0.0974264705882353,
+            0.25625
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "用户确认前侧为接头＋堵头、尚未装螺母。后侧组件完全遮挡不推断。",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0240.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0240.00.jpg",
+      "image_sha256": "fb18dd14577b15562cc81036b8729ee4188ae04df1ea33589a6ce2c7ef402728",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0240.00.jpg",
+      "source_frame_sha256": "fb18dd14577b15562cc81036b8729ee4188ae04df1ea33589a6ce2c7ef402728",
+      "source_time_seconds": 240.0,
+      "source_frame_idx": 7198,
+      "width": 544,
+      "height": 960,
+      "phase": "第二处组件手工安装／遮挡",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            165,
+            253,
+            464,
+            472
+          ],
+          "yolo_xywh": [
+            0.578125,
+            0.3776041666666667,
+            0.5496323529411765,
+            0.228125
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            69,
+            196,
+            272,
+            316
+          ],
+          "yolo_xywh": [
+            0.3134191176470588,
+            0.26666666666666666,
+            0.37316176470588236,
+            0.125
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            115,
+            0,
+            190,
+            159
+          ],
+          "yolo_xywh": [
+            0.2803308823529412,
+            0.0828125,
+            0.13786764705882354,
+            0.165625
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            30,
+            217,
+            135,
+            280
+          ],
+          "yolo_xywh": [
+            0.15165441176470587,
+            0.25885416666666666,
+            0.19301470588235295,
+            0.065625
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            100,
+            139,
+            138,
+            185
+          ],
+          "yolo_xywh": [
+            0.21875,
+            0.16875,
+            0.06985294117647059,
+            0.04791666666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            49,
+            377,
+            91,
+            406
+          ],
+          "yolo_xywh": [
+            0.12867647058823528,
+            0.4078125,
+            0.07720588235294118,
+            0.030208333333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            355,
+            164,
+            402,
+            197
+          ],
+          "yolo_xywh": [
+            0.6957720588235294,
+            0.18802083333333333,
+            0.08639705882352941,
+            0.034375
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            0,
+            480,
+            88,
+            724
+          ],
+          "yolo_xywh": [
+            0.08088235294117647,
+            0.6270833333333333,
+            0.16176470588235295,
+            0.25416666666666665
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0252.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0252.00.jpg",
+      "image_sha256": "f76b5891e5f60b3ad94e76bc1435a22437d4c13901d3f646ebcc8f2871c3274b",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0252.00.jpg",
+      "source_frame_sha256": "f76b5891e5f60b3ad94e76bc1435a22437d4c13901d3f646ebcc8f2871c3274b",
+      "source_time_seconds": 252.0,
+      "source_frame_idx": 7558,
+      "width": 544,
+      "height": 960,
+      "phase": "另一处接头紧固",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            38,
+            328,
+            319,
+            541
+          ],
+          "yolo_xywh": [
+            0.328125,
+            0.45260416666666664,
+            0.5165441176470589,
+            0.221875
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            174,
+            69,
+            314,
+            357
+          ],
+          "yolo_xywh": [
+            0.4485294117647059,
+            0.221875,
+            0.25735294117647056,
+            0.3
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            0,
+            0,
+            86,
+            218
+          ],
+          "yolo_xywh": [
+            0.07904411764705882,
+            0.11354166666666667,
+            0.15808823529411764,
+            0.22708333333333333
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            0,
+            204,
+            35,
+            252
+          ],
+          "yolo_xywh": [
+            0.03216911764705882,
+            0.2375,
+            0.06433823529411764,
+            0.05
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            275,
+            219,
+            306,
+            263
+          ],
+          "yolo_xywh": [
+            0.5340073529411765,
+            0.25104166666666666,
+            0.05698529411764706,
+            0.04583333333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            121,
+            509,
+            151,
+            540
+          ],
+          "yolo_xywh": [
+            0.25,
+            0.5463541666666667,
+            0.05514705882352941,
+            0.03229166666666667
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0258.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0258.00.jpg",
+      "image_sha256": "61e5a6a5209f05f92f3ac21a55d93a1049cf99682482e25365b648b336eebedb",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0258.00.jpg",
+      "source_frame_sha256": "61e5a6a5209f05f92f3ac21a55d93a1049cf99682482e25365b648b336eebedb",
+      "source_time_seconds": 258.0,
+      "source_frame_idx": 7738,
+      "width": 544,
+      "height": 960,
+      "phase": "手持小O型圈及百洁布",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            5,
+            254,
+            308,
+            465
+          ],
+          "yolo_xywh": [
+            0.28768382352941174,
+            0.37447916666666664,
+            0.5569852941176471,
+            0.21979166666666666
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            168,
+            403,
+            206,
+            450
+          ],
+          "yolo_xywh": [
+            0.34375,
+            0.44427083333333334,
+            0.06985294117647059,
+            0.04895833333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            0,
+            204,
+            159,
+            287
+          ],
+          "yolo_xywh": [
+            0.14613970588235295,
+            0.2557291666666667,
+            0.2922794117647059,
+            0.08645833333333333
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            26,
+            0,
+            100,
+            146
+          ],
+          "yolo_xywh": [
+            0.11580882352941177,
+            0.07604166666666666,
+            0.13602941176470587,
+            0.15208333333333332
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            0,
+            126,
+            32,
+            173
+          ],
+          "yolo_xywh": [
+            0.029411764705882353,
+            0.15572916666666667,
+            0.058823529411764705,
+            0.04895833333333333
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            248,
+            163,
+            302,
+            210
+          ],
+          "yolo_xywh": [
+            0.5055147058823529,
+            0.19427083333333334,
+            0.09926470588235294,
+            0.04895833333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            430,
+            375,
+            544,
+            457
+          ],
+          "yolo_xywh": [
+            0.8952205882352942,
+            0.43333333333333335,
+            0.20955882352941177,
+            0.08541666666666667
+          ],
+          "occluded": true,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 9,
+          "class_name": "indicator_o_ring",
+          "source_name": "O型圈（油位指示器用）",
+          "bbox_xyxy": [
+            488,
+            365,
+            510,
+            392
+          ],
+          "yolo_xywh": [
+            0.9172794117647058,
+            0.39427083333333335,
+            0.04044117647058824,
+            0.028125
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0270.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0270.00.jpg",
+      "image_sha256": "43d94dbff8a6fac251b5aca2f5e83de00cd5454589368b1eeb38cd207676fb7a",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0270.00.jpg",
+      "source_frame_sha256": "43d94dbff8a6fac251b5aca2f5e83de00cd5454589368b1eeb38cd207676fb7a",
+      "source_time_seconds": 270.0,
+      "source_frame_idx": 8098,
+      "width": 544,
+      "height": 960,
+      "phase": "油箱与安装后接头无遮挡",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            78,
+            240,
+            370,
+            455
+          ],
+          "yolo_xywh": [
+            0.4117647058823529,
+            0.3619791666666667,
+            0.5367647058823529,
+            0.22395833333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            232,
+            391,
+            270,
+            438
+          ],
+          "yolo_xywh": [
+            0.46139705882352944,
+            0.4317708333333333,
+            0.06985294117647059,
+            0.04895833333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            297,
+            241,
+            324,
+            257
+          ],
+          "yolo_xywh": [
+            0.5707720588235294,
+            0.259375,
+            0.04963235294117647,
+            0.016666666666666666
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            0,
+            193,
+            220,
+            288
+          ],
+          "yolo_xywh": [
+            0.20220588235294118,
+            0.25052083333333336,
+            0.40441176470588236,
+            0.09895833333333333
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            81,
+            0,
+            162,
+            139
+          ],
+          "yolo_xywh": [
+            0.22334558823529413,
+            0.07239583333333334,
+            0.1488970588235294,
+            0.14479166666666668
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            0,
+            186,
+            78,
+            244
+          ],
+          "yolo_xywh": [
+            0.07169117647058823,
+            0.22395833333333334,
+            0.14338235294117646,
+            0.06041666666666667
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            51,
+            115,
+            94,
+            162
+          ],
+          "yolo_xywh": [
+            0.1332720588235294,
+            0.14427083333333332,
+            0.07904411764705882,
+            0.04895833333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            311,
+            157,
+            365,
+            204
+          ],
+          "yolo_xywh": [
+            0.6213235294117647,
+            0.18802083333333333,
+            0.09926470588235294,
+            0.04895833333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            303,
+            0,
+            362,
+            127
+          ],
+          "yolo_xywh": [
+            0.6112132352941176,
+            0.06614583333333333,
+            0.10845588235294118,
+            0.13229166666666667
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0276.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0276.00.jpg",
+      "image_sha256": "28461c5dc1e42820afcaef7194d9d4165390431173fa0999b99998007f0236dd",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0276.00.jpg",
+      "source_frame_sha256": "28461c5dc1e42820afcaef7194d9d4165390431173fa0999b99998007f0236dd",
+      "source_time_seconds": 276.0,
+      "source_frame_idx": 8278,
+      "width": 544,
+      "height": 960,
+      "phase": "气枪手持清洁／工具同画面",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            33,
+            310,
+            321,
+            532
+          ],
+          "yolo_xywh": [
+            0.32536764705882354,
+            0.43854166666666666,
+            0.5294117647058824,
+            0.23125
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            9,
+            393,
+            49,
+            423
+          ],
+          "yolo_xywh": [
+            0.05330882352941176,
+            0.425,
+            0.07352941176470588,
+            0.03125
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            0,
+            251,
+            206,
+            356
+          ],
+          "yolo_xywh": [
+            0.18933823529411764,
+            0.31614583333333335,
+            0.3786764705882353,
+            0.109375
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            74,
+            0,
+            310,
+            297
+          ],
+          "yolo_xywh": [
+            0.35294117647058826,
+            0.1546875,
+            0.4338235294117647,
+            0.309375
+          ],
+          "occluded": true,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            0,
+            254,
+            23,
+            300
+          ],
+          "yolo_xywh": [
+            0.021139705882352942,
+            0.28854166666666664,
+            0.042279411764705885,
+            0.04791666666666667
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            39,
+            175,
+            79,
+            223
+          ],
+          "yolo_xywh": [
+            0.10845588235294118,
+            0.20729166666666668,
+            0.07352941176470588,
+            0.05
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            274,
+            19,
+            322,
+            182
+          ],
+          "yolo_xywh": [
+            0.5477941176470589,
+            0.1046875,
+            0.08823529411764706,
+            0.16979166666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0282.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0282.00.jpg",
+      "image_sha256": "f38439aa5d45dca9755dc98248e12dd4a735449bfabb050e00ec3ebd9a666c02",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0282.00.jpg",
+      "source_frame_sha256": "f38439aa5d45dca9755dc98248e12dd4a735449bfabb050e00ec3ebd9a666c02",
+      "source_time_seconds": 282.0,
+      "source_frame_idx": 8458,
+      "width": 544,
+      "height": 960,
+      "phase": "油位指示器手工安装",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            0,
+            317,
+            290,
+            547
+          ],
+          "yolo_xywh": [
+            0.2665441176470588,
+            0.45,
+            0.5330882352941176,
+            0.23958333333333334
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            261,
+            432,
+            308,
+            466
+          ],
+          "yolo_xywh": [
+            0.5229779411764706,
+            0.46770833333333334,
+            0.08639705882352941,
+            0.035416666666666666
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            59,
+            319,
+            88,
+            334
+          ],
+          "yolo_xywh": [
+            0.13511029411764705,
+            0.34010416666666665,
+            0.05330882352941176,
+            0.015625
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            0,
+            228,
+            135,
+            305
+          ],
+          "yolo_xywh": [
+            0.12408088235294118,
+            0.27760416666666665,
+            0.24816176470588236,
+            0.08020833333333334
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            0,
+            0,
+            83,
+            162
+          ],
+          "yolo_xywh": [
+            0.07628676470588236,
+            0.084375,
+            0.15257352941176472,
+            0.16875
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            0,
+            157,
+            19,
+            203
+          ],
+          "yolo_xywh": [
+            0.017463235294117647,
+            0.1875,
+            0.034926470588235295,
+            0.04791666666666667
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            224,
+            181,
+            277,
+            226
+          ],
+          "yolo_xywh": [
+            0.46047794117647056,
+            0.21197916666666666,
+            0.0974264705882353,
+            0.046875
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            211,
+            0,
+            267,
+            151
+          ],
+          "yolo_xywh": [
+            0.43933823529411764,
+            0.07864583333333333,
+            0.10294117647058823,
+            0.15729166666666666
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 10,
+          "class_name": "level_indicator",
+          "source_name": "油位指示器",
+          "bbox_xyxy": [
+            276,
+            342,
+            410,
+            402
+          ],
+          "yolo_xywh": [
+            0.6305147058823529,
+            0.3875,
+            0.24632352941176472,
+            0.0625
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0304.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0304.00.jpg",
+      "image_sha256": "7b9ce4fadf528ac67eac430d3cfea0db7842a652bec28b150cce2f1afe94adee",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0304.00.jpg",
+      "source_frame_sha256": "7b9ce4fadf528ac67eac430d3cfea0db7842a652bec28b150cce2f1afe94adee",
+      "source_time_seconds": 304.0,
+      "source_frame_idx": 9118,
+      "width": 544,
+      "height": 960,
+      "phase": "油位指示器紧固／连接工装",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            0,
+            409,
+            266,
+            646
+          ],
+          "yolo_xywh": [
+            0.24448529411764705,
+            0.5494791666666666,
+            0.4889705882352941,
+            0.246875
+          ],
+          "occluded": true,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            75,
+            405,
+            98,
+            419
+          ],
+          "yolo_xywh": [
+            0.15900735294117646,
+            0.42916666666666664,
+            0.042279411764705885,
+            0.014583333333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            240,
+            161,
+            287,
+            364
+          ],
+          "yolo_xywh": [
+            0.484375,
+            0.2734375,
+            0.08639705882352941,
+            0.21145833333333333
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            260,
+            357,
+            304,
+            499
+          ],
+          "yolo_xywh": [
+            0.5183823529411765,
+            0.44583333333333336,
+            0.08088235294117647,
+            0.14791666666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 10,
+          "class_name": "level_indicator",
+          "source_name": "油位指示器",
+          "bbox_xyxy": [
+            277,
+            461,
+            408,
+            500
+          ],
+          "yolo_xywh": [
+            0.6295955882352942,
+            0.5005208333333333,
+            0.24080882352941177,
+            0.040625
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            0,
+            41,
+            104,
+            248
+          ],
+          "yolo_xywh": [
+            0.09558823529411764,
+            0.15052083333333333,
+            0.19117647058823528,
+            0.215625
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            5,
+            242,
+            40,
+            288
+          ],
+          "yolo_xywh": [
+            0.04136029411764706,
+            0.2760416666666667,
+            0.06433823529411764,
+            0.04791666666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            235,
+            95,
+            287,
+            221
+          ],
+          "yolo_xywh": [
+            0.4797794117647059,
+            0.16458333333333333,
+            0.09558823529411764,
+            0.13125
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "工装连接在扳手末端；按可见的长柄与工装组件分别标框。普通开口扳手不标为力矩扳手。",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0306.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0306.00.jpg",
+      "image_sha256": "8c3ec0645f5173f9cec6416323fcd0754d01a2ae93eb635a7821cd207525b9cd",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0306.00.jpg",
+      "source_frame_sha256": "8c3ec0645f5173f9cec6416323fcd0754d01a2ae93eb635a7821cd207525b9cd",
+      "source_time_seconds": 306.0,
+      "source_frame_idx": 9178,
+      "width": 544,
+      "height": 960,
+      "phase": "指示器紧固／扳手与工装",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            0,
+            399,
+            278,
+            641
+          ],
+          "yolo_xywh": [
+            0.2555147058823529,
+            0.5416666666666666,
+            0.5110294117647058,
+            0.2520833333333333
+          ],
+          "occluded": true,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            75,
+            400,
+            96,
+            414
+          ],
+          "yolo_xywh": [
+            0.15716911764705882,
+            0.4239583333333333,
+            0.03860294117647059,
+            0.014583333333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            254,
+            176,
+            295,
+            353
+          ],
+          "yolo_xywh": [
+            0.5045955882352942,
+            0.2755208333333333,
+            0.07536764705882353,
+            0.184375
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            265,
+            349,
+            309,
+            491
+          ],
+          "yolo_xywh": [
+            0.5275735294117647,
+            0.4375,
+            0.08088235294117647,
+            0.14791666666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 10,
+          "class_name": "level_indicator",
+          "source_name": "油位指示器",
+          "bbox_xyxy": [
+            284,
+            441,
+            411,
+            488
+          ],
+          "yolo_xywh": [
+            0.6387867647058824,
+            0.48385416666666664,
+            0.23345588235294118,
+            0.04895833333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            0,
+            49,
+            106,
+            244
+          ],
+          "yolo_xywh": [
+            0.0974264705882353,
+            0.15260416666666668,
+            0.1948529411764706,
+            0.203125
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            9,
+            231,
+            43,
+            278
+          ],
+          "yolo_xywh": [
+            0.04779411764705882,
+            0.26510416666666664,
+            0.0625,
+            0.04895833333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            243,
+            88,
+            287,
+            230
+          ],
+          "yolo_xywh": [
+            0.48713235294117646,
+            0.165625,
+            0.08088235294117647,
+            0.14791666666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0308.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0308.00.jpg",
+      "image_sha256": "80e9615ee28eeb79649fd7ad3633fd5d4f87cc1b525ee606037113a4ef3c9b15",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0308.00.jpg",
+      "source_frame_sha256": "80e9615ee28eeb79649fd7ad3633fd5d4f87cc1b525ee606037113a4ef3c9b15",
+      "source_time_seconds": 308.0,
+      "source_frame_idx": 9238,
+      "width": 544,
+      "height": 960,
+      "phase": "指示器紧固／帽子与手遮挡",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            0,
+            375,
+            230,
+            603
+          ],
+          "yolo_xywh": [
+            0.2113970588235294,
+            0.509375,
+            0.4227941176470588,
+            0.2375
+          ],
+          "occluded": true,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            48,
+            369,
+            67,
+            383
+          ],
+          "yolo_xywh": [
+            0.1056985294117647,
+            0.39166666666666666,
+            0.034926470588235295,
+            0.014583333333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            237,
+            126,
+            270,
+            312
+          ],
+          "yolo_xywh": [
+            0.46599264705882354,
+            0.228125,
+            0.06066176470588235,
+            0.19375
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            227,
+            302,
+            267,
+            444
+          ],
+          "yolo_xywh": [
+            0.4540441176470588,
+            0.3885416666666667,
+            0.07352941176470588,
+            0.14791666666666667
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 10,
+          "class_name": "level_indicator",
+          "source_name": "油位指示器",
+          "bbox_xyxy": [
+            240,
+            432,
+            371,
+            470
+          ],
+          "yolo_xywh": [
+            0.5615808823529411,
+            0.46979166666666666,
+            0.24080882352941177,
+            0.03958333333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            0,
+            14,
+            94,
+            213
+          ],
+          "yolo_xywh": [
+            0.08639705882352941,
+            0.11822916666666666,
+            0.17279411764705882,
+            0.20729166666666668
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            0,
+            208,
+            29,
+            256
+          ],
+          "yolo_xywh": [
+            0.02665441176470588,
+            0.24166666666666667,
+            0.05330882352941176,
+            0.05
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            233,
+            57,
+            278,
+            196
+          ],
+          "yolo_xywh": [
+            0.4696691176470588,
+            0.13177083333333334,
+            0.08272058823529412,
+            0.14479166666666668
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0314.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0314.00.jpg",
+      "image_sha256": "2c3a54e26a9da833c35b8bc089839c47a03462b218988cdb63b16613f47bb4a6",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0314.00.jpg",
+      "source_frame_sha256": "2c3a54e26a9da833c35b8bc089839c47a03462b218988cdb63b16613f47bb4a6",
+      "source_time_seconds": 314.0,
+      "source_frame_idx": 9418,
+      "width": 544,
+      "height": 960,
+      "phase": "蘸漆／工具放回台面",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            134,
+            207,
+            369,
+            367
+          ],
+          "yolo_xywh": [
+            0.46231617647058826,
+            0.2989583333333333,
+            0.4319852941176471,
+            0.16666666666666666
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            310,
+            188,
+            423,
+            218
+          ],
+          "yolo_xywh": [
+            0.6737132352941176,
+            0.21145833333333333,
+            0.20772058823529413,
+            0.03125
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            273,
+            190,
+            312,
+            227
+          ],
+          "yolo_xywh": [
+            0.5376838235294118,
+            0.2171875,
+            0.07169117647058823,
+            0.03854166666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 10,
+          "class_name": "level_indicator",
+          "source_name": "油位指示器",
+          "bbox_xyxy": [
+            362,
+            283,
+            448,
+            316
+          ],
+          "yolo_xywh": [
+            0.7444852941176471,
+            0.31197916666666664,
+            0.15808823529411764,
+            0.034375
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            174,
+            0,
+            237,
+            115
+          ],
+          "yolo_xywh": [
+            0.37775735294117646,
+            0.059895833333333336,
+            0.11580882352941177,
+            0.11979166666666667
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            151,
+            112,
+            180,
+            147
+          ],
+          "yolo_xywh": [
+            0.30422794117647056,
+            0.13489583333333333,
+            0.05330882352941176,
+            0.036458333333333336
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            56,
+            160,
+            154,
+            220
+          ],
+          "yolo_xywh": [
+            0.19301470588235295,
+            0.19791666666666666,
+            0.1801470588235294,
+            0.0625
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "漆罐、刷子、普通开口扳手及帽子为非目标背景。",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0318.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0318.00.jpg",
+      "image_sha256": "6eb2c9419d5c359d44e9ed28f3ff61931b3d0b2166173ef20d6ea13d253bae22",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0318.00.jpg",
+      "source_frame_sha256": "6eb2c9419d5c359d44e9ed28f3ff61931b3d0b2166173ef20d6ea13d253bae22",
+      "source_time_seconds": 318.0,
+      "source_frame_idx": 9538,
+      "width": 544,
+      "height": 960,
+      "phase": "蘸漆／帽子负背景",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            157,
+            173,
+            396,
+            337
+          ],
+          "yolo_xywh": [
+            0.5082720588235294,
+            0.265625,
+            0.43933823529411764,
+            0.17083333333333334
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            335,
+            143,
+            489,
+            179
+          ],
+          "yolo_xywh": [
+            0.7573529411764706,
+            0.16770833333333332,
+            0.28308823529411764,
+            0.0375
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            298,
+            154,
+            343,
+            184
+          ],
+          "yolo_xywh": [
+            0.5891544117647058,
+            0.17604166666666668,
+            0.08272058823529412,
+            0.03125
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            199,
+            0,
+            260,
+            91
+          ],
+          "yolo_xywh": [
+            0.421875,
+            0.04739583333333333,
+            0.11213235294117647,
+            0.09479166666666666
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            172,
+            74,
+            208,
+            109
+          ],
+          "yolo_xywh": [
+            0.3492647058823529,
+            0.0953125,
+            0.0661764705882353,
+            0.036458333333333336
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            87,
+            137,
+            188,
+            187
+          ],
+          "yolo_xywh": [
+            0.25275735294117646,
+            0.16875,
+            0.18566176470588236,
+            0.052083333333333336
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "指示器及前侧接头完全被手遮住的部分不推断。",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0324.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0324.00.jpg",
+      "image_sha256": "e99761c887d1fb83be175f8efd03bbf78a0060dfe55c38c96ce5880af29366c4",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0324.00.jpg",
+      "source_frame_sha256": "e99761c887d1fb83be175f8efd03bbf78a0060dfe55c38c96ce5880af29366c4",
+      "source_time_seconds": 324.0,
+      "source_frame_idx": 9718,
+      "width": 544,
+      "height": 960,
+      "phase": "在紧固位置做标记／侧向组件",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            135,
+            177,
+            375,
+            343
+          ],
+          "yolo_xywh": [
+            0.46875,
+            0.2708333333333333,
+            0.4411764705882353,
+            0.17291666666666666
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            339,
+            277,
+            376,
+            312
+          ],
+          "yolo_xywh": [
+            0.6571691176470589,
+            0.3067708333333333,
+            0.06801470588235294,
+            0.036458333333333336
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            231,
+            169,
+            253,
+            183
+          ],
+          "yolo_xywh": [
+            0.44485294117647056,
+            0.18333333333333332,
+            0.04044117647058824,
+            0.014583333333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            322,
+            151,
+            459,
+            179
+          ],
+          "yolo_xywh": [
+            0.7178308823529411,
+            0.171875,
+            0.25183823529411764,
+            0.029166666666666667
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            279,
+            162,
+            324,
+            187
+          ],
+          "yolo_xywh": [
+            0.5542279411764706,
+            0.18177083333333333,
+            0.08272058823529412,
+            0.026041666666666668
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            175,
+            0,
+            239,
+            91
+          ],
+          "yolo_xywh": [
+            0.3805147058823529,
+            0.04739583333333333,
+            0.11764705882352941,
+            0.09479166666666666
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            147,
+            75,
+            183,
+            112
+          ],
+          "yolo_xywh": [
+            0.30330882352941174,
+            0.09739583333333333,
+            0.0661764705882353,
+            0.03854166666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            69,
+            132,
+            178,
+            191
+          ],
+          "yolo_xywh": [
+            0.2270220588235294,
+            0.16822916666666668,
+            0.20036764705882354,
+            0.06145833333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            370,
+            0,
+            421,
+            102
+          ],
+          "yolo_xywh": [
+            0.7270220588235294,
+            0.053125,
+            0.09375,
+            0.10625
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0330.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0330.00.jpg",
+      "image_sha256": "de79460afffc61a23e30535a2c29ef4388facd3931aece7b476ac3b51c3d27e5",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0330.00.jpg",
+      "source_frame_sha256": "de79460afffc61a23e30535a2c29ef4388facd3931aece7b476ac3b51c3d27e5",
+      "source_time_seconds": 330.0,
+      "source_frame_idx": 9898,
+      "width": 544,
+      "height": 960,
+      "phase": "蘸漆／正面接头与帽子",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            100,
+            223,
+            344,
+            399
+          ],
+          "yolo_xywh": [
+            0.40808823529411764,
+            0.32395833333333335,
+            0.4485294117647059,
+            0.18333333333333332
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            210,
+            344,
+            238,
+            390
+          ],
+          "yolo_xywh": [
+            0.4117647058823529,
+            0.38229166666666664,
+            0.051470588235294115,
+            0.04791666666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            326,
+            187,
+            472,
+            219
+          ],
+          "yolo_xywh": [
+            0.7334558823529411,
+            0.21145833333333333,
+            0.26838235294117646,
+            0.03333333333333333
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            278,
+            196,
+            333,
+            230
+          ],
+          "yolo_xywh": [
+            0.5615808823529411,
+            0.221875,
+            0.10110294117647059,
+            0.035416666666666666
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            181,
+            0,
+            250,
+            124
+          ],
+          "yolo_xywh": [
+            0.3961397058823529,
+            0.06458333333333334,
+            0.12683823529411764,
+            0.12916666666666668
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            164,
+            116,
+            197,
+            155
+          ],
+          "yolo_xywh": [
+            0.3318014705882353,
+            0.14114583333333333,
+            0.06066176470588235,
+            0.040625
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            82,
+            166,
+            172,
+            224
+          ],
+          "yolo_xywh": [
+            0.23345588235294118,
+            0.203125,
+            0.16544117647058823,
+            0.06041666666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            384,
+            0,
+            434,
+            100
+          ],
+          "yolo_xywh": [
+            0.7518382352941176,
+            0.052083333333333336,
+            0.09191176470588236,
+            0.10416666666666667
+          ],
+          "occluded": true,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0338.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0338.00.jpg",
+      "image_sha256": "e1409abe2074c0d1b3b50d313dd88ec85ddbcbed99c592dc59e528b98201cb38",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0338.00.jpg",
+      "source_frame_sha256": "e1409abe2074c0d1b3b50d313dd88ec85ddbcbed99c592dc59e528b98201cb38",
+      "source_time_seconds": 338.0,
+      "source_frame_idx": 10138,
+      "width": 544,
+      "height": 960,
+      "phase": "标记另一处／指示器朝左下",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            111,
+            251,
+            344,
+            428
+          ],
+          "yolo_xywh": [
+            0.4181985294117647,
+            0.3536458333333333,
+            0.42830882352941174,
+            0.184375
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            91,
+            337,
+            129,
+            369
+          ],
+          "yolo_xywh": [
+            0.20220588235294118,
+            0.36770833333333336,
+            0.06985294117647059,
+            0.03333333333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            333,
+            217,
+            436,
+            253
+          ],
+          "yolo_xywh": [
+            0.7068014705882353,
+            0.24479166666666666,
+            0.18933823529411764,
+            0.0375
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            282,
+            227,
+            338,
+            266
+          ],
+          "yolo_xywh": [
+            0.5698529411764706,
+            0.25677083333333334,
+            0.10294117647058823,
+            0.040625
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 10,
+          "class_name": "level_indicator",
+          "source_name": "油位指示器",
+          "bbox_xyxy": [
+            123,
+            351,
+            241,
+            514
+          ],
+          "yolo_xywh": [
+            0.33455882352941174,
+            0.4505208333333333,
+            0.21691176470588236,
+            0.16979166666666667
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            186,
+            0,
+            257,
+            163
+          ],
+          "yolo_xywh": [
+            0.4071691176470588,
+            0.08489583333333334,
+            0.13051470588235295,
+            0.16979166666666667
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            174,
+            144,
+            210,
+            190
+          ],
+          "yolo_xywh": [
+            0.35294117647058826,
+            0.17395833333333333,
+            0.0661764705882353,
+            0.04791666666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            79,
+            197,
+            188,
+            259
+          ],
+          "yolo_xywh": [
+            0.24540441176470587,
+            0.2375,
+            0.20036764705882354,
+            0.06458333333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            386,
+            22,
+            441,
+            167
+          ],
+          "yolo_xywh": [
+            0.7601102941176471,
+            0.0984375,
+            0.10110294117647059,
+            0.15104166666666666
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    },
+    {
+      "name": "frame_0344.00.jpg",
+      "image": "D:\\hands_detection\\data\\object_fullframe_v1\\training_ready\\images\\frame_0344.00.jpg",
+      "image_sha256": "1ea3e281b2e2995d920542f0f0ee3ee9dd6b760554e59cdc18bc29b279963640",
+      "source_frame": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0344.00.jpg",
+      "source_frame_sha256": "1ea3e281b2e2995d920542f0f0ee3ee9dd6b760554e59cdc18bc29b279963640",
+      "source_time_seconds": 344.0,
+      "source_frame_idx": 10318,
+      "width": 544,
+      "height": 960,
+      "phase": "最后标记／头部遮挡与完整玻璃管",
+      "status": "reviewed",
+      "role": "train_candidate",
+      "objects": [
+        {
+          "source_object_index": 1,
+          "class_id": 0,
+          "class_name": "tank",
+          "source_name": "油箱",
+          "bbox_xyxy": [
+            126,
+            248,
+            362,
+            423
+          ],
+          "yolo_xywh": [
+            0.4485294117647059,
+            0.3494791666666667,
+            0.4338235294117647,
+            0.18229166666666666
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 2,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            96,
+            321,
+            136,
+            348
+          ],
+          "yolo_xywh": [
+            0.21323529411764705,
+            0.3484375,
+            0.07352941176470588,
+            0.028125
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_object_index": 3,
+          "class_id": 2,
+          "class_name": "coupling_with_plug_and_nut",
+          "source_name": "接头+堵头+螺母",
+          "bbox_xyxy": [
+            363,
+            324,
+            388,
+            345
+          ],
+          "yolo_xywh": [
+            0.6902573529411765,
+            0.3484375,
+            0.04595588235294118,
+            0.021875
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": "plug_and_nut_present"
+        },
+        {
+          "source_object_index": 4,
+          "class_id": 5,
+          "class_name": "torque_wrench",
+          "source_name": "力矩扳手",
+          "bbox_xyxy": [
+            345,
+            223,
+            372,
+            245
+          ],
+          "yolo_xywh": [
+            0.6590073529411765,
+            0.24375,
+            0.04963235294117647,
+            0.022916666666666665
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 5,
+          "class_id": 11,
+          "class_name": "indicator_fixture",
+          "source_name": "油位指示器工装",
+          "bbox_xyxy": [
+            283,
+            218,
+            353,
+            261
+          ],
+          "yolo_xywh": [
+            0.5845588235294118,
+            0.24947916666666667,
+            0.12867647058823528,
+            0.04479166666666667
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 6,
+          "class_id": 10,
+          "class_name": "level_indicator",
+          "source_name": "油位指示器",
+          "bbox_xyxy": [
+            79,
+            349,
+            222,
+            468
+          ],
+          "yolo_xywh": [
+            0.2766544117647059,
+            0.42552083333333335,
+            0.26286764705882354,
+            0.12395833333333334
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 7,
+          "class_id": 6,
+          "class_name": "air_gun",
+          "source_name": "气枪",
+          "bbox_xyxy": [
+            191,
+            0,
+            271,
+            160
+          ],
+          "yolo_xywh": [
+            0.42463235294117646,
+            0.08333333333333333,
+            0.14705882352941177,
+            0.16666666666666666
+          ],
+          "occluded": false,
+          "truncated": true,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 8,
+          "class_id": 8,
+          "class_name": "silicone_grease_container",
+          "source_name": "硅脂盒",
+          "bbox_xyxy": [
+            188,
+            142,
+            217,
+            184
+          ],
+          "yolo_xywh": [
+            0.37224264705882354,
+            0.16979166666666667,
+            0.05330882352941176,
+            0.04375
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 9,
+          "class_id": 7,
+          "class_name": "cleaning_pad",
+          "source_name": "百洁布",
+          "bbox_xyxy": [
+            105,
+            196,
+            198,
+            255
+          ],
+          "yolo_xywh": [
+            0.27849264705882354,
+            0.23489583333333333,
+            0.17095588235294118,
+            0.06145833333333333
+          ],
+          "occluded": false,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        },
+        {
+          "source_object_index": 10,
+          "class_id": 12,
+          "class_name": "alcohol_bottle",
+          "source_name": "酒精瓶",
+          "bbox_xyxy": [
+            400,
+            15,
+            449,
+            157
+          ],
+          "yolo_xywh": [
+            0.7803308823529411,
+            0.08958333333333333,
+            0.0900735294117647,
+            0.14791666666666667
+          ],
+          "occluded": true,
+          "truncated": false,
+          "annotation_origin": "assistant_manual_visual_review",
+          "component_state": null
+        }
+      ],
+      "pending_regions": [],
+      "note": "",
+      "held_objects": [],
+      "full_frame_coverage_reviewed": true
+    }
+  ],
+  "held": [],
+  "held_object_count": 0,
+  "training_note": "完整画面标注候选；已人工核对，不含3张保留诊断、待确认或质量不合格画面；尚未以本批次训练。",
+  "annotation_source_manifest": "D:\\hands_detection\\data\\object_fullframe_v1\\annotations.json",
+  "excluded_frames": [
+    {
+      "time": 186.0,
+      "status": "reviewed",
+      "role": "reserved_diagnostic"
+    },
+    {
+      "time": 244.0,
+      "status": "rejected_quality",
+      "role": "train_candidate"
+    },
+    {
+      "time": 248.0,
+      "status": "reviewed",
+      "role": "reserved_diagnostic"
+    },
+    {
+      "time": 264.0,
+      "status": "pending_identity",
+      "role": "train_candidate"
+    },
+    {
+      "time": 290.0,
+      "status": "rejected_quality",
+      "role": "train_candidate"
+    },
+    {
+      "time": 296.0,
+      "status": "rejected_quality",
+      "role": "train_candidate"
+    },
+    {
+      "time": 334.0,
+      "status": "reviewed",
+      "role": "reserved_diagnostic"
+    }
+  ]
+}

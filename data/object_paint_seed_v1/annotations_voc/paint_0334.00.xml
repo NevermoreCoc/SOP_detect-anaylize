@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='utf-8'?>
+<annotation>
+  <filename>paint_0334.00.jpg</filename>
+  <size>
+    <width>544</width>
+    <height>960</height>
+    <depth>3</depth>
+  </size>
+  <annotation_origin>user_box_with_confirmed_occlusion</annotation_origin>
+  <review_status>reviewed</review_status>
+  <role>reserved_diagnostic</role>
+  <object>
+    <name>红色油漆罐</name>
+    <pose>Unspecified</pose>
+    <truncated>0</truncated>
+    <occluded>1</occluded>
+    <difficult>0</difficult>
+    <annotation_origin>user_box</annotation_origin>
+    <annotation_source_xml>D:\hands_detection\图像标注_紧固标识\标注\paint_0334.00.xml</annotation_source_xml>
+    <annotation_source_sha256>a5986a1fc5338467048209a358b54ef6322ca50f30197dd9729bdd4ca42128d8</annotation_source_sha256>
+    <source_xml_object_index>1</source_xml_object_index>
+    <occlusion_origin>assistant_visual_review</occlusion_origin>
+    <occlusion_reason>画面中手遮挡罐体</occlusion_reason>
+    <bndbox>
+      <xmin>253.0</xmin>
+      <ymin>397.0</ymin>
+      <xmax>387.0</xmax>
+      <ymax>578.0</ymax>
+    </bndbox>
+  </object>
+</annotation>

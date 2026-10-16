@@ -1,0 +1,402 @@
+{
+  "classes": [
+    {
+      "id": 0,
+      "name": "tank",
+      "display_name": "油箱"
+    },
+    {
+      "id": 1,
+      "name": "coupling_with_plug",
+      "display_name": "接头+堵头"
+    },
+    {
+      "id": 2,
+      "name": "coupling_with_plug_and_nut",
+      "display_name": "接头+堵头+螺母"
+    },
+    {
+      "id": 3,
+      "name": "tank_o_ring",
+      "display_name": "O型圈（油箱用）"
+    },
+    {
+      "id": 4,
+      "name": "nut",
+      "display_name": "螺母"
+    },
+    {
+      "id": 5,
+      "name": "torque_wrench",
+      "display_name": "力矩扳手"
+    },
+    {
+      "id": 6,
+      "name": "air_gun",
+      "display_name": "气枪"
+    },
+    {
+      "id": 7,
+      "name": "cleaning_pad",
+      "display_name": "百洁布"
+    },
+    {
+      "id": 8,
+      "name": "silicone_grease_container",
+      "display_name": "硅脂盒"
+    },
+    {
+      "id": 9,
+      "name": "indicator_o_ring",
+      "display_name": "O型圈（油位指示器用）"
+    },
+    {
+      "id": 10,
+      "name": "level_indicator",
+      "display_name": "油位指示器"
+    },
+    {
+      "id": 11,
+      "name": "indicator_fixture",
+      "display_name": "油位指示器工装"
+    },
+    {
+      "id": 12,
+      "name": "alcohol_bottle",
+      "display_name": "酒精瓶"
+    },
+    {
+      "id": 13,
+      "name": "red_paint_can",
+      "display_name": "红色油漆罐"
+    },
+    {
+      "id": 14,
+      "name": "paint_pen",
+      "display_name": "油漆笔"
+    }
+  ],
+  "images": [
+    {
+      "image": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0316.00.jpg",
+      "image_sha256": "0f651d6fe01cf6b60a064b1d0e5607cd327d9d24fa794a517fecd4dce566f965",
+      "source_time_seconds": 316,
+      "class_scope": [
+        13,
+        14
+      ],
+      "objects": [
+        {
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "source_name": "红色油漆罐",
+          "bbox_xyxy": [
+            213,
+            333,
+            337,
+            514
+          ],
+          "annotation_origin": "assistant_manual_review_before_model_inference"
+        },
+        {
+          "class_id": 14,
+          "class_name": "paint_pen",
+          "source_name": "油漆笔",
+          "bbox_xyxy": [
+            252,
+            186,
+            330,
+            362
+          ],
+          "annotation_origin": "assistant_manual_review_before_model_inference"
+        }
+      ],
+      "note": "两种工具的人工框；其余类别不计分；同录像相邻时刻，不属于独立验收。"
+    },
+    {
+      "image": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0322.00.jpg",
+      "image_sha256": "0950d4c9e2ecd21357c55ca9cbf6026cf1b934ed8212b0413ce3eff8337b0aa5",
+      "source_time_seconds": 322,
+      "class_scope": [
+        13,
+        14
+      ],
+      "objects": [
+        {
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "source_name": "红色油漆罐",
+          "bbox_xyxy": [
+            247,
+            305,
+            376,
+            480
+          ],
+          "annotation_origin": "assistant_manual_review_before_model_inference"
+        },
+        {
+          "class_id": 14,
+          "class_name": "paint_pen",
+          "source_name": "油漆笔",
+          "bbox_xyxy": [
+            310,
+            168,
+            414,
+            326
+          ],
+          "annotation_origin": "assistant_manual_review_before_model_inference"
+        }
+      ],
+      "note": "两种工具的人工框；其余类别不计分；同录像相邻时刻，不属于独立验收。"
+    },
+    {
+      "image": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0326.00.jpg",
+      "image_sha256": "36ef01b671ec570ac100331b8595ba891af581cd46e2dfa21a3989ee53ee8aa1",
+      "source_time_seconds": 326,
+      "class_scope": [
+        13,
+        14
+      ],
+      "objects": [
+        {
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "source_name": "红色油漆罐",
+          "bbox_xyxy": [
+            184,
+            364,
+            314,
+            547
+          ],
+          "annotation_origin": "assistant_manual_review_before_model_inference"
+        },
+        {
+          "class_id": 14,
+          "class_name": "paint_pen",
+          "source_name": "油漆笔",
+          "bbox_xyxy": [
+            342,
+            268,
+            427,
+            322
+          ],
+          "annotation_origin": "assistant_manual_review_before_model_inference"
+        }
+      ],
+      "note": "两种工具的人工框；其余类别不计分；同录像相邻时刻，不属于独立验收。"
+    },
+    {
+      "image": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0328.00.jpg",
+      "image_sha256": "13a5eb4086eb92d504ba0066062cff7412f3ed6d53610537f0aebd1f99044e72",
+      "source_time_seconds": 328,
+      "class_scope": [
+        13,
+        14
+      ],
+      "objects": [
+        {
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "source_name": "红色油漆罐",
+          "bbox_xyxy": [
+            195,
+            366,
+            326,
+            533
+          ],
+          "annotation_origin": "assistant_manual_review_before_model_inference"
+        },
+        {
+          "class_id": 14,
+          "class_name": "paint_pen",
+          "source_name": "油漆笔",
+          "bbox_xyxy": [
+            323,
+            143,
+            443,
+            321
+          ],
+          "annotation_origin": "assistant_manual_review_before_model_inference"
+        }
+      ],
+      "note": "两种工具的人工框；其余类别不计分；同录像相邻时刻，不属于独立验收。"
+    },
+    {
+      "image": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0332.00.jpg",
+      "image_sha256": "be04926f0d1f071283a1552923a3e9e2b78fb5259f8f30e48cc8b270c45a64fa",
+      "source_time_seconds": 332,
+      "class_scope": [
+        13,
+        14
+      ],
+      "objects": [
+        {
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "source_name": "红色油漆罐",
+          "bbox_xyxy": [
+            247,
+            386,
+            379,
+            564
+          ],
+          "annotation_origin": "assistant_manual_review_before_model_inference"
+        },
+        {
+          "class_id": 14,
+          "class_name": "paint_pen",
+          "source_name": "油漆笔",
+          "bbox_xyxy": [
+            343,
+            237,
+            438,
+            391
+          ],
+          "annotation_origin": "assistant_manual_review_before_model_inference"
+        }
+      ],
+      "note": "两种工具的人工框；其余类别不计分；同录像相邻时刻，不属于独立验收。"
+    },
+    {
+      "image": "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0334.00.jpg",
+      "image_sha256": "01aafcff38283cec4345a74c8aa988244c2d09ff2dbe8b56cf525ed182544646",
+      "source_time_seconds": 334,
+      "class_scope": [
+        13
+      ],
+      "objects": [
+        {
+          "source_object_index": 1,
+          "source_name": "红色油漆罐",
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "bbox_xyxy": [
+            253.0,
+            397.0,
+            387.0,
+            578.0
+          ],
+          "yolo_xywh": [
+            0.5882352941176471,
+            0.5078125,
+            0.24632352941176472,
+            0.18854166666666666
+          ],
+          "occluded": true,
+          "truncated": false,
+          "component_state": null,
+          "occlusion_origin": "assistant_visual_review",
+          "occlusion_reason": "画面中手遮挡罐体",
+          "annotation_origin": "user_box",
+          "annotation_source_xml": "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0334.00.xml",
+          "annotation_source_sha256": "a5986a1fc5338467048209a358b54ef6322ca50f30197dd9729bdd4ca42128d8",
+          "source_xml_object_index": 1
+        }
+      ],
+      "note": "用户只标油漆罐；笔未标，继续排除笔的统计。原图未进入训练。"
+    },
+    {
+      "image": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0336.00.jpg",
+      "image_sha256": "c192effc4b8b38fdfc907a021049b55bb7f023c5b174497804c9268f992621a5",
+      "source_time_seconds": 336,
+      "class_scope": [
+        13,
+        14
+      ],
+      "objects": [
+        {
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "source_name": "红色油漆罐",
+          "bbox_xyxy": [
+            248,
+            402,
+            387,
+            594
+          ],
+          "annotation_origin": "assistant_manual_review_before_model_inference"
+        },
+        {
+          "class_id": 14,
+          "class_name": "paint_pen",
+          "source_name": "油漆笔",
+          "bbox_xyxy": [
+            335,
+            324,
+            387,
+            353
+          ],
+          "annotation_origin": "assistant_manual_review_before_model_inference"
+        }
+      ],
+      "note": "两种工具的人工框；其余类别不计分；同录像相邻时刻，不属于独立验收。 笔仅短段可辨认，按可见部分画框，用于检查严重遮挡下的漏检和定位。"
+    },
+    {
+      "image": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0340.00.jpg",
+      "image_sha256": "344bfcdf5efc730520cc913f9bcaffe3f4b004a1233aec2b782215ed063299fe",
+      "source_time_seconds": 340,
+      "class_scope": [
+        13,
+        14
+      ],
+      "objects": [
+        {
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "source_name": "红色油漆罐",
+          "bbox_xyxy": [
+            268,
+            417,
+            402,
+            618
+          ],
+          "annotation_origin": "assistant_manual_review_before_model_inference"
+        },
+        {
+          "class_id": 14,
+          "class_name": "paint_pen",
+          "source_name": "油漆笔",
+          "bbox_xyxy": [
+            314,
+            260,
+            362,
+            445
+          ],
+          "annotation_origin": "assistant_manual_review_before_model_inference"
+        }
+      ],
+      "note": "两种工具的人工框；其余类别不计分；同录像相邻时刻，不属于独立验收。"
+    },
+    {
+      "image": "D:\\hands_detection\\outputs\\oil_tank_review\\detail\\frame_0342.00.jpg",
+      "image_sha256": "97ef47592ca9e0958c8650e340511370cfda6161ebbb6685b656b02a3c528181",
+      "source_time_seconds": 342,
+      "class_scope": [
+        13
+      ],
+      "objects": [
+        {
+          "class_id": 13,
+          "class_name": "red_paint_can",
+          "source_name": "红色油漆罐",
+          "bbox_xyxy": [
+            228,
+            427,
+            364,
+            617
+          ],
+          "annotation_origin": "assistant_manual_review_before_model_inference"
+        }
+      ],
+      "note": "两种工具的人工框；其余类别不计分；同录像相邻时刻，不属于独立验收。 笔运动模糊、边界不可靠，暂只评估罐；笔预测不计分。"
+    }
+  ],
+  "role": "same_recording_class_scoped_diagnostic",
+  "independent_test": false,
+  "selection_note": "训练外的同录像相邻画面；人工标注后冻结，不由模型预测生成参考框，不作独立验收。",
+  "training_manifest_sha256": "04fff6f80a22276fd53bea41c2e2b190ed35678511d4f8060efb0f4f62eadba6",
+  "excluded_pen_evaluation_times": [
+    334,
+    342
+  ]
+}
