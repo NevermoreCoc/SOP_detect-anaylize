@@ -73,7 +73,7 @@
 `evaluate_recognition.py` 对照人工真值事件表评测模型／规则输出：事件级按同一动作、时间交并比一一匹配，给出漏检、误报、起止误差、位置正确／缺失／错误和未知率；给出轮次表时再做整轮对照（误放行、误告警、需复核）。被评测视频按内容指纹与训练谱系（数据集清单、标注CSV、试训摘要、人工依据）比对，出现过的视频只能以“开发诊断”出报告，`--role acceptance` 会被拒绝。同一视频复制到不同路径也能识别。
 
 ```powershell
-.\.venv\Scripts\python.exe evaluate_recognition.py --truth 真值.csv --predictions 预测.csv --video 原视频.mp4 --adapter configdapters\paint_step6_lstm.v1.json --cycles 轮次.csv --role acceptance --output outputs\eval_new
+.\.venv\Scripts\python.exe evaluate_recognition.py --truth 真值.csv --predictions 预测.csv --video 原视频.mp4 --adapter config\adapters\paint_step6_lstm.v1.json --cycles 轮次.csv --role acceptance --output outputs\eval_new
 ```
 
 当前录像上的开发诊断（`outputs/eval_step6_lstm_20261016/report.md`，工步6 LSTM候选对照人工依据）：6个真值动作全部有时间匹配，但模型输出16段，10段为碎片或误报；起点平均晚约1秒，标记终点最多晚2.9秒；所有标记均无位置。该视频参与了训练，这不是准确率。新录像到位后用同一命令以 `acceptance` 角色评测。
