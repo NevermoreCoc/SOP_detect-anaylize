@@ -12,6 +12,7 @@ import json
 import math
 from pathlib import Path
 
+from hand_facts import frame_hands, grip_point, holding_hand, pen_ends
 from project_config import ROOT
 from sop_analysis import Event, write_events
 
@@ -137,7 +138,22 @@ def runs(times, states, debounce):
     return out
 
 
-def detect(frames, rules, source_video, start_s=None, end_s=None):
+def hand_fact(predictions, hand_record, rules, size):
+    """Pen-holding hand facts (output only; not used for dip/mark decisions yet)."""
+    if hand_record is None:
+        return {'hands': None}
+    hands = frame_hands(hand_record, *size)
+    pen = best(predictions, rules['classes']['pen'])
+    held = holding_hand(pen, hands, rules['hands']['maxGripDistanceRatio']) if hands else None
+    fact = {'hands': len(hands), 'pen_held': None if pen is None or not hands else held is not None}
+    if held is not None:
+        grip = grip_point(hands[held])
+        tail, _ = pen_ends(pen, grip)
+        fact.update(grip=[round(v, 1) for v in grip], pen_tail=[round(v, 1) for v in tail])
+    return fact
+
+
+def detect(frames, rules, source_video, start_s=None, end_s=None, hand_records=None, size=(544, 960)):
     frames = [f for f in frames if (start_s is None or f['source_time_s'] >= start_s)
               and (end_s is None or f['source_time_s'] < end_s)]
     frames.sort(key=lambda f: f['source_time_s'])
@@ -149,9 +165,11 @@ def detect(frames, rules, source_video, start_s=None, end_s=None):
     events, facts = [], []
     dips = [dip_fact(f['predictions'], rules) for f in frames]
     marks = [mark_fact(f['predictions'], rules) for f in frames]
-    for t, d, m in zip(times, dips, marks):
+    hand_records = hand_records or {}
+    for f, t, d, m in zip(frames, times, dips, marks):
         facts.append({'time_s': t, 'pen_in_can_region': d, 'pen_on_target': m[0], 'target_kind': m[1],
-                      'target_identity': m[2]})
+                      'target_identity': m[2],
+                      **hand_fact(f['predictions'], hand_records.get(round(t, 3)), rules, size)})
     count = 0
     for a, b, complete in runs(times, dips, debounce):
         if complete:
@@ -175,6 +193,8 @@ def main():
     parser.add_argument('--detections', type=Path, required=True, help='detections.jsonl（每行一帧）')
     parser.add_argument('--video', required=True, help='写入事件表的 source_video，须与真值事件表一致')
     parser.add_argument('--rules', type=Path, default=ROOT / 'config/step6_atom_rules.v1.json')
+    parser.add_argument('--hands', type=Path, help='extract_hand_landmarks.py 输出的 hands.jsonl（可选）')
+    parser.add_argument('--size', type=int, nargs=2, default=[544, 960], metavar=('W', 'H'), help='视频画面宽高')
     parser.add_argument('--start', type=float)
     parser.add_argument('--end', type=float)
     parser.add_argument('--output', type=Path, required=True)
@@ -184,7 +204,11 @@ def main():
     try:
         rules = load_rules(args.rules)
         frames = [json.loads(line) for line in args.detections.read_text(encoding='utf-8').splitlines() if line.strip()]
-        events, facts = detect(frames, rules, args.video, args.start, args.end)
+        hand_records = None
+        if args.hands:
+            hand_records = {round(r['source_time_s'], 3): r for r in map(json.loads, args.hands.read_text(
+                encoding='utf-8').splitlines()) if r}
+        events, facts = detect(frames, rules, args.video, args.start, args.end, hand_records, tuple(args.size))
     except (ValueError, OSError, KeyError) as error:
         parser.error(str(error))
     args.output.mkdir(parents=True, exist_ok=True)

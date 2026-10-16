@@ -88,6 +88,8 @@
 - 指示器标记改由人工确认（用户2026-10-16决定）：标记时持笔手与笔头被操作员头部和帽子遮挡，画面里没有接触证据。`config/sop.json` 标签12与v2工艺 `mark-indicator` 均设 `evidence_sources／evidenceSources: ["manual"]`，规则或模型结果只作提示，内核不据此判完成。
 - 所有输出状态为 `candidate`，判定内核不把它作为完成证据；评测时用 `evaluate_recognition.py --include-candidates`。
 
+手部事实层（`hand_facts.py`，各工步共用，不依赖mediapipe导入）：`extract_hand_landmarks.py` 在检测样本时间点保存MediaPipe双手21点；握笔手按握笔点（拇指尖与食指尖中点）到笔框的距离确定，不用MediaPipe左右标签（未镜像视频中左右相反）。`step6_atoms.py --hands` 在 facts.jsonl 中输出握笔手、握笔点和笔尾，目前不参与判定。用户要求手部事实今后也融合进其他工步的判断。
+
 当前录像的开发诊断（`outputs/eval_step6_atoms_20261016/report.md`，检测器训练用过此区间，不是准确率）：3次蘸漆全部识别，起点误差≤0.2秒、终点≤1.1秒，另有1次误报（332.1～332.9秒标记指示器期间笔框经过罐口）；标记只匹配1/3，指示器标记期间多数帧检测不到笔，接头B身份按规则解析正确。
 
 ```powershell
