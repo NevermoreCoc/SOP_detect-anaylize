@@ -68,6 +68,16 @@
 
 用户VOC图片标注可用 `import_object_annotations.py --source 图像标注 --output data\object_seed_next` 验证并整理，输出目录需为空。最新报告见 `data/object_seed_v3/report.md`：3组图片、27个有效框、13种类别，含酒精瓶。用户已修正第三组并确认首框类别为油位指示器，目前无待确认框。v1、v2保留为历史记录。这是后续扩标的种子资料，尚无独立验证或测试样本；首轮试训见下节。
 
+## 识别评测与泄漏检查（2026-10-16）
+
+`evaluate_recognition.py` 对照人工真值事件表评测模型／规则输出：事件级按同一动作、时间交并比一一匹配，给出漏检、误报、起止误差、位置正确／缺失／错误和未知率；给出轮次表时再做整轮对照（误放行、误告警、需复核）。被评测视频按内容指纹与训练谱系（数据集清单、标注CSV、试训摘要、人工依据）比对，出现过的视频只能以“开发诊断”出报告，`--role acceptance` 会被拒绝。同一视频复制到不同路径也能识别。
+
+```powershell
+.\.venv\Scripts\python.exe evaluate_recognition.py --truth 真值.csv --predictions 预测.csv --video 原视频.mp4 --adapter configdapters\paint_step6_lstm.v1.json --cycles 轮次.csv --role acceptance --output outputs\eval_new
+```
+
+当前录像上的开发诊断（`outputs/eval_step6_lstm_20261016/report.md`，工步6 LSTM候选对照人工依据）：6个真值动作全部有时间匹配，但模型输出16段，10段为碎片或误报；起点平均晚约1秒，标记终点最多晚2.9秒；所有标记均无位置。该视频参与了训练，这不是准确率。新录像到位后用同一命令以 `acceptance` 角色评测。
+
 ## YOLO11n小样本试训
 
 已完成首轮零件／工具模型试训：3张图片、27个框、13类对象，CPU训练60轮，保留YOLO11n预训练骨干的前10层。报告在 `outputs/detector_trial_20261013_02/report.md`，试训权重在同目录的 `fit/weights/last.pt`。第一次尝试因进度回调格式不兼容在第1轮后中断，保留在 `outputs/detector_trial_20261013_01`。
