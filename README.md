@@ -1,6 +1,113 @@
 # 手部动作与最小 SOP 分析
 
-下一步先填写 [SOP填写表.md](SOP填写表.md)。实际 SOP 配置仍为待确认状态；示例使用虚构动作，不代表实际识别结果。
+油箱组件装配的工序规则已整理到 [SOP油箱组件装配.md](SOP油箱组件装配.md) 和 `config/sop.json`。程序已支持允许换序、按物理位置核对、重做和全部必做项完成判定。实际视频的识别证据仍需补齐；合成示例不代表实际识别效果。
+
+## 可复用SOP平台 Demo
+
+`prototype_sop` 是独立的交互原型，验证“动作原子 → 原子实例 → 工序卡片 → 工艺版本 → 工位绑定 → 执行记录”的顶层设计。油箱与端盖两套配置复用同一动作库和规则引擎；支持拖拽、组合、前置关系、参数与配置导入导出。现有LSTM候选和本轮人工复核通过适配器读取原资料，候选不直接成为完成证据，原有SOP和模型未被替换。
+
+```powershell
+.\.venv\Scripts\python.exe prototype_sop/serve.py
+```
+
+打开本地 `http://127.0.0.1:8767/`。设计依据、原子性与复用限制见 [prototype_sop/NOTES.md](prototype_sop/NOTES.md)。原型使用内存状态，端盖仅用于工艺配置复用演示，未接入该场景的视觉模型。
+
+用户已明确目标为节点连线式流程编排。当前demo的卡片拖拽仅调整布局，尚未实现流程画布；正式图语义及视频行为检测后台组成见 [SOP后台调研与设计](docs/research/SOP行为检测后台调研_20261014.md)。
+
+部署后新增工位／工序／目标／原子的导入流程、能力缺口检查、反馈采样、独立验证及组合版本发布见 [新增场景与数据飞轮设计](docs/research/SOP平台新增场景与数据飞轮_20261014.md)。这些是待实现的平台职责，现有demo尚未包含完整训练与发布闭环。
+
+## 油箱工序与视频初核
+
+- 本地核对报告：`outputs/oil_tank_review/review.md`，对应视频的 02:30–05:45。
+- `review_timeline.csv` 是候选操作区间，不是训练标签；`review_events.csv` 只标注已查看的明确动作帧，其余为 unknown。
+- 原视频随机跳转定位不稳定；`video_review.py` 和区域预览已改为顺序读取解码时间戳。
+- 位置草案在 `config/oil_tank_regions_draft.json`，仅适用于其参考画面；机位和油箱姿态变化，尚未启用区域识别规则。
+
+```powershell
+.\.venv\Scripts\python.exe video_review.py --video examples\input\40工位油箱组件.mp4 --start 150 --end 345 --interval 2 --output outputs\review_new
+.\.venv\Scripts\python.exe sop_analysis.py --events outputs\oil_tank_review\review_events.csv --config config\sop.json --video D:\hands_detection\examples\input\40工位油箱组件.mp4 --start 150 --end 345 --output outputs\oil_tank_check_new
+```
+
+`order_mode` 默认 `strict`，保留固定顺序检查；油箱使用 `dependencies`，仅核对明确的前置关系。`prerequisites` 的 `scope: same_target` 要求同一物理位置的前置操作，`scope: all` 要求整个前置步骤完成。
+
+油箱事件表额外使用三个可选字段：`target_id`（如 coupling_A、coupling_B、indicator）、`completed`（true/false，留空表示未确认）、`completed_units`（明确观察到的累计完成数量）。两个单圈片段不会自行相加成两圈，重复一个位置也不会补齐另一个位置。业务工步0对应模型标签1，模型标签0仍是背景。
+
+用户补充后，原工步1、2a已合并为接头组件安装（标签2），完成要求接头及堵头均到位，预装堵头无需独立现场动作；螺母仍单独检查。清洁流程新增标签13“倾倒酒精至百洁布”，必须先于标签8布清洁。旧标签3已停用，旧标注需要复核后再用于训练。
+
+2026-10-14补充工步6：本轮首次标记前，油漆笔至少蘸入红色油漆罐一次（新增动作标签14），然后覆盖两个接头和一个油位指示器的不同位置；无每处重新蘸漆的强制要求。流程配置已更新，实际动作识别尚未实现。两种工具的8张待标注原图在 `图像标注_紧固标识/图片`，同名VOC XML导出到 `图像标注_紧固标识/标注`。这批仅补充两种工具，应合并已有类别标注后再训练，334秒图片继续单独留作诊断；当前13类物体检测模型尚未包含这两种新工具。
+
+上述工具标注已接收8组、15框，记录在 `data/object_paint_seed_v1/report.md`。用户说明Makesense没有遮挡字段：324/338/344秒的罐无遮挡，7个笔框均记录手部遮挡；其他罐框由助手逐图补充遮挡状态，原XML未改动。已合并为 `data/object_fullframe_v3`：15类、32张训练候选、311框，186/248/334秒三张诊断图继续隔离；334未标笔，诊断范围暂排除笔。该版本已完成80轮训练，当前15类候选模型为 `outputs/detector_paint_20261014_01/fit/weights/last.pt`，上一版13类模型继续保留。物体编号13/14对应罐/笔，独立于动作编号13/14的倒酒精/蘸漆。
+
+本轮结果见 `outputs/detector_paint_summary_20261014/report.md`：训练外同录像的罐匹配9/9、笔5/7；原13类固定画面匹配仍22/28。保留NMS 0.5，追加可信整笔框优先的嵌套局部框处理，移除328/332秒两处笔局部重复框；通用NMS 0.3误删整笔框，未采用。当前 `detect_object_review.py` 默认使用15类模型及此处理；13类旧模型不启用笔处理。最终98张检测预览在 `outputs/oil_tank_paint_detection_20261014_03/report.md`。数据和规则仍用于同录像调试，尚未实现至少蘸漆一次或三处标记完成的自动判断。
+
+### 工步6连续动作依据与首版试训（2026-10-14，当前进展）
+
+用户确认324／334／344秒依次为接头A、油位指示器、接头B。310～355秒顺序抽取了451张画面，人工核对形成3段蘸漆和3处标记的包络与核心标签，见 [人工依据报告](outputs/paint_action_review_20261014_01/reference/report.md)。最后一处离笔包络到345.3秒；原先约345秒的截取会裁掉尾部。该人工依据只核对本轮蘸漆和标记位置，没有确认此前紧固或整个周期通过。
+
+已完成首版工步6的手部与物体LSTM试训（50轮、连续15帧、10帧/秒、168维），分类为准备、蘸漆、接头标记、指示器标记，模型在 `outputs/paint_temporal_trial_20261014_01/paint_action_lstm.pt`。原手部模型保留；此模型的特征约定不同，不传给原126维推理入口。未标动作帧留空，额外准备标签仅来自310.1～312.8秒；没有以视频秒数为特征，没有随机拆分重叠窗口伪造验证集。
+
+本次仅为同录像原型调试：166个训练窗口均匹配，但连续回看236个已标核心帧只有200帧同类；动作起点晚约0.8～1.1秒，指示器候选终点晚约2.9秒。训练后查看5张收尾诊断原图，4张误报标记或蘸漆，即使置信度很高。不能把训练窗口匹配当作实际准确率。详见 [连续回看对照](outputs/paint_temporal_trial_20261014_01/replay_review/report.md) 和 [训练记录](outputs/paint_temporal_trial_20261014_01/report.md)。
+
+334秒等画面对物体检测训练仍保持隔离，但同时间段已经用于动作原型训练，因此不能充当整个识别系统的独立验证。模型重新加载、451张证据图和原视频指纹均已核对，156项程序检查通过，记录在 `outputs/paint_temporal_trial_20261014_01/verification.json`。
+
+所有动作候选的目标身份、完成状态和次数保持空值；尚未自动区分接头A/B或证明笔头接触。局部放大7张画面未恢复短笔检测，记录在 `outputs/paint_tip_roi_trial_20261014_01/diagnostic.json`。下一阶段补充非标记动作和短笔／笔头样本，建立持续身份与接触证据，再用另一轮录像检查。普通SOP训练入口的独立视频要求继续适用，本次独立保存的原型没有替代该流程。
+
+用户VOC图片标注可用 `import_object_annotations.py --source 图像标注 --output data\object_seed_next` 验证并整理，输出目录需为空。最新报告见 `data/object_seed_v3/report.md`：3组图片、27个有效框、13种类别，含酒精瓶。用户已修正第三组并确认首框类别为油位指示器，目前无待确认框。v1、v2保留为历史记录。这是后续扩标的种子资料，尚无独立验证或测试样本；首轮试训见下节。
+
+## YOLO11n小样本试训
+
+已完成首轮零件／工具模型试训：3张图片、27个框、13类对象，CPU训练60轮，保留YOLO11n预训练骨干的前10层。报告在 `outputs/detector_trial_20261013_02/report.md`，试训权重在同目录的 `fit/weights/last.pt`。第一次尝试因进度回调格式不兼容在第1轮后中断，保留在 `outputs/detector_trial_20261013_01`。
+
+训练图回看在置信度0.25、同类别且IoU至少0.5的条件下匹配了27/27个框；额外8帧仅作同视频未标注预览。已经观察到竖直力矩扳手漏检和帽子误检为油箱，当前模型不能用于实际工序验收。框架的val目录与训练图片相同，其val指标只用于训练回看；没有独立验证或测试准确率。动作LSTM尚未按实际工序训练，现有SOP报告仍基于人工初核。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-detector.txt
+.\.venv\Scripts\python.exe train_detector_trial.py --seed data\object_seed_v3 --output outputs\detector_trial_new
+```
+
+检测依赖单独记录在 `requirements-detector.txt`，没有改变现有手部环境的Torch、NumPy和MediaPipe版本。脚本核对种子图哈希、类别与框，拒绝待确认数据，所有输出写入新目录。训练不覆盖已有手部模型，检测结果也不自动计圈或判定工步完成。
+
+### 追加试验与整轮复核（2026-10-13）
+
+已补充助手逐图核对的工具姿态、截断酒精瓶及帽子负样本，最大版本共9张图片、47个框；原3张用户标注保持不变。新增标注记录来源时间、原图指纹、裁剪位置及标注来源，没有将模型预测自动当作真值。数据在 `data/object_expanded_v1`、`v2`、`v3`，分别用于普通扩充、追加姿态、保留原图尺度的试验。
+
+追加完成三组训练（60、80、80轮），汇总见 `outputs/detector_expansion_20261013/report.md`。186、248、334秒的原图始终未进入这些训练，按指定类别诊断；这些画面根据已知问题选自同一录像，用于调试和比较，不能当独立测试集。帽子误检在部分版本消失，竖直扳手与边缘酒精瓶仍不稳定，整轮还发现扳手被误认油箱，当前各版本均未达到工序验收条件。
+
+`outputs/oil_tank_detection_20261013_02/report.md` 包含02:30–05:45整轮98张抽帧的检测图、时间表和原始预测，使用03号试验权重作为复核参照，不代表选择了生产模型。每图预测框数不等于实际件数；没有转成SOP完成事件。
+
+```powershell
+.\.venv\Scripts\python.exe expand_detector_samples.py --output data\object_expanded_new --additional-poses
+.\.venv\Scripts\python.exe train_detector_trial.py --seed data\object_expanded_new --output outputs\detector_expanded_new --epochs 80 --augment
+.\.venv\Scripts\python.exe compare_detector_trials.py --training-manifest data\object_expanded_new\manifest.json --diagnostics data\object_expanded_new\diagnostics.json --expanded outputs\detector_expanded_new\fit\weights\last.pt --output outputs\comparison_new
+.\.venv\Scripts\python.exe detect_object_review.py --output outputs\object_review_new
+```
+
+自动结束支持 `{"type": "requirements_complete"}`，仅在全部必做项完成、顺序符合且没有证据缺口时触发。当前油箱仍采用人工起止时间，未将“零件全出现”转成自动开始触发。报告仅核对流程证据，不验证实际扭矩或装配质量。
+
+## 完整画面标注（第1批）
+
+最新核对页和说明在 `data/object_fullframe_v2/README.md`、`data/object_fullframe_v2/标注复核.html`。已查看37张真实比例原图，完成31张训练候选、291个可见对象框、13类覆盖；186／248／334秒3张完整标注继续单独保留，244／290／296秒3张因工具严重模糊不进入训练。原3张用户图片和XML未改动。v1是确认包装身份之前的草稿，v2为当前版本。
+
+用户确认234秒前侧组件为接头＋堵头、未装螺母；264秒包装内是油位指示器。包装本身没有标成百洁布，无法直接辨认的包裹内部身份写入上下文记录，没有把包装外框当作指示器检测框。
+
+`training_ready` 已导出配对原图、YOLO标签和训练清单，`annotations_voc` 包含34张已核对画面的VOC标签；保留诊断与训练候选分开。像素边界、来源时间、遮挡／截断、用户确认和源文件指纹均可复查。该批次后续训练见下一节，原数据清单保持导出时状态。
+
+```powershell
+.\.venv\Scripts\python.exe build_fullframe_dataset.py --output data\object_fullframe_next
+```
+
+## 完整画面重新训练（2026-10-14，第2步）
+
+已用31张完整画面、291个框完成两组80轮YOLO11n微调，分别冻结前10层／前4层，均保持输入640、增强设置和比较阈值不变。报告见 `outputs/detector_fullframe_summary_20261014/report.md`。同一组3张保留画面的28个参考对象，旧03号模型匹配12个；新第1组匹配22个，第2组匹配21个。第1组作为当前检测复核参照，权重为 `outputs/detector_fullframe_20261014_01/fit/weights/last.pt`，没有通过独立工序验收。
+
+边缘酒精瓶已能识别，油箱及接头有改善；竖直扳手、手持大O型圈、被遮挡到只剩很小部分的对象仍漏检，工装存在1处定位偏差。这3张画面与训练画面时间邻近且反复用于调试、选择模型，不能当新视频的准确率。框架val仍为训练回看，未作为独立验证。
+
+当前 `detect_object_review.py` 默认使用第1组和完整画面清单；98张整轮抽帧检测在 `outputs/oil_tank_detection_20261014_01/report.md`。`data/object_fullframe_v2/training_status.json` 记录训练及权重指纹，原用户标注、训练标签和保留诊断标签未改动。动作LSTM仍未按实际工序训练，物体检测没有转成工步完成事件。
+
+```powershell
+.\.venv\Scripts\python.exe train_detector_trial.py --seed data\object_fullframe_v2\training_ready --output outputs\detector_fullframe_new --epochs 80 --augment --freeze 10
+.\.venv\Scripts\python.exe compare_detector_trials.py --training-manifest data\object_fullframe_v2\training_ready\manifest.json --diagnostics data\object_fullframe_v2\fullframe_diagnostics.json --baseline outputs\detector_trial_20261013_03\fit\weights\last.pt --expanded outputs\detector_fullframe_new\fit\weights\last.pt --output outputs\fullframe_comparison_new
+```
 
 ## 环境
 
@@ -20,7 +127,7 @@ MediaPipe 标注、LSTM 训练和推理统一使用项目根目录 `.venv`，RTM
 
 报告包含 `report.md`、`report.json`、`timeline.csv`。演示输入是人工构造的动作时间表，仅验证规则和报告输出，不证明视频识别效果。
 
-第一版规则：检查步骤是否出现、是否按顺序出现、是否重复，以及已设置的最短/最长时长。每个步骤使用不同标签；需区分同动作多次出现的 SOP 时应先明确步骤定义。出现未知/无手/低置信度或时间覆盖缺口时，整轮结果为 `INDETERMINATE`（证据不足），缺失步骤只能作为待复核提示。报告列出能回到原视频查看的时间范围。
+规则检查步骤是否出现、是否满足已定义顺序、是否有禁止的重复，以及已设置的最短/最长时长。每种步骤使用不同标签，同步骤的多个物理位置可使用 target_id 区分。出现未知/无手/低置信度、时间覆盖缺口或必要完成证据不足时，整轮结果为 `INDETERMINATE`（证据不足），缺失步骤只能作为待复核提示。报告列出能回到原视频查看的时间范围。
 
 ## 新标注
 

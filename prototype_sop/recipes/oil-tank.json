@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "sop.recipe.v1-demo", "id": "oil-tank", "version": 1,
+  "title": "油箱组件装配", "subtitle": "已确认工艺 · 全部必做项按依赖核对", "bindingId": "oil-tank-reference-station",
+  "bindings": {"body":["tank"],"couplings":["coupling_A","coupling_B"],"indicator":["indicator"],"pad":["cleaning_pad"],"seal":["tank_o_ring"],"mount":["o_ring_mount"],"paintContainer":["paint_can"],"markingSites":["coupling_A","indicator","coupling_B"]},
+  "targetNames": {"tank":"油箱","coupling_A":"接头A","coupling_B":"接头B","indicator":"油位指示器","cleaning_pad":"百洁布","tank_o_ring":"油箱O型圈","o_ring_mount":"O型圈安装位置","paint_can":"红色油漆罐"},
+  "cards": [
+    {"id":"inspect","title":"0 · 检查油箱两圈","note":"必须两圈；次数来自独立完成证据。","checks":[{"id":"inspect-body","atom":"inspect.orbit","subject":"hand","targets":"body","requirement":{"type":"count","count":2},"requires":[]}]},
+    {"id":"install-couplings","title":"1＋2a · 安装接头组件","note":"接头与堵头均到位；允许堵头提前分装。螺母单独核对。","checks":[{"id":"install-couplings","atom":"assemble.install","subject":"coupling_assembly","targets":"couplings","requirement":{"type":"coverage"},"requires":[],"params":{"acceptedState":"接头＋堵头均到位"}}]},
+    {"id":"install-nuts","title":"2b · 安装两处螺母","note":"接头组件必须先在对应位置安装。","checks":[{"id":"install-nuts","atom":"assemble.install","subject":"nut","targets":"couplings","requirement":{"type":"coverage"},"requires":[{"from":["install-couplings"],"scope":"same_target"}]}]},
+    {"id":"install-indicator","title":"3 · 安装油位指示器","note":"可与接头组件安装交换顺序。","checks":[{"id":"install-indicator","atom":"assemble.install","subject":"indicator","targets":"indicator","requirement":{"type":"coverage"},"requires":[]}]},
+    {"id":"tighten-couplings","title":"4a · 紧固两处接头","note":"装好一处就可以紧固一处；45 N·m由人工或测量工具确认。","checks":[{"id":"tighten-couplings","atom":"fastener.tighten","subject":"fastener","targets":"couplings","requirement":{"type":"coverage"},"requires":[{"from":["install-couplings"],"scope":"same_target"}],"params":{"targetTorqueNm":45,"torqueVerification":"manual_or_device"}}]},
+    {"id":"tighten-indicator","title":"4b · 紧固油位指示器","note":"10 N·m由人工或测量工具确认。","checks":[{"id":"tighten-indicator","atom":"fastener.tighten","subject":"fastener","targets":"indicator","requirement":{"type":"coverage"},"requires":[{"from":["install-indicator"],"scope":"same_target"}],"params":{"targetTorqueNm":10,"torqueVerification":"manual_or_device"}}]},
+    {"id":"seal","title":"5 · 清洁并安装O型圈","note":"组合卡片由4个原子组成；与标记卡片没有顺序依赖。","checks":[
+      {"id":"wet-pad","atom":"material.dispense","subject":"alcohol","targets":"pad","requirement":{"type":"coverage"},"requires":[]},
+      {"id":"wipe-seal","atom":"surface.wipe","subject":"cleaning_pad","targets":"seal","requirement":{"type":"coverage"},"requires":[{"from":["wet-pad"],"scope":"all"}]},
+      {"id":"air-mount","atom":"surface.air_clean","subject":"air_gun","targets":"mount","requirement":{"type":"coverage"},"requires":[]},
+      {"id":"install-seal","atom":"assemble.install","subject":"seal","targets":"seal","requirement":{"type":"coverage"},"requires":[{"from":["wipe-seal","air-mount"],"scope":"all"}]}
+    ]},
+    {"id":"mark","title":"6 · 蘸漆并作三处标记","note":"首次标记前至少蘸漆一次；三处各自先紧固，同处重复标记不算另一处。","checks":[
+      {"id":"dip","atom":"tool.dip","subject":"paint_pen","targets":"paintContainer","requirement":{"type":"count","count":1},"requires":[]},
+      {"id":"mark-sites","atom":"surface.mark","subject":"marker","targets":"markingSites","requirement":{"type":"coverage"},"requires":[{"from":["dip"],"scope":"all"},{"from":["tighten-couplings","tighten-indicator"],"scope":"same_target"}]}
+    ]}
+  ]
+}

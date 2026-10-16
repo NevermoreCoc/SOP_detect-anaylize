@@ -1,0 +1,12 @@
+{
+  "schemaVersion":"sop.recipe.v1-demo","id":"cover","version":1,
+  "title":"端盖组件装配","subtitle":"复用示例工艺 · 非已确认现场工艺","bindingId":"cover-demo-station",
+  "bindings":{"seal":["cover_seal"],"cover":["cover_body"],"fasteners":["bolt_A","bolt_B","bolt_C"]},
+  "targetNames":{"cover_seal":"端盖密封圈","cover_body":"端盖","bolt_A":"螺栓A","bolt_B":"螺栓B","bolt_C":"螺栓C"},
+  "cards":[
+    {"id":"seal","title":"1 · 安装密封圈","note":"复用安装原子，绑定到端盖密封圈。","checks":[{"id":"install-seal","atom":"assemble.install","subject":"seal","targets":"seal","requirement":{"type":"coverage"},"requires":[]}]},
+    {"id":"cover","title":"2 · 安装端盖","note":"与密封圈使用同一个动作原子。","checks":[{"id":"install-cover","atom":"assemble.install","subject":"cover","targets":"cover","requirement":{"type":"coverage"},"requires":[{"from":["install-seal"],"scope":"all"}]}]},
+    {"id":"tighten","title":"3 · 紧固三处螺栓","note":"复用紧固原子，只修改目标组和参数。","checks":[{"id":"tighten-bolts","atom":"fastener.tighten","subject":"fastener","targets":"fasteners","requirement":{"type":"coverage"},"requires":[{"from":["install-cover"],"scope":"all"}],"params":{"targetTorqueNm":20,"torqueVerification":"manual_or_device"}}]},
+    {"id":"mark","title":"4 · 作三处标记","note":"使用记号笔；本示例没有蘸漆要求，条件由工艺配置决定。","checks":[{"id":"mark-bolts","atom":"surface.mark","subject":"marker","targets":"fasteners","requirement":{"type":"coverage"},"requires":[{"from":["tighten-bolts"],"scope":"same_target"}]}]}
+  ]
+}
