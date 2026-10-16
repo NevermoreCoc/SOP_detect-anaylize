@@ -1,0 +1,7 @@
+﻿source_video,start_s,end_s,label,confidence,status,target_id,completed_units,completed
+D:\hands_detection\examples\input\40工位油箱组件.mp4,313.0,323.1,14,,manual,,1,True
+D:\hands_detection\examples\input\40工位油箱组件.mp4,323.8,326.8,11,,manual,coupling_A,,True
+D:\hands_detection\examples\input\40工位油箱组件.mp4,328.1,330.4,14,,manual,,2,True
+D:\hands_detection\examples\input\40工位油箱组件.mp4,330.6,336.5,12,,manual,indicator,,True
+D:\hands_detection\examples\input\40工位油箱组件.mp4,338.3,341.1,14,,manual,,3,True
+D:\hands_detection\examples\input\40工位油箱组件.mp4,342.6,345.3,11,,manual,coupling_B,,True

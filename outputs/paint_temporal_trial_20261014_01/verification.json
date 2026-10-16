@@ -1,0 +1,43 @@
+{
+  "saved_model_reload": true,
+  "feature_shape": [
+    451,
+    168
+  ],
+  "matching_training_windows": 166,
+  "independent_accuracy": null,
+  "reference_images_unchanged": 451,
+  "source_video_unchanged": true,
+  "cached_detector_hash_matches": true,
+  "original_user_xml_hashes_checked": true,
+  "model_sha256": "800369a2f660c2ee354c1708d023a83945947cee15259e2f1b364779ef263d3d",
+  "original_user_file_hashes_verified": {
+    "D:\\hands_detection\\图像标注\\标注\\1.xml": "5c7d5a75bef227ac3fbb0f2e8a921ded6c0e3d85b463c6d58132d6dacf313962",
+    "D:\\hands_detection\\图像标注\\1.jpg": "c9265dd2ece75f04c55f9d293f0ae50dc1fa33c50b81b32c983d594409d237fc",
+    "D:\\hands_detection\\图像标注\\标注\\2.xml": "d605c2a1c1b426804ca6944478d640f1743df5eff4664832a46f894954d0b7e0",
+    "D:\\hands_detection\\图像标注\\2.jpg": "7d327d4daeb3c9118821e41d023034298b612b24a88735bdcefe22e42316bfa9",
+    "D:\\hands_detection\\图像标注\\标注\\3.xml": "5af730b1c92e63e84360877112f52367c4abe617e8930d67bfc43a2685351e96",
+    "D:\\hands_detection\\图像标注\\3.jpg": "51f51bc59f29bba83180f1c023e26416538280edd4f5320e0c2650ccfae353ae",
+    "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0314.00.xml": "9d9bfd61448d61eddc10c77f36c4c892916aa59b94fcc25b3a07ec2258f78f41",
+    "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0314.00.jpg": "2c3a54e26a9da833c35b8bc089839c47a03462b218988cdb63b16613f47bb4a6",
+    "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0318.00.xml": "2bba18b2bb285722ac3b28946edf7df5afd19f46a58e731e764a6b857cf1b368",
+    "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0318.00.jpg": "6eb2c9419d5c359d44e9ed28f3ff61931b3d0b2166173ef20d6ea13d253bae22",
+    "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0320.00.xml": "3ab526744b098f20826b2081b9969804924d9ffc999725c83b3e9d42ae82d7d5",
+    "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0320.00.jpg": "27e49f6c6d8ab0e492738a424b576e800526c6f40111a1ea1f1dd2673643685c",
+    "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0324.00.xml": "51720b37377bce6f5b4274d1a70be575c3cf58a50e14c4591505ca64cea6bfe4",
+    "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0324.00.jpg": "e99761c887d1fb83be175f8efd03bbf78a0060dfe55c38c96ce5880af29366c4",
+    "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0330.00.xml": "487edf0bd083e649d9eda97ce8dfa67648730298e33fff3251f6d8229066cd6b",
+    "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0330.00.jpg": "de79460afffc61a23e30535a2c29ef4388facd3931aece7b476ac3b51c3d27e5",
+    "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0334.00.xml": "a5986a1fc5338467048209a358b54ef6322ca50f30197dd9729bdd4ca42128d8",
+    "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0334.00.jpg": "01aafcff38283cec4345a74c8aa988244c2d09ff2dbe8b56cf525ed182544646",
+    "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0338.00.xml": "d94bcdfc84a0e52f6f72c94e045b361ca87ee90f1c8b1067318c765a0bc4527b",
+    "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0338.00.jpg": "e1409abe2074c0d1b3b50d313dd88ec85ddbcbed99c592dc59e528b98201cb38",
+    "D:\\hands_detection\\图像标注_紧固标识\\标注\\paint_0344.00.xml": "482be9e710275fb683fcac5e1e3460ea18daa9642b286fec979ec456822faeca",
+    "D:\\hands_detection\\图像标注_紧固标识\\图片\\paint_0344.00.jpg": "1ea3e281b2e2995d920542f0f0ee3ee9dd6b760554e59cdc18bc29b279963640"
+  },
+  "program_checks": {
+    "tests_passed": 156,
+    "failures": 0,
+    "log": "outputs/paint_action_checks_20261014.log"
+  }
+}

@@ -1,0 +1,17 @@
+﻿source_video,cycle,start_s,end_s,candidate_step_ids,observed_action,review_status,notes
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,150,158,0,触摸、转动油箱环形部位,needs_review,两圈要求尚未核实；不把擦拭次数等同于检查圈数
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,158,162,5-润湿布,由瓶中倾倒液体至百洁布,needs_review,用户明确为酒精润湿；160秒帧已标动作，完成边界仍待核对
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,162,180,,使用百洁布擦拭油箱,needs_review,不能直接当作O型圈清洁或两圈检查完成
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,180,194,5-清洁圈,拿取并擦拭环状件,needs_review,用户已确认百洁布和两种O型圈身份；该区间清洁目标及完成仍需逐帧核对
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,194,202,5,在油箱内侧环形区域操作,needs_review,O型圈安装候选；是否入槽和安装完成待确认
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,210,222,1+2a/2b,第一个侧面位置安装预装接头组件并旋拧,needs_review,用户确认接头与堵头可预装；组件安装和螺母安装边界仍需核对
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,222,230,4a,第一个接头位置用扳手紧固,needs_review,动作可见；物理位置编号、完成状态和扭矩未确认
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,230,244,1+2a/2b,转动油箱后处理另一个侧面位置,needs_review,第二处组件安装与螺母安装候选；位置持续身份仍需核对
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,244,254,4a,另一个接头位置用扳手紧固,needs_review,动作可见；不能把重复片段数量作为位置覆盖证据
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,254,272,3-准备（待确认）,处理小环状件、指示器包装并转动油箱,needs_review,264秒用户确认手中包装内为油位指示器；区间完整操作及边界仍需核对，不直接并入油箱O型圈工步
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,272,280,5-清洁位置,气枪朝油箱部位操作,needs_review,气枪可见；所清洁位置是否为O型圈安装位置待确认
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,280,294,3,装入油位指示器并手工旋拧,needs_review,用户2.jpg及修正后的3.xml已确认指示器身份；具体动作边界和完成仍需核对
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,294,303,,取用、调整扳手工具,needs_review,工具准备不等于紧固完成
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,303,310,4b,在长条状件根部使用扳手紧固,needs_review,动作可见；10 N·m不能由视频确认
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,310,322,6-准备／蘸漆候选,拿取漆罐并蘸漆,needs_review,用户已统一确认工具名称为油漆笔、红色油漆罐；本轮标记前至少蘸漆一次，具体动作边界仍需连续证据核对
+D:\hands_detection\examples\input\40工位油箱组件.mp4,1,322,345,6,在多个紧固位置做标识,needs_review,三个不同位置的覆盖及最后完成时间待核实；不能按蘸漆次数计数

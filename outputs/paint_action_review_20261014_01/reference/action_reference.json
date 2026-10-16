@@ -1,0 +1,627 @@
+{
+  "schema_version": 1,
+  "source_video": "D:/hands_detection/examples/input/40工位油箱组件.mp4",
+  "source_frames": [
+    "outputs/paint_action_review_20261014_01/frames",
+    "outputs/paint_action_review_20261014_01/tail_frames"
+  ],
+  "review_range": {
+    "start_s": 310,
+    "end_s": 355
+  },
+  "annotation_origin": "assistant_manual_sequence_review_with_user_target_confirmation",
+  "automatic_action_recognition": false,
+  "user_confirmation": {
+    "answer": "①接头A，②油位指示器，③接头B",
+    "reference_times_s": [
+      324,
+      334,
+      344
+    ],
+    "target_ids": [
+      "coupling_A",
+      "indicator",
+      "coupling_B"
+    ],
+    "scope": "本轮标记位置身份；未自动绑定更早安装和紧固片段的目标身份"
+  },
+  "boundary_note": "时间为人工连续画面核对的动作包络；边界存在0.1～0.4秒不确定范围，训练核心区间另行收窄。completed_units记录已观察到的累计最低次数，不声称精确总次数。",
+  "episodes": [
+    {
+      "id": "dip_1",
+      "label": 14,
+      "start_s": 313.0,
+      "end_s": 323.1,
+      "entry_range_s": [
+        313.0,
+        313.2
+      ],
+      "exit_range_s": [
+        323.0,
+        323.1
+      ],
+      "training_core_s": [
+        313.3,
+        322.9
+      ],
+      "target_id": null,
+      "completed_units": 1,
+      "completed": true,
+      "status": "manual",
+      "evidence_times_s": [
+        313.0,
+        313.2,
+        313.4,
+        314,
+        320,
+        323.0,
+        323.1
+      ],
+      "note": "观察到笔端进入罐口，蘸漆过程中罐有移动，随后笔离开；整段不按帧数累计。",
+      "evidence_frames": [
+        {
+          "time_s": "313.0",
+          "actual_time_s": "313.0",
+          "frame_idx": "9388",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0313.00.jpg",
+          "image_sha256": "007647b9e1232fca0154ddffe2901077b29c1681aba8304acc61aa8fc4c111a9"
+        },
+        {
+          "time_s": "313.2",
+          "actual_time_s": "313.2",
+          "frame_idx": "9394",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0313.20.jpg",
+          "image_sha256": "93b15c0cc6e5a550edae5791df04ef2aa752c1fa8161db2316bd2b826668717c"
+        },
+        {
+          "time_s": "313.4",
+          "actual_time_s": "313.4",
+          "frame_idx": "9400",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0313.40.jpg",
+          "image_sha256": "4c3cc334a8e7afaeda82f44fbf6700874006869241c3aa0ff087ceae83bf6001"
+        },
+        {
+          "time_s": "314.0",
+          "actual_time_s": "314.0",
+          "frame_idx": "9418",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0314.00.jpg",
+          "image_sha256": "2c3a54e26a9da833c35b8bc089839c47a03462b218988cdb63b16613f47bb4a6"
+        },
+        {
+          "time_s": "320.0",
+          "actual_time_s": "320.0",
+          "frame_idx": "9598",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0320.00.jpg",
+          "image_sha256": "27e49f6c6d8ab0e492738a424b576e800526c6f40111a1ea1f1dd2673643685c"
+        },
+        {
+          "time_s": "323.0",
+          "actual_time_s": "323.0",
+          "frame_idx": "9688",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0323.00.jpg",
+          "image_sha256": "855505d97a7a075df10691265f263318d80bf887ec9ba8c4439185566069862b"
+        },
+        {
+          "time_s": "323.1",
+          "actual_time_s": "323.1",
+          "frame_idx": "9691",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0323.10.jpg",
+          "image_sha256": "4b4836fcf4fd56097418d4022cd2a1e752f1f00b606cf4704656d0024f8471e0"
+        }
+      ]
+    },
+    {
+      "id": "mark_A",
+      "label": 11,
+      "start_s": 323.8,
+      "end_s": 326.8,
+      "entry_range_s": [
+        323.8,
+        324.0
+      ],
+      "exit_range_s": [
+        326.6,
+        326.8
+      ],
+      "training_core_s": [
+        324.1,
+        326.5
+      ],
+      "target_id": "coupling_A",
+      "completed_units": null,
+      "completed": true,
+      "status": "manual",
+      "evidence_times_s": [
+        323.8,
+        324,
+        325,
+        326,
+        326.8
+      ],
+      "note": "用户确认324秒正在标记接头A；按动作和位置核对，不增加漆线外观验收。",
+      "evidence_frames": [
+        {
+          "time_s": "323.8",
+          "actual_time_s": "323.8",
+          "frame_idx": "9712",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0323.80.jpg",
+          "image_sha256": "c12c3959f865398abcd37ab34fe444e12e3de9511ebb9ca4f18b479eddb289f0"
+        },
+        {
+          "time_s": "324.0",
+          "actual_time_s": "324.0",
+          "frame_idx": "9718",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0324.00.jpg",
+          "image_sha256": "e99761c887d1fb83be175f8efd03bbf78a0060dfe55c38c96ce5880af29366c4"
+        },
+        {
+          "time_s": "325.0",
+          "actual_time_s": "325.0",
+          "frame_idx": "9748",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0325.00.jpg",
+          "image_sha256": "9466739f4813111d5f10213a6169f0a2730ecfb8d48decc2e3cd1e7aff1269cf"
+        },
+        {
+          "time_s": "326.0",
+          "actual_time_s": "326.0",
+          "frame_idx": "9778",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0326.00.jpg",
+          "image_sha256": "36ef01b671ec570ac100331b8595ba891af581cd46e2dfa21a3989ee53ee8aa1"
+        },
+        {
+          "time_s": "326.8",
+          "actual_time_s": "326.8",
+          "frame_idx": "9802",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0326.80.jpg",
+          "image_sha256": "b271f4a3650cfe5d9cb2e619d7838930c02d9f528cb9d7a60735c6a287ba786d"
+        }
+      ]
+    },
+    {
+      "id": "dip_2",
+      "label": 14,
+      "start_s": 328.1,
+      "end_s": 330.4,
+      "entry_range_s": [
+        328.1,
+        328.3
+      ],
+      "exit_range_s": [
+        330.2,
+        330.4
+      ],
+      "training_core_s": [
+        328.4,
+        330.1
+      ],
+      "target_id": null,
+      "completed_units": 2,
+      "completed": true,
+      "status": "manual",
+      "evidence_times_s": [
+        328.0,
+        328.2,
+        328.5,
+        330.0,
+        330.2,
+        330.4
+      ],
+      "note": "再次进入罐口并离开；不是工艺要求每处都重新蘸漆，仅记录本视频实际可见动作。",
+      "evidence_frames": [
+        {
+          "time_s": "328.0",
+          "actual_time_s": "328.0",
+          "frame_idx": "9838",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0328.00.jpg",
+          "image_sha256": "13a5eb4086eb92d504ba0066062cff7412f3ed6d53610537f0aebd1f99044e72"
+        },
+        {
+          "time_s": "328.2",
+          "actual_time_s": "328.2",
+          "frame_idx": "9844",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0328.20.jpg",
+          "image_sha256": "b055c065939b69fe2173f3e3d1d37b0ffa47d6920b04227e8bf519d302ba5dcb"
+        },
+        {
+          "time_s": "328.5",
+          "actual_time_s": "328.5",
+          "frame_idx": "9853",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0328.50.jpg",
+          "image_sha256": "0813980f513866fd569c9dce934a57b383a8c2611a08a5c1c7cb7929a1ebe2f4"
+        },
+        {
+          "time_s": "330.0",
+          "actual_time_s": "330.0",
+          "frame_idx": "9898",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0330.00.jpg",
+          "image_sha256": "de79460afffc61a23e30535a2c29ef4388facd3931aece7b476ac3b51c3d27e5"
+        },
+        {
+          "time_s": "330.2",
+          "actual_time_s": "330.2",
+          "frame_idx": "9904",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0330.20.jpg",
+          "image_sha256": "430fe87155fccd51bd18cc18567fe29ad9e78e8f3d53653651cc37e1ec260ae6"
+        },
+        {
+          "time_s": "330.4",
+          "actual_time_s": "330.4",
+          "frame_idx": "9910",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0330.40.jpg",
+          "image_sha256": "492557bb142580c866c6360101fd68c4f7da009e7362a20987bd1a110b0ad050"
+        }
+      ]
+    },
+    {
+      "id": "mark_indicator",
+      "label": 12,
+      "start_s": 330.6,
+      "end_s": 336.5,
+      "entry_range_s": [
+        330.6,
+        330.9
+      ],
+      "exit_range_s": [
+        336.3,
+        336.5
+      ],
+      "training_core_s": [
+        331.2,
+        336.2
+      ],
+      "target_id": "indicator",
+      "completed_units": null,
+      "completed": true,
+      "status": "manual",
+      "evidence_times_s": [
+        330.6,
+        331.1,
+        332,
+        334,
+        335,
+        336.3,
+        336.5
+      ],
+      "note": "用户确认334秒正在标记油位指示器；此处笔大部分被帽子、脸和手遮挡，检测漏笔不等于工步漏做。",
+      "evidence_frames": [
+        {
+          "time_s": "330.6",
+          "actual_time_s": "330.6",
+          "frame_idx": "9916",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0330.60.jpg",
+          "image_sha256": "45785aa8f79b2dd56ee948eb5efdce882e9f14184a59f54c4dd6d1a4a1d6392e"
+        },
+        {
+          "time_s": "331.1",
+          "actual_time_s": "331.1",
+          "frame_idx": "9931",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0331.10.jpg",
+          "image_sha256": "6c5505fb93814d3e8d955137d473b01fc67e339b4199e19e9f2389b46254df6e"
+        },
+        {
+          "time_s": "332.0",
+          "actual_time_s": "332.0",
+          "frame_idx": "9958",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0332.00.jpg",
+          "image_sha256": "be04926f0d1f071283a1552923a3e9e2b78fb5259f8f30e48cc8b270c45a64fa"
+        },
+        {
+          "time_s": "334.0",
+          "actual_time_s": "334.0",
+          "frame_idx": "10018",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0334.00.jpg",
+          "image_sha256": "01aafcff38283cec4345a74c8aa988244c2d09ff2dbe8b56cf525ed182544646"
+        },
+        {
+          "time_s": "335.0",
+          "actual_time_s": "335.0",
+          "frame_idx": "10048",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0335.00.jpg",
+          "image_sha256": "f8d9dad5f81b93b0a7e8eca20fa8e32bee210a8d85cbab993c512e56416ce2e8"
+        },
+        {
+          "time_s": "336.3",
+          "actual_time_s": "336.3",
+          "frame_idx": "10087",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0336.30.jpg",
+          "image_sha256": "a677d6bbbc1770c9e1b1abc8630ced538096230c7da476aadcce84780c991456"
+        },
+        {
+          "time_s": "336.5",
+          "actual_time_s": "336.5",
+          "frame_idx": "10093",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0336.50.jpg",
+          "image_sha256": "96e9c7427cba61a0fd28d84daea834f8a2e80cc5d818d3b2ecf2ab5ac72ac926"
+        }
+      ]
+    },
+    {
+      "id": "dip_3",
+      "label": 14,
+      "start_s": 338.3,
+      "end_s": 341.1,
+      "entry_range_s": [
+        338.3,
+        338.5
+      ],
+      "exit_range_s": [
+        341.0,
+        341.1
+      ],
+      "training_core_s": [
+        338.6,
+        340.9
+      ],
+      "target_id": null,
+      "completed_units": 3,
+      "completed": true,
+      "status": "manual",
+      "evidence_times_s": [
+        338.3,
+        338.4,
+        338.7,
+        339,
+        340,
+        341.0,
+        341.1
+      ],
+      "note": "转动油箱后再次蘸漆。该次仍只是一段动作，不按罐和笔同时出现的帧数计次。",
+      "evidence_frames": [
+        {
+          "time_s": "338.3",
+          "actual_time_s": "338.3",
+          "frame_idx": "10147",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0338.30.jpg",
+          "image_sha256": "f55176a4e40745b319190dc08d6a7ffe181ea9b4e030e887ff3ba535c39868dc"
+        },
+        {
+          "time_s": "338.4",
+          "actual_time_s": "338.4",
+          "frame_idx": "10150",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0338.40.jpg",
+          "image_sha256": "5bd365d0269a102e2af5c783555e125776e01761fb891100ede2f928927c3a56"
+        },
+        {
+          "time_s": "338.7",
+          "actual_time_s": "338.7",
+          "frame_idx": "10159",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0338.70.jpg",
+          "image_sha256": "6c2821eb983b10eda6e85f323dcea675c4eea605530e37fd2f1d19fd8e685d5c"
+        },
+        {
+          "time_s": "339.0",
+          "actual_time_s": "339.0",
+          "frame_idx": "10168",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0339.00.jpg",
+          "image_sha256": "b0681f3e6d9c5318d0fed5573c790acac2b0c38f5a3b82eb6b807823030085d0"
+        },
+        {
+          "time_s": "340.0",
+          "actual_time_s": "340.0",
+          "frame_idx": "10198",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0340.00.jpg",
+          "image_sha256": "344bfcdf5efc730520cc913f9bcaffe3f4b004a1233aec2b782215ed063299fe"
+        },
+        {
+          "time_s": "341.0",
+          "actual_time_s": "341.0",
+          "frame_idx": "10228",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0341.00.jpg",
+          "image_sha256": "d7443f408fe8cae4f4827a0981f8946945a9b42fe811d40e0bea3a779c5d81bd"
+        },
+        {
+          "time_s": "341.1",
+          "actual_time_s": "341.1",
+          "frame_idx": "10231",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0341.10.jpg",
+          "image_sha256": "b1cb59029025a1d11933830585caa4b0b0f42097904dd6f9686f6fe35e6d3ffe"
+        }
+      ]
+    },
+    {
+      "id": "mark_B",
+      "label": 11,
+      "start_s": 342.6,
+      "end_s": 345.3,
+      "entry_range_s": [
+        342.6,
+        343.0
+      ],
+      "exit_range_s": [
+        345.2,
+        345.3
+      ],
+      "training_core_s": [
+        343.1,
+        345.1
+      ],
+      "target_id": "coupling_B",
+      "completed_units": null,
+      "completed": true,
+      "status": "manual",
+      "evidence_times_s": [
+        342.6,
+        343,
+        344,
+        345.0,
+        345.2,
+        345.3,
+        345.4
+      ],
+      "note": "用户确认344秒正在标记另一个接头B；345秒仍在动作中，尾部画面显示345.2～345.3秒间笔离开，不把原来约345秒的估计当完成边界。",
+      "evidence_frames": [
+        {
+          "time_s": "342.6",
+          "actual_time_s": "342.6",
+          "frame_idx": "10276",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0342.60.jpg",
+          "image_sha256": "faa50ae5aadc3d84eb3fcae7affd0dedbc5e6d89c93c323df9384b30f56a5a99"
+        },
+        {
+          "time_s": "343.0",
+          "actual_time_s": "343.0",
+          "frame_idx": "10288",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0343.00.jpg",
+          "image_sha256": "f04a7f3f27e3c1047b6599562f82927974b5bdd835d90af57b86946b563fd8dc"
+        },
+        {
+          "time_s": "344.0",
+          "actual_time_s": "344.0",
+          "frame_idx": "10318",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\frames\\frame_0344.00.jpg",
+          "image_sha256": "1ea3e281b2e2995d920542f0f0ee3ee9dd6b760554e59cdc18bc29b279963640"
+        },
+        {
+          "time_s": "345.0",
+          "actual_time_s": "345.0",
+          "frame_idx": "10348",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\tail_frames\\frame_0345.00.jpg",
+          "image_sha256": "ce4936fcd2df5d2d05d7c95926ace785c9837980530ba6ca240cc73755e53f05"
+        },
+        {
+          "time_s": "345.2",
+          "actual_time_s": "345.2",
+          "frame_idx": "10354",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\tail_frames\\frame_0345.20.jpg",
+          "image_sha256": "1ec40eac49fe18b301f581137cd5b9f3a468e1df33382d3ddeace4cbc71ffb30"
+        },
+        {
+          "time_s": "345.3",
+          "actual_time_s": "345.3",
+          "frame_idx": "10357",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\tail_frames\\frame_0345.30.jpg",
+          "image_sha256": "40d962ffdb94eaf1877a1ddea6c3f729f9ae10354ee3ef1853361a4c4fdda48d"
+        },
+        {
+          "time_s": "345.4",
+          "actual_time_s": "345.4",
+          "frame_idx": "10360",
+          "image": "D:\\hands_detection\\outputs\\paint_action_review_20261014_01\\tail_frames\\frame_0345.40.jpg",
+          "image_sha256": "82ed926b049bfc4123dceaeacd03f5fbee31e32a1e93dcad5af887de541b980f"
+        }
+      ]
+    }
+  ],
+  "source_video_sha256": "c588fdcebca03d91538302f7eb562f3dfeebe79c038c047a239cb80eea1b675a",
+  "reference_config_sha256": "c89454baca7ea1071ca319ad1e5b25ed916a0828130cfd21645a1d326bef1360",
+  "review_result": {
+    "role": "manual_reference_evidence_check",
+    "review_status": "CONFIRMED_BY_REVIEW",
+    "marking_conditions_confirmed": true,
+    "marked_targets": [
+      "coupling_A",
+      "coupling_B",
+      "indicator"
+    ],
+    "requirements": [
+      {
+        "label": 14,
+        "action": "蘸漆至少一次",
+        "completed": true,
+        "completed_at_s": 323.1,
+        "required_targets": [],
+        "observed_targets": [],
+        "required_units": 1,
+        "observed_units": 3
+      },
+      {
+        "label": 11,
+        "action": "两个接头作标记",
+        "completed": true,
+        "completed_at_s": 345.3,
+        "required_targets": [
+          "coupling_A",
+          "coupling_B"
+        ],
+        "observed_targets": [
+          "coupling_A",
+          "coupling_B"
+        ],
+        "required_units": null,
+        "observed_units": null
+      },
+      {
+        "label": 12,
+        "action": "油位指示器作标记",
+        "completed": true,
+        "completed_at_s": 336.5,
+        "required_targets": [
+          "indicator"
+        ],
+        "observed_targets": [
+          "indicator"
+        ],
+        "required_units": null,
+        "observed_units": null
+      }
+    ],
+    "issues": [],
+    "uncertain": [],
+    "completion_time_s": 345.3,
+    "automatic_action_recognition": false,
+    "tightening_prerequisites": "not_verified_in_this_step6_review",
+    "full_cycle_status": "NOT_EVALUATED"
+  },
+  "clipped_at_original_estimate_result": {
+    "role": "manual_reference_evidence_check",
+    "review_status": "NEEDS_REVIEW",
+    "marking_conditions_confirmed": false,
+    "marked_targets": [
+      "coupling_A",
+      "indicator"
+    ],
+    "requirements": [
+      {
+        "label": 14,
+        "action": "蘸漆至少一次",
+        "completed": true,
+        "completed_at_s": 323.1,
+        "required_targets": [],
+        "observed_targets": [],
+        "required_units": 1,
+        "observed_units": 3
+      },
+      {
+        "label": 11,
+        "action": "两个接头作标记",
+        "completed": false,
+        "completed_at_s": null,
+        "required_targets": [
+          "coupling_A",
+          "coupling_B"
+        ],
+        "observed_targets": [
+          "coupling_A"
+        ],
+        "required_units": null,
+        "observed_units": null
+      },
+      {
+        "label": 12,
+        "action": "油位指示器作标记",
+        "completed": true,
+        "completed_at_s": 336.5,
+        "required_targets": [
+          "indicator"
+        ],
+        "observed_targets": [
+          "indicator"
+        ],
+        "required_units": null,
+        "observed_units": null
+      }
+    ],
+    "issues": [
+      {
+        "type": "incomplete_requirement",
+        "label": 11,
+        "message": "两个接头作标记：必做项尚未全部完成"
+      }
+    ],
+    "uncertain": [],
+    "completion_time_s": null,
+    "automatic_action_recognition": false,
+    "tightening_prerequisites": "not_verified_in_this_step6_review",
+    "full_cycle_status": "NOT_EVALUATED"
+  }
+}

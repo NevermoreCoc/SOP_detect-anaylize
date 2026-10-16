@@ -1,0 +1,87 @@
+[
+  {
+    "episode_id": "dip_1",
+    "evaluated_core_frames": 97,
+    "frames_without_pen_detection": 5,
+    "missing_times_s": [
+      319.0,
+      319.2,
+      319.3,
+      319.4,
+      319.5
+    ],
+    "note": "检测未出现笔框不等于真实动作缺失；用于挑选补标和追踪样本"
+  },
+  {
+    "episode_id": "mark_A",
+    "evaluated_core_frames": 25,
+    "frames_without_pen_detection": 0,
+    "missing_times_s": [],
+    "note": "检测未出现笔框不等于真实动作缺失；用于挑选补标和追踪样本"
+  },
+  {
+    "episode_id": "dip_2",
+    "evaluated_core_frames": 18,
+    "frames_without_pen_detection": 0,
+    "missing_times_s": [],
+    "note": "检测未出现笔框不等于真实动作缺失；用于挑选补标和追踪样本"
+  },
+  {
+    "episode_id": "mark_indicator",
+    "evaluated_core_frames": 51,
+    "frames_without_pen_detection": 36,
+    "missing_times_s": [
+      331.2,
+      331.3,
+      331.4,
+      331.5,
+      331.6,
+      331.7,
+      331.8,
+      333.4,
+      333.5,
+      333.6,
+      333.7,
+      333.8,
+      333.9,
+      334.0,
+      334.1,
+      334.2,
+      334.3,
+      334.4,
+      334.5,
+      334.6,
+      334.7,
+      334.8,
+      334.9,
+      335.0,
+      335.1,
+      335.2,
+      335.3,
+      335.4,
+      335.5,
+      335.6,
+      335.7,
+      335.8,
+      335.9,
+      336.0,
+      336.1,
+      336.2
+    ],
+    "note": "检测未出现笔框不等于真实动作缺失；用于挑选补标和追踪样本"
+  },
+  {
+    "episode_id": "dip_3",
+    "evaluated_core_frames": 24,
+    "frames_without_pen_detection": 0,
+    "missing_times_s": [],
+    "note": "检测未出现笔框不等于真实动作缺失；用于挑选补标和追踪样本"
+  },
+  {
+    "episode_id": "mark_B",
+    "evaluated_core_frames": 20,
+    "frames_without_pen_detection": 0,
+    "missing_times_s": [],
+    "note": "检测未出现笔框不等于真实动作缺失；用于挑选补标和追踪样本"
+  }
+]
