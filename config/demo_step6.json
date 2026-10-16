@@ -1,0 +1,35 @@
+{
+  "title": "油箱组件装配 · 工步6 蘸漆与紧固标识",
+  "start_s": 310,
+  "end_s": 355,
+  "scale": 1.5,
+  "detections": "outputs/paint_action_review_20261014_01/detections/detections.jsonl",
+  "penKeypoints": "outputs/pen_keypoints_v2_20261016/pen_keypoints.jsonl",
+  "rulesConfig": "config/step6_atom_rules.v1.json",
+  "sources": [
+    {"path": "outputs/step6_atoms_tip_v2_20261016/events.csv", "labels": [14], "level": "auto",
+     "note": "笔头关键点v2判蘸漆（本录像训练回看）"},
+    {"path": "outputs/step6_atoms_dev_20261016/events.csv", "labels": [11, 12], "level": "candidate",
+     "note": "笔框接触目标的标记框架，候选等级"}
+  ],
+  "banner": {"14": "工步6 · 蘸漆", "11": "工步6 · 接头作紧固标识", "12": "工步6 · 指示器作紧固标识"},
+  "countLabel": 14,
+  "showTarget": {"11": true},
+  "targetNames": {"coupling_A": "接头A", "coupling_B": "接头B", "indicator": "油位指示器"},
+  "objects": {
+    "14": ["paint_pen", "red_paint_can"],
+    "11": ["paint_pen", "coupling_with_plug_and_nut", "coupling_with_plug"],
+    "12": ["paint_pen", "level_indicator"]
+  },
+  "objectNames": {"paint_pen": "油漆笔", "red_paint_can": "红色油漆罐", "coupling_with_plug_and_nut": "接头",
+                  "coupling_with_plug": "接头", "level_indicator": "油位指示器"},
+  "chips": [
+    {"name": "蘸漆", "labels": [14]},
+    {"name": "接头A标记", "labels": [11], "target": "coupling_A"},
+    {"name": "接头B标记", "labels": [11], "target": "coupling_B"},
+    {"name": "指示器标记", "labels": [12], "target": "indicator", "manual": true}
+  ],
+  "chipsPerRow": 2,
+  "idleText": "—",
+  "note": "开发数据演示：识别结果来自同一录像的训练回看，非验收结果"
+}
