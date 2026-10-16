@@ -1,0 +1,13 @@
+{
+  "confirmed": false,
+  "reference_video": "D:\\hands_detection\\examples\\input\\40工位油箱组件.mp4",
+  "reference_time_s": 300,
+  "note": "仅为05:00参考帧的位置草图；视频中机位和油箱姿态变化，不能用同一组画面坐标识别整轮。这里不设置动作规则。coupling_A/B是物理位置编号，不能直接等同于画面左/右。",
+  "regions": [
+    {"id": "tank", "name": "油箱主体", "polygon": [[0.035, 0.435], [0.655, 0.435], [0.655, 0.71], [0.035, 0.71]]},
+    {"id": "ring_groove", "name": "环形内侧槽，O型圈位置候选", "polygon": [[0.115, 0.47], [0.53, 0.47], [0.53, 0.635], [0.115, 0.635]]},
+    {"id": "visible_coupling", "name": "用户确认的接头堵头螺母组件位置，A/B持续身份待核对", "polygon": [[0.46, 0.61], [0.61, 0.61], [0.61, 0.67], [0.46, 0.67]]},
+    {"id": "indicator_candidate", "name": "用户确认的油位指示器安装位置（参考帧）", "polygon": [[0.575, 0.49], [0.73, 0.49], [0.73, 0.575], [0.575, 0.575]]}
+  ],
+  "rules": [], "overlap_policy": "unknown", "max_dropout_s": null
+}

@@ -17,13 +17,17 @@ from pathlib import Path
 from region_rules import RULE_HANDS, hand_memberships, rule_value
 from sop_analysis import analyze_cycle, write_report
 
-TRIGGER_TYPES = ('step_start', 'step_end', 'region_enter', 'region_exit')
+TRIGGER_TYPES = ('step_start', 'step_end', 'region_enter', 'region_exit', 'requirements_complete')
 EPS = 1e-6
 
 
 def validate_trigger(trigger, step_labels=None, region_ids=None, name='trigger'):
     if not isinstance(trigger, dict) or trigger.get('type') not in TRIGGER_TYPES:
         raise ValueError(f'{name}.type 必须是 {TRIGGER_TYPES} 之一')
+    if trigger['type'] == 'requirements_complete':
+        if name == 'cycle.start_trigger':
+            raise ValueError('requirements_complete 只能用于结束触发')
+        return trigger
     if trigger['type'].startswith('step_'):
         if type(trigger.get('label')) is not int:
             raise ValueError(f'{name}: 需要整数 label')
@@ -114,6 +118,8 @@ def region_stays(frames, values, min_dwell_s=0):
 
 
 def trigger_times(trigger, events=(), threshold=0.7, frames=None, region_config=None):
+    if trigger['type'] == 'requirements_complete':
+        raise ValueError('全部完成触发需要轮次开始时间，请使用 requirement_end_times')
     if trigger['type'] == 'step_start':
         return [start for start, _ in step_runs(events, trigger['label'], threshold)]
     if trigger['type'] == 'step_end':
@@ -126,6 +132,30 @@ def trigger_times(trigger, events=(), threshold=0.7, frames=None, region_config=
     if trigger['type'] == 'region_enter':
         return [start for start, _, entered, _ in stays if entered]
     return [end for _, end, _, exited in stays if exited]
+
+
+def requirement_end_times(events, config, starts, video_end_s):
+    """Find the earliest fully evidenced completion within each bounded cycle.
+
+    Every candidate is checked for missing coverage, unknown evidence, ordering,
+    counts and target identities. A fixed last action is not required.
+    """
+    starts = sorted(starts)
+    sources = {event.source_video for event in events}
+    if len(sources) != 1:
+        raise ValueError('全部完成触发需要同一视频的事件表')
+    source = next(iter(sources))
+    ends = []
+    for index, start in enumerate(starts):
+        limit = starts[index + 1] if index + 1 < len(starts) else video_end_s
+        candidates = sorted({event.end_s for event in events if start < event.end_s <= limit
+                             and event.completed is True})
+        for end in candidates:
+            result = analyze_cycle(events, config, source, start, end)
+            if result['all_required_completed'] and result['status'] == 'PASS':
+                ends.append(end)
+                break
+    return ends
 
 
 def segment_cycles(starts, ends, video_end_s):
@@ -227,6 +257,8 @@ STATUS_TEXT = {'PASS': '符合', 'FAIL': '异常', 'INDETERMINATE': '需复核'}
 def describe_trigger(trigger, labels):
     if trigger is None:
         return '下一轮开始'
+    if trigger['type'] == 'requirements_complete':
+        return '全部必做项完成（按位置和数量核对）'
     if trigger['type'].startswith('step_'):
         name = labels.get(str(trigger['label'])) or trigger['label']
         return f'步骤“{name}”{"开始" if trigger["type"] == "step_start" else "结束"}'

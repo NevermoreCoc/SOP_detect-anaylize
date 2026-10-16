@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 
 from cycle_segmentation import (analyze_cycles, cycle_triggers, needs_tracks, read_manual_cycles, segment_cycles,
-                                trigger_times, write_summary)
+                                trigger_times, write_summary, requirement_end_times)
 from hand_tracks import read_tracks
 from project_config import OUTPUT_DIR, ROOT, SOP_PATH
 from regions import load_regions
@@ -54,7 +54,10 @@ def run(args):
                 raise ValueError('手腕轨迹与事件表不是同一个视频。')
         threshold = config.get('confidence_threshold', 0.7)
         starts = trigger_times(start, events, threshold, frames, region_config)
-        ends = None if end is None else trigger_times(end, events, threshold, frames, region_config)
+        if end and end['type'] == 'requirements_complete':
+            ends = requirement_end_times(events, config, starts, video_end)
+        else:
+            ends = None if end is None else trigger_times(end, events, threshold, frames, region_config)
         cycles, orphans = segment_cycles(starts, ends, video_end)
         summary = analyze_cycles(events, config, source, cycles, 'auto', [start, end], orphans, evidence)
     write_summary(summary, config, args.output)

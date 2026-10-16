@@ -11,22 +11,35 @@ COLORS = [(0, 200, 255), (0, 220, 0), (255, 120, 0), (200, 0, 200), (0, 0, 255),
 
 def read_frame(video, time_s):
     import cv2
+    import math
     cap = cv2.VideoCapture(str(video))
     fps = cap.get(cv2.CAP_PROP_FPS)
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     if not cap.isOpened() or fps <= 0 or total <= 0:
         cap.release()
         raise ValueError(f'无法读取视频：{video}')
-    idx = int(round(time_s * fps))
-    if not 0 <= idx < total:
+    if not math.isfinite(time_s) or not 0 <= time_s < total / fps:
         cap.release()
         raise ValueError(f'时间 {time_s}s 超出视频范围（{total / fps:.2f}s）')
-    cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
-    ok, frame = cap.read()
-    cap.release()
-    if not ok:
-        raise ValueError(f'无法读取第 {idx} 帧')
-    return frame, idx
+    # Some edited MP4s have unreliable seek indices. Read sequentially and use
+    # the decoded timestamp instead of trusting the requested frame number.
+    previous_time = -float('inf')
+    try:
+        for idx in range(total):
+            if not cap.grab():
+                break
+            actual_time = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
+            if actual_time < previous_time - 1e-6:
+                raise ValueError('视频时间戳倒退，不能可靠定位预览帧')
+            previous_time = actual_time
+            if actual_time >= time_s - 1e-6:
+                ok, frame = cap.retrieve()
+                if ok:
+                    return frame, idx
+                break
+    finally:
+        cap.release()
+    raise ValueError(f'无法读取时间 {time_s}s 对应的帧')
 
 
 def draw_grid(image, step=0.1):

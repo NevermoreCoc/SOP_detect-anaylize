@@ -8,10 +8,11 @@ import csv
 import json
 import math
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from project_config import SOP_PATH
+from sop_requirements import check_requirements, validate_requirements
 
 # "rule" comes from the region rule recognizer and is trusted like a manual label.
 EVENT_STATUSES = {"manual", "rule", "predicted", "no_hand", "unknown", "warming_up"}
@@ -25,6 +26,9 @@ class Event:
     label: int | None
     confidence: float | None = None
     status: str = "manual"
+    target_id: str | None = None
+    completed_units: int | None = None
+    completed: bool | None = None
 
 
 def load_config(path):
@@ -60,6 +64,16 @@ def validate_config(config):
             raise ValueError("时长阈值必须为非负秒数，或留空 null。")
         if all(v is not None for v in bounds) and bounds[0] > bounds[1]:
             raise ValueError("最短时长不能大于最长时长。")
+    validate_requirements(config)
+
+
+def read_completion(value):
+    value = (value or '').strip().lower()
+    if not value:
+        return None
+    if value not in ('true', 'false', '1', '0'):
+        raise ValueError('completed 必须为 true/false、1/0 或留空')
+    return value in ('true', '1')
 
 
 def read_events(path):
@@ -76,6 +90,9 @@ def read_events(path):
                     int(row["label"]) if row["label"].strip() else None,
                     float(row["confidence"]) if row.get("confidence", "").strip() else None,
                     row["status"].strip(),
+                    (row.get('target_id') or '').strip() or None,
+                    int(row['completed_units']) if (row.get('completed_units') or '').strip() else None,
+                    read_completion(row.get('completed')),
                 ))
             except (ValueError, KeyError) as error:
                 raise ValueError(f"事件表第 {line} 行无效: {error}") from error
@@ -105,9 +122,18 @@ def analyze_cycle(events, config, source_video, start_s, end_s, evidence=None):
             raise ValueError(f"不支持的事件状态: {event.status}")
         if event.confidence is not None and (not math.isfinite(event.confidence) or not 0 <= event.confidence <= 1):
             raise ValueError("事件置信度必须为 0 到 1。")
+        if event.target_id is not None and (not isinstance(event.target_id, str) or not event.target_id.strip()):
+            raise ValueError('target_id 必须为非空字符串或留空')
+        if event.completed is not None and type(event.completed) is not bool:
+            raise ValueError('completed 必须为布尔值或留空')
+        if event.completed_units is not None and (type(event.completed_units) is not int or event.completed_units < 0
+                                                  or event.completed is not True):
+            raise ValueError('completed_units 必须为非负整数，并且 completed=true')
         if event.start_s < end_s and event.end_s > start_s:
-            selected.append(Event(source_video, max(start_s, event.start_s), min(end_s, event.end_s),
-                                  event.label, event.confidence, event.status))
+            clipped = event.start_s < start_s or event.end_s > end_s
+            selected.append(replace(event, start_s=max(start_s, event.start_s), end_s=min(end_s, event.end_s),
+                                    completed=None if clipped else event.completed,
+                                    completed_units=None if clipped else event.completed_units))
     selected.sort(key=lambda event: event.start_s)
     steps = {step["label"]: step for step in config["steps"]}
     expected = list(steps)
@@ -131,10 +157,12 @@ def analyze_cycle(events, config, source_video, start_s, end_s, evidence=None):
         elif event.label != idle:
             # Adjacent chunks of the same action are one occurrence; an Idle or
             # unknown interval creates a boundary and must not be bridged.
-            if recognized and recognized[-1].label == event.label and abs(recognized[-1].end_s - event.start_s) <= 1e-6:
+            if (recognized and recognized[-1].label == event.label
+                    and recognized[-1].target_id == event.target_id
+                    and recognized[-1].completed is None and event.completed is None
+                    and abs(recognized[-1].end_s - event.start_s) <= 1e-6):
                 previous = recognized.pop()
-                recognized.append(Event(source_video, previous.start_s, event.end_s, event.label,
-                                        event.confidence, event.status))
+                recognized.append(replace(event, start_s=previous.start_s))
             else:
                 recognized.append(event)
     if cursor < end_s - 1e-6:
@@ -149,8 +177,16 @@ def analyze_cycle(events, config, source_video, start_s, end_s, evidence=None):
     present_expected = [label for label in expected if label in counts]
     # Rank decreases catch A -> B -> A even when repeats are permitted.
     ranks = {label: idx for idx, label in enumerate(expected)}
-    if first_order != present_expected or any(ranks[b] < ranks[a] for a, b in zip(observed, observed[1:])):
+    if config.get('order_mode', 'strict') == 'strict' and (
+            first_order != present_expected or any(ranks[b] < ranks[a] for a, b in zip(observed, observed[1:]))):
         issues.append({"type": "wrong_order", "message": "步骤顺序与 SOP 不符", "observed_order": observed})
+    requirement_results = []
+    if config.get('order_mode') == 'dependencies' or any(
+            step.get('required_targets') or step.get('required_units') or step.get('requires_completion')
+            for step in steps.values()):
+        findings, gaps, requirement_results = check_requirements(recognized, config, start_s, end_s)
+        issues.extend(findings)
+        uncertain.extend(gaps)
     if not config.get("allow_repeats", False):
         for label, count in counts.items():
             if count > 1:
@@ -178,7 +214,11 @@ def analyze_cycle(events, config, source_video, start_s, end_s, evidence=None):
             "视频模型推理" if any(e.status != "manual" for e in selected) else "人工标注"),
         "expected_order": expected, "observed_order": observed, "missing_steps": missing,
         "timeline": timeline, "issues": issues, "uncertain_intervals": uncertain,
-        "note": "模型预测结果需人工复核；本报告不代表动作识别准确率评估。",
+        "order_mode": config.get('order_mode', 'strict'), "requirements": requirement_results,
+        "all_required_completed": all(r['completed'] for r in requirement_results) if requirement_results else not missing,
+        "completion_time_s": max((r['completed_at_s'] for r in requirement_results), default=None)
+            if requirement_results and all(r['completed'] for r in requirement_results) else None,
+        "note": "本报告仅检查已定义的流程和动作证据，不证明扭矩达标或装配质量；模型预测结果需人工复核，不代表动作识别准确率评估。",
     }
 
 
@@ -200,9 +240,17 @@ def write_report(result, output):
     if result["uncertain_intervals"]:
         lines.extend(["", "以下时间段无法确认动作，因此不能确认整轮是否合规："])
         lines.extend(f"- {item['start_s']:.3f}–{item['end_s']:.3f} 秒：{item['reason']}" for item in result["uncertain_intervals"])
+    if result.get('requirements'):
+        lines.extend(['', '| 必做项 | 完成证据 | 位置覆盖 | 数量证据 |', '|---|---|---|---|'])
+        for requirement in result['requirements']:
+            targets = '、'.join(requirement['observed_targets']) or '—'
+            required = '、'.join(requirement['required_targets']) or '—'
+            units = f"{requirement['observed_units']} / {requirement['required_units']}" if requirement['required_units'] else '—'
+            lines.append(f"| {requirement['action']} | {'已确认' if requirement['completed'] else '未确认'} | {targets} / {required} | {units} |")
     lines.extend(["", result["note"]])
     (output / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    fields = ["action", "label", "start_s", "end_s", "duration_s", "confidence", "status", "source_video"]
+    fields = ["action", "label", "start_s", "end_s", "duration_s", "confidence", "status", "source_video",
+              'target_id', 'completed_units', 'completed']
     with (output / "timeline.csv").open("w", newline="", encoding="utf-8-sig") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
