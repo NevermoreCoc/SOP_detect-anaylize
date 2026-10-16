@@ -131,6 +131,17 @@ class TipFactTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'pen-keypoints'):
             detect(frames, rules, 'v')
 
+    def test_hidden_tip_on_rim_counts_within_margin(self):
+        from step6_atoms import dip_fact_tip
+        rules = load_rules(ROOT / 'config/step6_atom_rules.v1.json')
+        preds = [{'class_name': 'red_paint_can', 'confidence': .9, 'bbox_xyxy': CAN}]
+        rim = {'cls': 1, 'box_conf': .9, 'tip': [150, 96, .9]}
+        self.assertTrue(dip_fact_tip(preds, rim, rules))
+        far = {'cls': 1, 'box_conf': .9, 'tip': [150, 80, .9]}
+        self.assertFalse(dip_fact_tip(preds, far, rules))
+        no_margin = {**rules, 'keypoints': {**rules['keypoints'], 'rimMarginRatio': 0}}
+        self.assertFalse(dip_fact_tip(preds, rim, no_margin))
+
 
 if __name__ == '__main__':
     unittest.main()

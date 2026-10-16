@@ -89,7 +89,7 @@ def relevant(prediction, rules):
     return prediction['class_name'] in (c['pen'], c['can'], c['indicator'], *c['couplings'])
 
 
-def draw_frame(frame, t, sample, rules, names, lanes, series, start_s, end_s, font, small, big=None):
+def draw_frame(frame, t, sample, rules, names, lanes, series, start_s, end_s, font, small, big=None, pen=None):
     h, w = frame.shape[:2]
     canvas = Image.new('RGB', (w + PANEL_W, h), (250, 250, 252))
     canvas.paste(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), (0, 0))
@@ -120,6 +120,16 @@ def draw_frame(frame, t, sample, rules, names, lanes, series, start_s, end_s, fo
                 label += ' ' + TARGET_NAMES[identities[tuple(p['bbox_xyxy'])]]
             d.text((x0 + 2, max(0, y0 - 18)), f'{label} {p["confidence"]:.2f}', fill=color, font=small,
                    stroke_width=2, stroke_fill=(0, 0, 0))
+    if pen is not None:
+        # Keypoint model: tip red when hidden (in the can), green when visible; tail blue.
+        tx, ty, _ = pen['tip']
+        lx, ly, _ = pen['tail']
+        d.line([lx, ly, tx, ty], fill=(255, 255, 255), width=2)
+        color = (230, 40, 40) if pen['cls'] == 1 else (40, 200, 90)
+        d.ellipse([tx - 7, ty - 7, tx + 7, ty + 7], outline=color, width=3)
+        d.ellipse([lx - 5, ly - 5, lx + 5, ly + 5], outline=(60, 120, 255), width=3)
+        d.text((tx + 9, ty - 10), '笔头·入罐' if pen['cls'] == 1 else '笔头', fill=color, font=small,
+               stroke_width=2, stroke_fill=(0, 0, 0))
     step = recognized_step(lanes[1][1], t)
     banner = f'识别工步：{step}' if step else '识别工步：—'
     bw = d.textlength(banner, font=big or font) + 24
@@ -135,7 +145,7 @@ def draw_frame(frame, t, sample, rules, names, lanes, series, start_s, end_s, fo
         state = {True: '是', False: '否', None: '未检测到笔或罐'}[facts[0]]
         on, kind, ident = facts[1]
         touch = '否' if on is False else ('无法判断' if on is None else TARGET_NAMES.get(ident, '位置未知'))
-        d.text((x, y), f'笔框在罐口区域：{state}', fill=(40, 120, 70) if facts[0] else (60, 60, 60), font=small)
+        d.text((x, y), f'笔框伸进罐口（旧判据）：{state}', fill=(40, 120, 70) if facts[0] else (60, 60, 60), font=small)
         d.text((x, y + 24), f'笔框接触目标：{touch}', fill=(60, 60, 60), font=small)
     y += 62
     for title, events, note in lanes:
@@ -187,8 +197,14 @@ def render(args):
                      key=lambda s: s['source_time_s'])
     times = np.array([s['source_time_s'] for s in samples])
     hold = float(np.median(np.diff(times))) * 1.5 if len(times) > 1 else 0.2
-    lanes = [('人工依据', read_events(args.truth), '人工逐帧复核，当前录像的参考'),
-             ('规则候选', read_events(args.rules_events), 'step6_atoms：罐口进出过程、接头身份'),
+    keypoints = {}
+    if args.pen_keypoints:
+        for record in map(json.loads, args.pen_keypoints.read_text(encoding='utf-8').splitlines()):
+            keypoints[round(record['source_time_s'], 2)] = record['pen']
+    kp_times = np.array(sorted(keypoints))
+    kp_list = [keypoints[k] for k in kp_times]
+    lanes = [('人工依据', read_events(args.truth), '人工逐帧复核（修订版：戳罐不算蘸漆）'),
+             ('规则候选', read_events(args.rules_events), args.rules_note),
              ('LSTM候选', read_events(args.lstm_events), '工步6试训模型，候选等级')]
     series = status_series(args.start, args.end, 0.5)
     font = ImageFont.truetype(FONT, 22) if FONT else ImageFont.load_default()
@@ -224,8 +240,9 @@ def render(args):
         if hands is not None:
             # MediaPipe hand skeleton, tracked over consecutive frames (display only).
             hands.draw_landmarks(frame, hands.process_frame(frame))
+        pen = sample_at(kp_list, kp_times, t, hold) if len(kp_times) else None
         image = draw_frame(frame, t, sample_at(samples, times, t, hold), rules, class_names(), lanes, series,
-                           args.start, args.end, font, small, big)
+                           args.start, args.end, font, small, big, pen)
         for writer in writers:
             writer.write(image)
         written += 1
@@ -247,6 +264,8 @@ def main():
     parser.add_argument('--lstm-events', type=Path,
                         default=ROOT / 'outputs/paint_temporal_trial_20261014_01/candidate_events.csv')
     parser.add_argument('--rules', type=Path, default=ROOT / 'config/step6_atom_rules.v1.json')
+    parser.add_argument('--rules-note', default='step6_atoms：罐口进出过程、接头身份', help='规则候选泳道说明')
+    parser.add_argument('--pen-keypoints', type=Path, help='笔头关键点预测，给出时画笔头／笔尾')
     parser.add_argument('--start', type=float, default=310)
     parser.add_argument('--end', type=float, default=355)
     parser.add_argument('--hands', action=argparse.BooleanOptionalAction, default=True,

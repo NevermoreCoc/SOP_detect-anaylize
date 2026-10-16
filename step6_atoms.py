@@ -72,10 +72,18 @@ def mouth_region(predictions, rules):
 
 
 def dip_fact_tip(predictions, pen, rules):
-    """Keypoint version: the pen's tip is hidden at a point inside the can mouth."""
+    """Keypoint version: the pen's tip is hidden at a point inside the can mouth.
+
+    The hidden tip is clicked where the pen enters the can, i.e. on the rim,
+    which coincides with the can box's top edge; the region extends upward by
+    a fraction of the can height so rim points are not judged outside.
+    """
     region = mouth_region(predictions, rules)
     if region is None:
         return None
+    margin = rules['keypoints'].get('rimMarginRatio', 0) * (region[3] - region[1]) * (
+        2 if rules['dip']['region'] == 'can_upper_half' else 1)
+    region = [region[0], region[1] - margin, region[2], region[3]]
     return tip_in_region(pen, region, rules['keypoints']['minBoxConfidence'])
 
 
