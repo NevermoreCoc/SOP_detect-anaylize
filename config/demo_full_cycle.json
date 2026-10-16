@@ -1,0 +1,216 @@
+{
+  "title": "油箱组件装配 · 整轮工步识别",
+  "start_s": 150,
+  "end_s": 346,
+  "scale": 1.5,
+  "detections": "outputs/facts_full_cycle_20261016/detections.jsonl",
+  "penKeypoints": "outputs/facts_full_cycle_20261016/pen_keypoints.jsonl",
+  "rulesConfig": "config/step6_atom_rules.v1.json",
+  "sources": [
+    {
+      "path": "outputs/step6_full_tip_20261016/events.csv",
+      "labels": [
+        14
+      ],
+      "level": "auto",
+      "note": "笔头关键点v2判蘸漆（本录像训练回看）"
+    },
+    {
+      "path": "outputs/step6_full_box_20261016/events.csv",
+      "labels": [
+        11,
+        12
+      ],
+      "level": "candidate",
+      "note": "笔框接触目标的标记框架"
+    },
+    {
+      "path": "outputs/step_rules_full_20261016/events.csv",
+      "labels": [
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        13
+      ],
+      "level": "candidate",
+      "note": "手里拿着什么的规则候选"
+    }
+  ],
+  "banner": {
+    "2": "工步1+2a · 安装接头组件",
+    "4": "工步2b · 安装螺母",
+    "5": "工步3 · 安装油位指示器",
+    "6": "工步4a · 紧固接头",
+    "7": "工步4b · 紧固油位指示器",
+    "13": "工步5 · 倾倒酒精至百洁布",
+    "8": "工步5 · 百洁布清洁O型圈",
+    "9": "工步5 · 气枪清洁安装位置",
+    "10": "工步5 · 安装O型圈",
+    "14": "工步6 · 蘸漆",
+    "11": "工步6 · 接头作紧固标识",
+    "12": "工步6 · 指示器作紧固标识"
+  },
+  "countLabel": 14,
+  "showTarget": {
+    "11": true
+  },
+  "targetNames": {
+    "coupling_A": "接头A",
+    "coupling_B": "接头B",
+    "indicator": "油位指示器"
+  },
+  "objects": {
+    "2": [
+      "coupling_with_plug"
+    ],
+    "4": [
+      "nut"
+    ],
+    "5": [
+      "level_indicator"
+    ],
+    "6": [
+      "torque_wrench",
+      "coupling_with_plug_and_nut",
+      "coupling_with_plug"
+    ],
+    "7": [
+      "torque_wrench",
+      "level_indicator",
+      "indicator_fixture"
+    ],
+    "13": [
+      "alcohol_bottle",
+      "cleaning_pad"
+    ],
+    "8": [
+      "cleaning_pad",
+      "tank_o_ring"
+    ],
+    "9": [
+      "air_gun"
+    ],
+    "10": [
+      "tank_o_ring"
+    ],
+    "14": [
+      "paint_pen",
+      "red_paint_can"
+    ],
+    "11": [
+      "paint_pen",
+      "coupling_with_plug_and_nut",
+      "coupling_with_plug"
+    ],
+    "12": [
+      "paint_pen",
+      "level_indicator"
+    ]
+  },
+  "objectNames": {
+    "tank": "油箱",
+    "coupling_with_plug": "接头组件",
+    "coupling_with_plug_and_nut": "接头",
+    "tank_o_ring": "O型圈",
+    "nut": "螺母",
+    "torque_wrench": "扭力扳手",
+    "air_gun": "气枪",
+    "cleaning_pad": "百洁布",
+    "silicone_grease_container": "硅脂盒",
+    "indicator_o_ring": "指示器O型圈",
+    "level_indicator": "油位指示器",
+    "indicator_fixture": "指示器工装",
+    "alcohol_bottle": "酒精瓶",
+    "red_paint_can": "红色油漆罐",
+    "paint_pen": "油漆笔"
+  },
+  "chips": [
+    {
+      "name": "0 两圈检查",
+      "labels": [
+        1
+      ],
+      "notRecognized": true
+    },
+    {
+      "name": "1+2a 接头组件",
+      "labels": [
+        2
+      ]
+    },
+    {
+      "name": "2b 安装螺母",
+      "labels": [
+        4
+      ]
+    },
+    {
+      "name": "3 安装指示器",
+      "labels": [
+        5
+      ]
+    },
+    {
+      "name": "4a 紧固接头",
+      "labels": [
+        6
+      ]
+    },
+    {
+      "name": "4b 紧固指示器",
+      "labels": [
+        7
+      ]
+    },
+    {
+      "name": "5 倾倒酒精",
+      "labels": [
+        13
+      ]
+    },
+    {
+      "name": "5 清洁O型圈",
+      "labels": [
+        8
+      ]
+    },
+    {
+      "name": "5 气枪清洁",
+      "labels": [
+        9
+      ]
+    },
+    {
+      "name": "5 安装O型圈",
+      "labels": [
+        10
+      ]
+    },
+    {
+      "name": "6 蘸漆",
+      "labels": [
+        14
+      ]
+    },
+    {
+      "name": "6 接头标记",
+      "labels": [
+        11
+      ]
+    },
+    {
+      "name": "6 指示器标记",
+      "labels": [
+        12
+      ],
+      "manual": true
+    }
+  ],
+  "idleText": "—",
+  "note": "开发数据演示：同一录像的训练回看与规则候选，非验收结果"
+}

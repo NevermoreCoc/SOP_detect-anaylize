@@ -107,6 +107,11 @@ class Step6AtomTests(unittest.TestCase):
     def test_runs_reports_completeness(self):
         self.assertEqual(runs([0, 1, 2, 3, 4], [False, True, True, False, False], 2), [(1, 3, True)])
 
+    def test_runs_max_unknown_closes_at_last_confirmed_frame(self):
+        states = [False, True, True, None, None, None, True]
+        self.assertEqual(runs(list(range(7)), states, 2), [(1, 7, False)])
+        self.assertEqual(runs(list(range(7)), states, 2, max_unknown=2), [(1, 3, False)])
+
 
 if __name__ == '__main__':
     unittest.main()

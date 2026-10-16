@@ -149,19 +149,29 @@ def mark_fact(predictions, rules):
     return False, None, None
 
 
-def runs(times, states, debounce):
+def runs(times, states, debounce, max_unknown=None):
     """Debounced inside-runs over three-valued states.
 
     Unknown frames neither enter nor leave, and they interrupt a debounce
     streak: "consecutive" means consecutive in time. A run is complete only
     if the object was seen outside before entering and seen leaving afterwards.
+    With max_unknown, more than that many unknown frames in a row close the
+    run at its last confirmed frame, without an observed exit.
     Returns (start_index, end_index_exclusive, complete).
     """
     out, inside, start, seen_outside, streak_in, streak_out = [], False, None, False, [], []
+    unknown, last_true = 0, None
     for i, state in enumerate(states):
         if state is None:
             streak_in, streak_out = [], []
+            unknown += 1
+            if inside and max_unknown is not None and unknown > max_unknown:
+                out.append((start, last_true + 1, False))
+                inside, seen_outside = False, False
             continue
+        unknown = 0
+        if state:
+            last_true = i
         if not inside:
             if state:
                 streak_in.append(i)
