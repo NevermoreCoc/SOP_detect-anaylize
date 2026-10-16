@@ -13,6 +13,7 @@ import math
 from pathlib import Path
 
 from hand_facts import frame_hands, grip_point, holding_hand, pen_ends
+from pen_keypoints import tip_in_region, tip_on_box
 from project_config import ROOT
 from sop_analysis import Event, write_events
 
@@ -27,6 +28,8 @@ def load_rules(path):
         raise ValueError('不支持的蘸漆区域')
     if rules['identity']['rule'] != 'nearer_to_indicator':
         raise ValueError('不支持的接头身份规则')
+    if rules.get('evidence', 'pen_box') not in ('pen_box', 'pen_tip'):
+        raise ValueError('evidence 只能是 pen_box 或 pen_tip')
     return rules
 
 
@@ -59,6 +62,40 @@ def dip_fact(predictions, rules):
     if minimum is not None:
         return overlap_area(pen, can) / ((can[2] - can[0]) * (can[3] - can[1])) >= minimum
     return True
+
+
+def mouth_region(predictions, rules):
+    can = best(predictions, rules['classes']['can'])
+    if can is None:
+        return None
+    return can if rules['dip']['region'] == 'can_box' else [can[0], can[1], can[2], (can[1] + can[3]) / 2]
+
+
+def dip_fact_tip(predictions, pen, rules):
+    """Keypoint version: the pen's tip is hidden at a point inside the can mouth."""
+    region = mouth_region(predictions, rules)
+    if region is None:
+        return None
+    return tip_in_region(pen, region, rules['keypoints']['minBoxConfidence'])
+
+
+def mark_fact_tip(predictions, pen, rules):
+    """Keypoint version of mark_fact: the tip point lies on a coupling or the indicator."""
+    minimum = rules['keypoints']['minBoxConfidence']
+    if pen is None or pen['box_conf'] < minimum:
+        return None, None, None
+    couplings = [p['bbox_xyxy'] for p in predictions if p['class_name'] in rules['classes']['couplings']
+                 and tip_on_box(pen, p['bbox_xyxy'], minimum)]
+    indicator = best(predictions, rules['classes']['indicator'])
+    on_indicator = indicator is not None and tip_on_box(pen, indicator, minimum)
+    if couplings and on_indicator:
+        return None, None, None
+    if on_indicator:
+        return True, 'indicator', 'indicator'
+    if couplings:
+        identity = next((name for box, name in coupling_identities(predictions, rules) if box == couplings[0]), None)
+        return True, 'coupling', identity if len(couplings) == 1 else None
+    return False, None, None
 
 
 def coupling_identities(predictions, rules):
@@ -153,7 +190,8 @@ def hand_fact(predictions, hand_record, rules, size):
     return fact
 
 
-def detect(frames, rules, source_video, start_s=None, end_s=None, hand_records=None, size=(544, 960)):
+def detect(frames, rules, source_video, start_s=None, end_s=None, hand_records=None, size=(544, 960),
+           pen_keypoints=None):
     frames = [f for f in frames if (start_s is None or f['source_time_s'] >= start_s)
               and (end_s is None or f['source_time_s'] < end_s)]
     frames.sort(key=lambda f: f['source_time_s'])
@@ -163,8 +201,18 @@ def detect(frames, rules, source_video, start_s=None, end_s=None, hand_records=N
     debounce = rules['debounceFrames']
     labels = rules['labels']
     events, facts = [], []
-    dips = [dip_fact(f['predictions'], rules) for f in frames]
-    marks = [mark_fact(f['predictions'], rules) for f in frames]
+    if rules.get('evidence', 'pen_box') == 'pen_tip':
+        if pen_keypoints is None:
+            raise ValueError('evidence=pen_tip 需要 --pen-keypoints')
+        # A frame without a keypoint prediction is unknown, never "outside".
+        known = [round(t, 3) in pen_keypoints for t in times]
+        pens = [pen_keypoints[round(t, 3)]['pen'] if k else None for t, k in zip(times, known)]
+        dips = [dip_fact_tip(f['predictions'], pen, rules) if k else None for f, pen, k in zip(frames, pens, known)]
+        marks = [mark_fact_tip(f['predictions'], pen, rules) if k else (None, None, None)
+                 for f, pen, k in zip(frames, pens, known)]
+    else:
+        dips = [dip_fact(f['predictions'], rules) for f in frames]
+        marks = [mark_fact(f['predictions'], rules) for f in frames]
     hand_records = hand_records or {}
     for f, t, d, m in zip(frames, times, dips, marks):
         facts.append({'time_s': t, 'pen_in_can_region': d, 'pen_on_target': m[0], 'target_kind': m[1],
@@ -194,6 +242,7 @@ def main():
     parser.add_argument('--video', required=True, help='写入事件表的 source_video，须与真值事件表一致')
     parser.add_argument('--rules', type=Path, default=ROOT / 'config/step6_atom_rules.v1.json')
     parser.add_argument('--hands', type=Path, help='extract_hand_landmarks.py 输出的 hands.jsonl（可选）')
+    parser.add_argument('--pen-keypoints', type=Path, help='train_pen_keypoints.py predict 输出（evidence=pen_tip 时必需）')
     parser.add_argument('--size', type=int, nargs=2, default=[544, 960], metavar=('W', 'H'), help='视频画面宽高')
     parser.add_argument('--start', type=float)
     parser.add_argument('--end', type=float)
@@ -208,7 +257,12 @@ def main():
         if args.hands:
             hand_records = {round(r['source_time_s'], 3): r for r in map(json.loads, args.hands.read_text(
                 encoding='utf-8').splitlines()) if r}
-        events, facts = detect(frames, rules, args.video, args.start, args.end, hand_records, tuple(args.size))
+        pen_keypoints = None
+        if args.pen_keypoints:
+            pen_keypoints = {round(r['source_time_s'], 3): r for r in map(json.loads, args.pen_keypoints.read_text(
+                encoding='utf-8').splitlines()) if r}
+        events, facts = detect(frames, rules, args.video, args.start, args.end, hand_records, tuple(args.size),
+                               pen_keypoints)
     except (ValueError, OSError, KeyError) as error:
         parser.error(str(error))
     args.output.mkdir(parents=True, exist_ok=True)

@@ -90,6 +90,15 @@
 
 手部事实层（`hand_facts.py`，各工步共用，不依赖mediapipe导入）：`extract_hand_landmarks.py` 在检测样本时间点保存MediaPipe双手21点；握笔手按握笔点（拇指尖与食指尖中点）到笔框的距离确定，不用MediaPipe左右标签（未镜像视频中左右相反）。`step6_atoms.py --hands` 在 facts.jsonl 中输出握笔手、握笔点和笔尾，目前不参与判定。用户要求手部事实今后也融合进其他工步的判断。
 
+### 油漆笔笔头关键点（待标注）
+
+笔框无法区分“笔头没入罐口”（蘸漆）与“笔头搭在罐口边沿”（332秒误报）。新增YOLO11n-pose笔头／笔尾两点模型方案，由现有yolo11n检测权重迁移初始化，不需下载：
+
+- `prepare_pen_keypoint_annotation.py` 已挑出68张画面到 `图像标注_笔头关键点/图片`，标注说明见同目录 `说明.md`（Makesense点标注：pen_tip / pen_tip_hidden / pen_tail / pen_tail_hidden）。
+- `build_pen_keypoint_dataset.py` 校验点标注与图片指纹，生成YOLO-pose数据集；笔头被遮挡作为类别1（ultralytics关键点标志只区分标与未标，不能表达遮挡）。
+- `train_pen_keypoints.py train／predict` 训练与逐帧预测；`step6_atoms.py` 配置 `evidence: pen_tip` 时用“笔头被遮挡且位于罐口内”判蘸漆、“笔头落在目标框上”判标记。默认仍为 `pen_box`，模型在新录像评测前不切换。
+- 这批画面来自已训练检测器的同一录像，训练出的模型只能做开发诊断。
+
 当前录像的开发诊断（`outputs/eval_step6_atoms_20261016/report.md`，检测器训练用过此区间，不是准确率）：3次蘸漆全部识别，起点误差≤0.2秒、终点≤1.1秒，另有1次误报（332.1～332.9秒标记指示器期间笔框经过罐口）；标记只匹配1/3，指示器标记期间多数帧检测不到笔，接头B身份按规则解析正确。
 
 ```powershell
