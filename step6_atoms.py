@@ -242,6 +242,7 @@ def main():
     parser.add_argument('--video', required=True, help='写入事件表的 source_video，须与真值事件表一致')
     parser.add_argument('--rules', type=Path, default=ROOT / 'config/step6_atom_rules.v1.json')
     parser.add_argument('--hands', type=Path, help='extract_hand_landmarks.py 输出的 hands.jsonl（可选）')
+    parser.add_argument('--evidence', choices=['pen_box', 'pen_tip'], help='覆盖规则配置中的 evidence，用于对比')
     parser.add_argument('--pen-keypoints', type=Path, help='train_pen_keypoints.py predict 输出（evidence=pen_tip 时必需）')
     parser.add_argument('--size', type=int, nargs=2, default=[544, 960], metavar=('W', 'H'), help='视频画面宽高')
     parser.add_argument('--start', type=float)
@@ -252,6 +253,8 @@ def main():
         parser.error('输出目录必须为空')
     try:
         rules = load_rules(args.rules)
+        if args.evidence:
+            rules['evidence'] = args.evidence
         frames = [json.loads(line) for line in args.detections.read_text(encoding='utf-8').splitlines() if line.strip()]
         hand_records = None
         if args.hands:
