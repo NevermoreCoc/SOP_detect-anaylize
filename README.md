@@ -95,7 +95,7 @@
 笔框无法区分“笔头没入罐口”（蘸漆）与“笔头搭在罐口边沿”（332秒误报）。新增YOLO11n-pose笔头／笔尾两点模型方案，由现有yolo11n检测权重迁移初始化，不需下载：
 
 - `prepare_pen_keypoint_annotation.py` 已挑出68张画面到 `图像标注_笔头关键点/图片`，标注说明见同目录 `说明.md`（Makesense点标注：pen_tip / pen_tip_hidden / pen_tail / pen_tail_hidden）。
-- `build_pen_keypoint_dataset.py` 校验点标注与图片指纹，生成YOLO-pose数据集；笔头被遮挡作为类别1（ultralytics关键点标志只区分标与未标，不能表达遮挡）。
+- `build_pen_keypoint_dataset.py` 校验点标注与图片指纹，生成YOLO-pose数据集；没有点的图片必须用 `--unlabeled negative`（无笔）或 `exclude`（无法判断，排除）说明，`--val-from` 按时间段留出验证；笔头被遮挡作为类别1（ultralytics关键点标志只区分标与未标，不能表达遮挡）。
 - `train_pen_keypoints.py train／predict` 训练与逐帧预测；`step6_atoms.py` 配置 `evidence: pen_tip` 时用“笔头被遮挡且位于罐口内”判蘸漆、“笔头落在目标框上”判标记。默认仍为 `pen_box`，模型在新录像评测前不切换。
 - 这批画面来自已训练检测器的同一录像，训练出的模型只能做开发诊断。
 

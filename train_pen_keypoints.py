@@ -17,10 +17,12 @@ def train(data, output, epochs, imgsz):
     from ultralytics import YOLO
     model = YOLO('yolo11n-pose.yaml').load(str(DETECTION_WEIGHTS))
     model.train(data=str(data), epochs=epochs, imgsz=imgsz, device='cpu', project=str(output), name='fit',
-                exist_ok=False, deterministic=True, amp=False, plots=False, val=False, verbose=False)
+                exist_ok=False, deterministic=True, amp=False, plots=False, val=True, verbose=False)
     weights = output / 'fit/weights/last.pt'
+    separate_val = 'val: images/val' in Path(data).read_text(encoding='utf-8')
     note = {'weights': str(weights), 'epochs': epochs, 'imgsz': imgsz, 'data': str(data),
-            'independent_accuracy': None, 'validation_role': 'training_replay_only'}
+            'independent_accuracy': None,
+            'validation_role': 'same_recording_time_block' if separate_val else 'training_replay_only'}
     (output / 'training.json').write_text(json.dumps(note, ensure_ascii=False, indent=2) + '\n', encoding='utf-8',
                                           newline='\n')
     return weights

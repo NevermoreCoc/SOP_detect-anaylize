@@ -70,15 +70,35 @@ class DatasetBuildTests(unittest.TestCase):
                 rows.append([name, name[6:13], '其他', '等间隔', hashlib.sha256(data).hexdigest()])
             write_csv(folder / 'src/selection.csv', [['image', 'time_s', 'manual_action', 'reason', 'sha256']] + rows)
             write_csv(folder / 'points.csv', [['pen_tip_hidden', 150, 120, 'frame_0001.00.jpg', 544, 960]])
-            with self.assertRaisesRegex(ValueError, 'accept-unlabeled'):
-                build(folder / 'src', folder / 'points.csv', None, folder / 'out1', False)
-            manifest = build(folder / 'src', folder / 'points.csv', None, folder / 'out2', True)
+            with self.assertRaisesRegex(ValueError, 'unlabeled'):
+                build(folder / 'src', folder / 'points.csv', None, folder / 'out1')
+            excluded = build(folder / 'src', folder / 'points.csv', None, folder / 'out4', 'exclude')
+            self.assertEqual(excluded['excluded_unjudgeable'], ['frame_0002.00.jpg'])
+            self.assertFalse((folder / 'out4/images/train/frame_0002.00.jpg').exists())
+            manifest = build(folder / 'src', folder / 'points.csv', None, folder / 'out2', 'negative')
             self.assertEqual([r['labeled'] for r in manifest['images']], [True, False])
             self.assertEqual((folder / 'out2/labels/train/frame_0002.00.txt').read_text(encoding='utf-8'), '')
             self.assertIn('kpt_shape: [2, 3]', (folder / 'out2/data.yaml').read_text(encoding='utf-8'))
             (folder / 'src/图片/frame_0002.00.jpg').write_bytes(b'changed')
             with self.assertRaisesRegex(ValueError, '指纹'):
-                build(folder / 'src', folder / 'points.csv', None, folder / 'out3', True)
+                build(folder / 'src', folder / 'points.csv', None, folder / 'out3', 'negative')
+
+
+class SplitTests(unittest.TestCase):
+    def test_time_block_validation_split(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / 'src/图片').mkdir(parents=True)
+            rows, points = [], []
+            for k, name in enumerate(('frame_0001.00.jpg', 'frame_0009.00.jpg')):
+                (folder / 'src/图片' / name).write_bytes(name.encode())
+                rows.append([name, f'{1 + 8 * k}.00', '其他', '等间隔', hashlib.sha256(name.encode()).hexdigest()])
+                points.append(['pen_tip', 10, 10, name, 100, 100])
+            write_csv(folder / 'src/selection.csv', [['image', 'time_s', 'manual_action', 'reason', 'sha256']] + rows)
+            write_csv(folder / 'points.csv', points)
+            manifest = build(folder / 'src', folder / 'points.csv', None, folder / 'out', val_from=5)
+            self.assertEqual([r['split'] for r in manifest['images']], ['train', 'val'])
+            self.assertIn('val: images/val', (folder / 'out/data.yaml').read_text(encoding='utf-8'))
 
 
 class TipFactTests(unittest.TestCase):
