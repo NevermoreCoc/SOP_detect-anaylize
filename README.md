@@ -245,9 +245,9 @@ D:\sop_vibe\videos\input3.mp4,2,1,,0:31,0:33.2
 # 合成示例（不是实际识别结果）：3 轮，分别为符合、缺步、证据不足，另有一段未归入任何一轮的步骤
 .\.venv\Scripts\python.exe cycle_report.py --events examples/demo_multicycle_events.csv --config examples/demo_sop.json --auto --output outputs/demo_cycles
 # 手动给出多轮起止时间（CSV 列：cycle, start_s, end_s）
-.\.venv\Scripts\python.exe cycle_report.py --events outputsun1\events.csv --cycles my_cycles.csv
+.\.venv\Scripts\python.exe cycle_report.py --events outputs\run1\events.csv --cycles my_cycles.csv
 # 区域触发
-.\.venv\Scripts\python.exe cycle_report.py --events outputsules_run1\events.csv --tracks outputsules_run1\hand_tracks.csv --auto
+.\.venv\Scripts\python.exe cycle_report.py --events outputs\rules_run1\events.csv --tracks outputs\rules_run1\hand_tracks.csv --auto
 ```
 
 单轮 `--start/--end` 的用法保持不变。
