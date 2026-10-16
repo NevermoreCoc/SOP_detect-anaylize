@@ -1,4 +1,4 @@
-"""Render a review video: detections, step-6 rule facts, evidence lanes and SOP status over time.
+"""Render a review video: step-6 boxes, recognized step, hand skeleton, evidence lanes and SOP status.
 
 For human review only. Boxes come from saved detection samples (held at most
 one sample interval); the SOP status panel is judged by the shared kernel from
@@ -69,7 +69,27 @@ def status_series(start_s, end_s, step):
     return series
 
 
-def draw_frame(frame, t, sample, rules, names, lanes, series, start_s, end_s, font, small):
+STEP_TEXT = {14: '6 蘸漆', 11: '6 接头作紧固标识', 12: '6 指示器作紧固标识'}
+
+
+def recognized_step(rule_events, t):
+    """Banner text for the rule-recognized step at time t, or None."""
+    now = sorted(active(rule_events, t), key=lambda e: e.start_s)
+    if not now:
+        return None
+    e = now[0]
+    if e.label == 14:
+        done = [x.completed_units for x in rule_events if x.label == 14 and x.completed_units and x.end_s <= e.end_s]
+        return f'{STEP_TEXT[14]}（第{max(done)}次）' if e.completed_units else f'{STEP_TEXT[14]}（过程不完整）'
+    return f'{STEP_TEXT[e.label]} · {TARGET_NAMES.get(e.target_id, e.target_id)}'
+
+
+def relevant(prediction, rules):
+    c = rules['classes']
+    return prediction['class_name'] in (c['pen'], c['can'], c['indicator'], *c['couplings'])
+
+
+def draw_frame(frame, t, sample, rules, names, lanes, series, start_s, end_s, font, small, big=None):
     h, w = frame.shape[:2]
     canvas = Image.new('RGB', (w + PANEL_W, h), (250, 250, 252))
     canvas.paste(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), (0, 0))
@@ -85,7 +105,7 @@ def draw_frame(frame, t, sample, rules, names, lanes, series, start_s, end_s, fo
         if can:
             mouth = [can[0], can[1], can[2], (can[1] + can[3]) / 2]
             d.rectangle(mouth, outline=(255, 210, 0), width=3)
-        for p in preds:
+        for p in (p for p in preds if relevant(p, rules)):
             x0, y0, x1, y1 = p['bbox_xyxy']
             color = (180, 180, 180)
             if p['class_name'] == rules['classes']['pen']:
@@ -100,6 +120,12 @@ def draw_frame(frame, t, sample, rules, names, lanes, series, start_s, end_s, fo
                 label += ' ' + TARGET_NAMES[identities[tuple(p['bbox_xyxy'])]]
             d.text((x0 + 2, max(0, y0 - 18)), f'{label} {p["confidence"]:.2f}', fill=color, font=small,
                    stroke_width=2, stroke_fill=(0, 0, 0))
+    step = recognized_step(lanes[1][1], t)
+    banner = f'识别工步：{step}' if step else '识别工步：—'
+    bw = d.textlength(banner, font=big or font) + 24
+    d.rectangle([8, 8, 8 + bw, 56], fill=(40, 160, 90) if step else (90, 95, 105))
+    d.text((20, 14), banner, fill=(255, 255, 255), font=big or font)
+    d.text((14, 62), '规则候选，未计入完成', fill=(255, 255, 255), font=small, stroke_width=2, stroke_fill=(0, 0, 0))
     x, y = w + 18, 16
     d.text((x, y), f'{int(t // 60):02d}:{t % 60:05.2f}  油箱工步6 回看', fill=(30, 40, 60), font=font)
     y += 36
@@ -165,6 +191,11 @@ def render(args):
              ('LSTM候选', read_events(args.lstm_events), '工步6试训模型，候选等级')]
     series = status_series(args.start, args.end, 0.5)
     font = ImageFont.truetype(FONT, 22) if FONT else ImageFont.load_default()
+    big = ImageFont.truetype(FONT, 28) if FONT else font
+    hands = None
+    if args.hands:
+        from utils import HandProcessor
+        hands = HandProcessor()
     small = ImageFont.truetype(FONT, 17) if FONT else ImageFont.load_default()
     cap = cv2.VideoCapture(str(args.video))
     if not cap.isOpened():
@@ -189,12 +220,17 @@ def render(args):
         ok, frame = cap.retrieve()
         if not ok:
             raise ValueError('读帧失败')
+        if hands is not None:
+            # MediaPipe hand skeleton, tracked over consecutive frames (display only).
+            hands.draw_landmarks(frame, hands.process_frame(frame))
         image = draw_frame(frame, t, sample_at(samples, times, t, hold), rules, class_names(), lanes, series,
-                           args.start, args.end, font, small)
+                           args.start, args.end, font, small, big)
         for writer in writers:
             writer.write(image)
         written += 1
     cap.release()
+    if hands is not None:
+        hands.close()
     for writer in writers:
         writer.release()
     return written
@@ -213,6 +249,8 @@ def main():
     parser.add_argument('--rules', type=Path, default=ROOT / 'config/step6_atom_rules.v1.json')
     parser.add_argument('--start', type=float, default=310)
     parser.add_argument('--end', type=float, default=355)
+    parser.add_argument('--hands', action=argparse.BooleanOptionalAction, default=True,
+                        help='叠加MediaPipe手部骨骼（仅显示，不参与判定）')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     try:

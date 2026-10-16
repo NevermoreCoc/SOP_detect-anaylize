@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from render_sop_video import active, lane_spans, sample_at
+from render_sop_video import active, lane_spans, recognized_step, relevant, sample_at
 from sop_analysis import Event
 
 
@@ -22,6 +22,20 @@ class RenderHelperTests(unittest.TestCase):
         self.assertEqual(sample_at(samples, times, 0.15, 0.15), 'b')
         self.assertIsNone(sample_at(samples, times, 0.5, 0.15))
         self.assertIsNone(sample_at(samples, times, -0.1, 0.15))
+
+    def test_banner_shows_recognized_step_and_dip_number(self):
+        events = [Event('v', 1, 2, 14, status='candidate', completed_units=1, completed=True),
+                  Event('v', 3, 4, 14, status='candidate', completed_units=2, completed=True),
+                  Event('v', 5, 6, 11, status='candidate', target_id='coupling_B')]
+        self.assertEqual(recognized_step(events, 3.5), '6 蘸漆（第2次）')
+        self.assertEqual(recognized_step(events, 5.5), '6 接头作紧固标识 · 接头B')
+        self.assertIsNone(recognized_step(events, 2.5))
+
+    def test_only_step_objects_are_drawn(self):
+        rules = {'classes': {'pen': 'paint_pen', 'can': 'red_paint_can', 'indicator': 'level_indicator',
+                             'couplings': ['coupling_with_plug_and_nut']}}
+        self.assertTrue(relevant({'class_name': 'paint_pen'}, rules))
+        self.assertFalse(relevant({'class_name': 'air_gun'}, rules))
 
 
 if __name__ == '__main__':
