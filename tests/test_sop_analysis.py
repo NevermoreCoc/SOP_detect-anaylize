@@ -68,9 +68,16 @@ class SOPTests(unittest.TestCase):
         self.config['steps'][1]['max_duration_s'] = 1
         self.assertIn('timeout', [issue['type'] for issue in self.analyze()['issues']])
 
-    def test_overlapping_intervals_rejected(self):
-        with self.assertRaisesRegex(ValueError, '重叠'):
-            self.analyze(self.events + [Event('synthetic_demo', 1.2, 1.8, 1)])
+    def test_overlapping_same_action_is_one_occurrence(self):
+        result = self.analyze(self.events + [Event('synthetic_demo', 1.2, 1.8, 1, None, 'rule')])
+        self.assertEqual(result['status'], 'PASS')
+        self.assertEqual(result['observed_order'], [1, 2, 3])
+        self.assertEqual(result['timeline'][0]['providers'], ['manual', 'rule'])
+
+    def test_overlapping_different_actions_are_both_kept(self):
+        result = self.analyze(self.events + [Event('synthetic_demo', 3.5, 4, 1)])
+        self.assertEqual(result['observed_order'], [1, 2, 1, 3])
+        self.assertIn('wrong_order', [issue['type'] for issue in result['issues']])
 
     def test_unconfirmed_business_rules_rejected(self):
         config = copy.deepcopy(self.config)

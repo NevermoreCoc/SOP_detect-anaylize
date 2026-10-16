@@ -7,12 +7,12 @@ import argparse
 import csv
 import json
 import math
-from collections import Counter
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from project_config import SOP_PATH
-from sop_requirements import check_requirements, validate_requirements
+from sop_kernel import compile_legacy, evaluate, legacy_observation
+from sop_requirements import validate_requirements
 
 # "rule" comes from the region rule recognizer and is trusted like a manual label.
 EVENT_STATUSES = {"manual", "rule", "predicted", "no_hand", "unknown", "warming_up"}
@@ -58,6 +58,9 @@ def validate_config(config):
         raise ValueError("置信度阈值必须在 0 到 1 之间。")
     if type(config.get("allow_repeats", False)) is not bool:
         raise ValueError("allow_repeats 必须为 true 或 false。")
+    gap = config.get("max_tolerated_gap_s")
+    if gap is not None and (type(gap) not in (int, float) or not math.isfinite(gap) or gap < 0):
+        raise ValueError("max_tolerated_gap_s 必须为非负秒数，或留空表示任何未观测时段都需复核。")
     for step in steps:
         bounds = [step.get("min_duration_s"), step.get("max_duration_s")]
         if any(v is not None and (not isinstance(v, (float, int)) or not math.isfinite(v) or v < 0) for v in bounds):
@@ -130,94 +133,17 @@ def analyze_cycle(events, config, source_video, start_s, end_s, evidence=None):
                                                   or event.completed is not True):
             raise ValueError('completed_units 必须为非负整数，并且 completed=true')
         if event.start_s < end_s and event.end_s > start_s:
-            clipped = event.start_s < start_s or event.end_s > end_s
-            selected.append(replace(event, start_s=max(start_s, event.start_s), end_s=min(end_s, event.end_s),
-                                    completed=None if clipped else event.completed,
-                                    completed_units=None if clipped else event.completed_units))
-    selected.sort(key=lambda event: event.start_s)
-    steps = {step["label"]: step for step in config["steps"]}
-    expected = list(steps)
-    idle = config.get("idle_label", 0)
-    known = set(expected + [idle])
-    threshold = config.get("confidence_threshold", 0.7)
-    uncertain = []
-    recognized = []
-    cursor = start_s
-    for event in selected:
-        if event.start_s < cursor - 1e-6:
-            raise ValueError("同一视频的动作片段不能重叠。")
-        if event.start_s > cursor + 1e-6:
-            uncertain.append({"start_s": cursor, "end_s": event.start_s, "reason": "未覆盖的时间段"})
-        cursor = event.end_s
-        trusted = event.status in ("manual", "rule") or (
-            event.status == "predicted" and event.confidence is not None and event.confidence >= threshold
-        )
-        if not trusted or event.label not in known:
-            uncertain.append({"start_s": event.start_s, "end_s": event.end_s, "reason": event.status if not trusted else "未定义的动作标签"})
-        elif event.label != idle:
-            # Adjacent chunks of the same action are one occurrence; an Idle or
-            # unknown interval creates a boundary and must not be bridged.
-            if (recognized and recognized[-1].label == event.label
-                    and recognized[-1].target_id == event.target_id
-                    and recognized[-1].completed is None and event.completed is None
-                    and abs(recognized[-1].end_s - event.start_s) <= 1e-6):
-                previous = recognized.pop()
-                recognized.append(replace(event, start_s=previous.start_s))
-            else:
-                recognized.append(event)
-    if cursor < end_s - 1e-6:
-        uncertain.append({"start_s": cursor, "end_s": end_s, "reason": "未覆盖的时间段"})
-    observed = [event.label for event in recognized]
-    counts = Counter(observed)
-    issues = []
-    missing = [label for label in expected if label not in counts]
-    for label in missing:
-        issues.append({"type": "missing_step", "label": label, "message": f"缺少步骤：{config['labels'][str(label)]}"})
-    first_order = list(dict.fromkeys(observed))
-    present_expected = [label for label in expected if label in counts]
-    # Rank decreases catch A -> B -> A even when repeats are permitted.
-    ranks = {label: idx for idx, label in enumerate(expected)}
-    if config.get('order_mode', 'strict') == 'strict' and (
-            first_order != present_expected or any(ranks[b] < ranks[a] for a, b in zip(observed, observed[1:]))):
-        issues.append({"type": "wrong_order", "message": "步骤顺序与 SOP 不符", "observed_order": observed})
-    requirement_results = []
-    if config.get('order_mode') == 'dependencies' or any(
-            step.get('required_targets') or step.get('required_units') or step.get('requires_completion')
-            for step in steps.values()):
-        findings, gaps, requirement_results = check_requirements(recognized, config, start_s, end_s)
-        issues.extend(findings)
-        uncertain.extend(gaps)
-    if not config.get("allow_repeats", False):
-        for label, count in counts.items():
-            if count > 1:
-                issues.append({"type": "repeated_step", "label": label, "count": count, "message": f"步骤重复：{config['labels'][str(label)]}"})
-    timeline = []
-    for event in recognized:
-        duration = event.end_s - event.start_s
-        item = {**asdict(event), "action": config["labels"][str(event.label)], "duration_s": round(duration, 6)}
-        timeline.append(item)
-        step = steps[event.label]
-        for key, issue_type, comparison in [("min_duration_s", "too_short", lambda a, b: a < b),
-                                           ("max_duration_s", "timeout", lambda a, b: a > b)]:
-            bound = step.get(key)
-            if bound is not None and comparison(duration, bound):
-                issues.append({"type": issue_type, "label": event.label, "start_s": event.start_s,
-                               "end_s": event.end_s, "duration_s": duration, "limit_s": bound,
-                               "message": f"{item['action']}耗时不符合{key}"})
-    # Missing actions might have occurred in an unobservable gap. Keep them as
-    # findings for review, but never certify Pass/Fail from incomplete evidence.
-    status = "INDETERMINATE" if uncertain else ("FAIL" if issues else "PASS")
+            selected.append(event)
+    # One shared kernel judges every source; overlapping evidence (both hands,
+    # several providers) is allowed and merged per physical action.
+    result = evaluate(compile_legacy(config), [legacy_observation(e, config) for e in selected],
+                      source_video, start_s, end_s)
+    result.pop('log')
+    result.pop('plan')
     return {
         "sop_name": config["name"], "source_video": source_video,
-        "cycle_start_s": start_s, "cycle_end_s": end_s,
-        "status": status, "evidence": evidence or (
-            "视频模型推理" if any(e.status != "manual" for e in selected) else "人工标注"),
-        "expected_order": expected, "observed_order": observed, "missing_steps": missing,
-        "timeline": timeline, "issues": issues, "uncertain_intervals": uncertain,
-        "order_mode": config.get('order_mode', 'strict'), "requirements": requirement_results,
-        "all_required_completed": all(r['completed'] for r in requirement_results) if requirement_results else not missing,
-        "completion_time_s": max((r['completed_at_s'] for r in requirement_results), default=None)
-            if requirement_results and all(r['completed'] for r in requirement_results) else None,
+        "cycle_start_s": start_s, "cycle_end_s": end_s, **result,
+        "evidence": evidence or ("视频模型推理" if any(e.status != "manual" for e in selected) else "人工标注"),
         "note": "本报告仅检查已定义的流程和动作证据，不证明扭矩达标或装配质量；模型预测结果需人工复核，不代表动作识别准确率评估。",
     }
 
@@ -240,6 +166,12 @@ def write_report(result, output):
     if result["uncertain_intervals"]:
         lines.extend(["", "以下时间段无法确认动作，因此不能确认整轮是否合规："])
         lines.extend(f"- {item['start_s']:.3f}–{item['end_s']:.3f} 秒：{item['reason']}" for item in result["uncertain_intervals"])
+    if result.get("tolerated_gaps"):
+        lines.extend(["", "以下短暂未观测时段在配置的最大容忍间隙内，未阻止判定："])
+        lines.extend(f"- {item['start_s']:.3f}–{item['end_s']:.3f} 秒：{item['reason']}" for item in result["tolerated_gaps"])
+    if result.get("rework"):
+        lines.extend(["", "返工记录（早期操作未满足前置，后续已在同一位置重新完成，不判为异常）："])
+        lines.extend(f"- {item['message']}" for item in result["rework"])
     if result.get('requirements'):
         lines.extend(['', '| 必做项 | 完成证据 | 位置覆盖 | 数量证据 |', '|---|---|---|---|'])
         for requirement in result['requirements']:

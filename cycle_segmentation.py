@@ -137,8 +137,10 @@ def trigger_times(trigger, events=(), threshold=0.7, frames=None, region_config=
 def requirement_end_times(events, config, starts, video_end_s):
     """Find the earliest fully evidenced completion within each bounded cycle.
 
-    Every candidate is checked for missing coverage, unknown evidence, ordering,
-    counts and target identities. A fixed last action is not required.
+    The cycle ends once every required action has been performed with explicit
+    completion evidence (all targets, counts). Order violations or unobserved
+    gaps do not hide the boundary; they still make that cycle FAIL or
+    INDETERMINATE. A fixed last action is not required.
     """
     starts = sorted(starts)
     sources = {event.source_video for event in events}
@@ -152,7 +154,7 @@ def requirement_end_times(events, config, starts, video_end_s):
                              and event.completed is True})
         for end in candidates:
             result = analyze_cycle(events, config, source, start, end)
-            if result['all_required_completed'] and result['status'] == 'PASS':
+            if result['all_required_performed']:
                 ends.append(end)
                 break
     return ends

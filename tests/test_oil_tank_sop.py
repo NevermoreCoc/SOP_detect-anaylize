@@ -51,7 +51,26 @@ class OilTankSOPTests(unittest.TestCase):
     def test_wrong_target_predecessor_is_not_accepted(self):
         events = list(self.events)
         events[2] = replace(events[2], target_id='coupling_B')
+        result = self.analyze(events)
+        # The early nut at B is superseded by the later valid nut at B (rework);
+        # it never fills coupling_A, so the cycle still fails.
+        self.assertEqual(result['status'], 'FAIL')
+        nut = next(r for r in result['requirements'] if r['label'] == 4)
+        self.assertEqual(nut['observed_targets'], ['coupling_B'])
+        self.assertEqual([(r['label'], r['target_id']) for r in result['rework']], [(4, 'coupling_B')])
+
+    def test_wrong_target_predecessor_without_redo_is_order_error(self):
+        events = [e for e in self.events if not (e.label == 4 and e.target_id == 'coupling_B')]
+        events[2] = replace(events[2], target_id='coupling_B')
         self.assertIn('wrong_order', [i['type'] for i in self.analyze(events)['issues']])
+
+    def test_mark_before_tightening_then_redone_is_rework_not_fail(self):
+        early = replace(next(e for e in self.events if e.label == 11), start_s=1.5, end_s=1.8)
+        events = sorted(self.events + [early], key=lambda e: e.start_s)
+        result = self.analyze(events)
+        self.assertEqual(result['status'], 'PASS')
+        self.assertEqual(result['rework'][0]['target_id'], 'coupling_A')
+        self.assertNotIn('wrong_order', [i['type'] for i in result['issues']])
 
     def test_repeated_mark_same_location_cannot_fill_other_location(self):
         events = [replace(e, target_id='coupling_A') if e.label == 11 else e for e in self.events]
@@ -129,9 +148,30 @@ class OilTankSOPTests(unittest.TestCase):
         self.assertFalse(result['all_required_completed'])
         self.assertEqual(result['status'], 'INDETERMINATE')
 
-    def test_unknown_gap_prevents_automatic_completion_trigger(self):
+    def test_unknown_gap_does_not_hide_boundary_but_cycle_needs_review(self):
         events = [replace(e, start_s=e.start_s + .1) for e in self.events]
-        self.assertEqual(requirement_end_times(events, self.config, [0], len(self.events)), [])
+        end = len(self.events)
+        self.assertEqual(requirement_end_times(events, self.config, [0], end), [end])
+        self.assertEqual(analyze_cycle(events, self.config, 'synthetic_oil_tank', 0, end)['status'], 'INDETERMINATE')
+
+    def test_tolerated_gap_needs_explicit_configured_limit(self):
+        events = [replace(e, start_s=e.start_s + .1) for e in self.events]
+        config = copy.deepcopy(self.config)
+        config['max_tolerated_gap_s'] = .2
+        result = analyze_cycle(events, config, 'synthetic_oil_tank', 0, len(self.events))
+        self.assertEqual(result['status'], 'PASS')
+        self.assertEqual(len(result['tolerated_gaps']), len(self.events))
+        config['max_tolerated_gap_s'] = .05
+        self.assertEqual(analyze_cycle(events, config, 'synthetic_oil_tank', 0, len(self.events))['status'],
+                         'INDETERMINATE')
+
+    def test_order_violation_cycle_still_closes_and_fails(self):
+        events = list(self.events)
+        end = len(self.events)
+        events[-3], events[-1] = (replace(events[-1], start_s=end - 3, end_s=end - 2),
+                                  replace(events[-3], start_s=end - 1, end_s=end))
+        self.assertEqual(requirement_end_times(events, self.config, [0], end + 5), [end])
+        self.assertEqual(analyze_cycle(events, self.config, 'synthetic_oil_tank', 0, end)['status'], 'FAIL')
 
     def test_completion_fields_survive_csv_roundtrip(self):
         with tempfile.TemporaryDirectory() as folder:
