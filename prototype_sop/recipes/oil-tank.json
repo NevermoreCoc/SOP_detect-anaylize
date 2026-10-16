@@ -1,7 +1,7 @@
 {
   "schemaVersion": "sop.recipe.v2",
   "id": "oil-tank",
-  "version": 2,
+  "version": 3,
   "title": "油箱组件装配",
   "subtitle": "已确认工艺 · 全部必做项按依赖核对",
   "orderMode": "dependencies",
@@ -15,8 +15,7 @@
     "pad": "百洁布",
     "seal": "油箱O型圈",
     "mount": "O型圈安装位置",
-    "paintContainer": "油漆容器",
-    "markingSites": "三处标记位置"
+    "paintContainer": "油漆容器"
   },
   "cards": [
     {
@@ -223,7 +222,7 @@
     {
       "id": "mark",
       "title": "6 · 蘸漆并作三处标记",
-      "note": "首次标记前至少蘸漆一次；三处各自先紧固，同处重复标记不算另一处。",
+      "note": "首次标记前至少蘸漆一次；三处各自先紧固，同处重复标记不算另一处。指示器标记由人工确认。",
       "checks": [
         {
           "id": "dip",
@@ -237,10 +236,10 @@
           "requires": []
         },
         {
-          "id": "mark-sites",
+          "id": "mark-couplings",
           "atom": "surface.mark",
           "subject": "marker",
-          "targets": "markingSites",
+          "targets": "couplings",
           "requirement": {
             "type": "coverage"
           },
@@ -253,12 +252,38 @@
             },
             {
               "from": [
-                "tighten-couplings",
-                "tighten-indicator"
+                "tighten-couplings"
               ],
               "scope": "same_target"
             }
           ]
+        },
+        {
+          "id": "mark-indicator",
+          "atom": "surface.mark",
+          "subject": "marker",
+          "targets": "indicator",
+          "requirement": {
+            "type": "coverage"
+          },
+          "requires": [
+            {
+              "from": [
+                "dip"
+              ],
+              "scope": "all"
+            },
+            {
+              "from": [
+                "tighten-indicator"
+              ],
+              "scope": "same_target"
+            }
+          ],
+          "evidenceSources": [
+            "manual"
+          ],
+          "evidenceNote": "标记时笔头被操作员头部遮挡（用户2026-10-16决定改为人工确认），视觉结果只作提示"
         }
       ]
     }

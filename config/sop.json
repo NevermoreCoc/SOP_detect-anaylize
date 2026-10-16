@@ -24,7 +24,7 @@
     {"label": 10, "step_id": "5", "requires_completion": true, "prerequisites": [{"label": 8, "scope": "all"}, {"label": 9, "scope": "all"}]},
     {"label": 14, "step_id": "6-蘸漆", "requires_completion": true, "required_units": 1, "unit": "次", "tools": ["红色油漆罐", "油漆笔"], "completion_criteria": "本轮首次标记前，油漆笔至少蘸入红色油漆罐一次；需连续动作证据，单帧框重叠不能证明蘸漆完成"},
     {"label": 11, "step_id": "6-接头", "requires_completion": true, "required_targets": ["coupling_A", "coupling_B"], "prerequisites": [{"label": 6, "scope": "same_target"}, {"label": 14, "scope": "all"}]},
-    {"label": 12, "step_id": "6-指示器", "requires_completion": true, "required_targets": ["indicator"], "prerequisites": [{"label": 7, "scope": "same_target"}, {"label": 14, "scope": "all"}]}
+    {"label": 12, "step_id": "6-指示器", "requires_completion": true, "required_targets": ["indicator"], "prerequisites": [{"label": 7, "scope": "same_target"}, {"label": 14, "scope": "all"}], "evidence_sources": ["manual"], "evidence_note": "用户2026-10-16决定：标记指示器时笔头被操作员头部遮挡，此处改由人工确认，视觉结果只作提示"}
   ],
   "retired_labels": {"3": "原独立安装堵头标签，已合并至标签2；旧标注需要人工复核，不自动换名"},
   "allow_repeats": true,

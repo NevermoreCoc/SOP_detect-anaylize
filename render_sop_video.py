@@ -156,7 +156,8 @@ def draw_frame(frame, t, sample, rules, names, lanes, series, start_s, end_s, fo
                 line = f'蘸漆 {c["units"]}/{c["requirement"]["count"]} 次 · {STATUS_NAMES[c["status"]]}'
             else:
                 covered = '、'.join(TARGET_NAMES.get(v, v) for v in c['covered']) or '无'
-                line = f'标记 {len(c["covered"])}/{len(c["targets"])} 处（{covered}）· {STATUS_NAMES[c["status"]]}'
+                name = {'mark-indicator': '指示器标记（人工确认）'}.get(c['id'], '接头标记')
+                line = f'{name} {len(c["covered"])}/{len(c["targets"])}（{covered}）· {STATUS_NAMES[c["status"]]}'
             d.text((x, y), line, fill=(60, 60, 60), font=small)
             y += 24
             if c['status'] != 'complete' and c['reasons']:

@@ -133,7 +133,9 @@ class SavedEvidenceTests(unittest.TestCase):
         mark = next(c for c in result['cards'] if c['id'] == 'mark')
         checks = {c['id']: c for c in mark['checks']}
         self.assertEqual(checks['dip']['status'], 'complete')
-        self.assertNotEqual(checks['mark-sites']['status'], 'complete')
+        self.assertNotEqual(checks['mark-couplings']['status'], 'complete')
+        # The indicator mark is manual-confirmation only (user decision 2026-10-16).
+        self.assertNotEqual(checks['mark-indicator']['status'], 'complete')
         # Earlier steps lie outside this 310–355 s window: unobserved, never "missing".
         self.assertEqual(result['cards'][0]['status'], 'unknown')
         self.assertEqual(result['status'], 'INDETERMINATE')
@@ -156,6 +158,40 @@ class SavedEvidenceTests(unittest.TestCase):
         stream['run']['source'] = binding['sources'][0]['id']
         result = judge(recipe, binding, stream)
         self.assertTrue(all(e['decision'] == 'rejected' for e in result['log']))
+
+
+class EvidenceSourcePolicyTests(unittest.TestCase):
+    def setUp(self):
+        self.recipe, self.binding = SCENES['oil-tank']
+
+    def run_with_indicator_status(self, status):
+        stream = api.simulate(self.recipe, self.binding)
+        for o in stream['observations']:
+            if o['action'] == 'surface.mark' and o['target'] == 'indicator':
+                o['status'] = status
+        return judge(self.recipe, self.binding, stream)
+
+    def test_vision_rule_cannot_confirm_indicator_mark(self):
+        result = self.run_with_indicator_status('rule')
+        mark = next(c for c in next(c for c in result['cards'] if c['id'] == 'mark')['checks'] if c['id'] == 'mark-indicator')
+        self.assertEqual(mark['status'], 'review')
+        self.assertTrue(any('manual' in r for r in mark['reasons']))
+        self.assertEqual(result['status'], 'INDETERMINATE')
+
+    def test_manual_confirmation_completes_indicator_mark(self):
+        self.assertEqual(self.run_with_indicator_status('manual')['status'], 'PASS')
+
+    def test_legacy_config_applies_same_policy(self):
+        config = load_config(ROOT / 'config/sop.json')
+        order = [(1, None), (2, 'coupling_A'), (2, 'coupling_B'), (4, 'coupling_A'), (4, 'coupling_B'), (5, 'indicator'),
+                 (6, 'coupling_A'), (6, 'coupling_B'), (7, 'indicator'), (13, None), (8, None), (9, None), (10, None),
+                 (14, None), (11, 'coupling_A'), (11, 'coupling_B'), (12, 'indicator')]
+        events = [Event('v', i, i + 1, label, status='rule' if label == 12 else 'manual', target_id=target,
+                        completed_units=2 if label == 1 else (1 if label == 14 else None), completed=True)
+                  for i, (label, target) in enumerate(order)]
+        self.assertEqual(analyze_cycle(events, config, 'v', 0, len(order))['status'], 'INDETERMINATE')
+        events[-1] = replace(events[-1], status='manual')
+        self.assertEqual(analyze_cycle(events, config, 'v', 0, len(order))['status'], 'PASS')
 
 
 class LegacyParityTests(unittest.TestCase):

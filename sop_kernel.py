@@ -33,6 +33,7 @@ class Step:
     prerequisites: tuple = ()
     measurement: dict | None = None   # {'value','unit','required_for_completion'}
     infer_single_target: bool = False  # binding resolves location when only one target is bound
+    evidence_sources: tuple = ()       # if set, only these statuses (e.g. 'manual') can confirm completion
     min_duration_s: float | None = None
     max_duration_s: float | None = None
     label: int | None = None
@@ -254,8 +255,16 @@ def _measurement_ok(step, occ):
     return m.get('verification') in MEASUREMENT_SOURCES and m.get('value') == rule.get('value')
 
 
+def _source_ok(step, occ):
+    if not step.evidence_sources:
+        return True
+    return any(o.status in step.evidence_sources and o.completed is True for o in occ.observations)
+
+
 def _completes(step, occ):
     """Whether this occurrence, by itself, counts as completion evidence."""
+    if not _source_ok(step, occ):
+        return False
     if occ.completed is True:
         ok = True
     else:
@@ -488,7 +497,10 @@ def evaluate(plan, observations, source, start_s, end_s, closed=True, cycle_star
                        or (s.required_units and o.completed is True and o.units is None)
                        or (s.measurement and s.measurement.get('required_for_completion') and o.completed is True
                            and (o.measurement or {}).get('verification') not in MEASUREMENT_SOURCES)
+                       or not _source_ok(s, o)
                        for o in mine)
+            if any(not _source_ok(s, o) for o in mine):
+                review(s, f'{s.name}：该项需{"／".join(s.evidence_sources)}确认，现有证据只作提示', None)
             if gaps:
                 review(s, f'{s.name}：完成状态、位置覆盖、数量或测量证据不足', None)
             else:
@@ -613,7 +625,8 @@ def compile_legacy(config):
             key=label, name=labels[str(label)], action=f'label:{label}', targets=targets, coverage_targets=targets,
             required_units=s.get('required_units'), requires_completion=bool(s.get('requires_completion', False)),
             prerequisites=tuple(Prerequisite((p['label'],), p.get('scope', 'all')) for p in s.get('prerequisites', [])),
-            min_duration_s=s.get('min_duration_s'), max_duration_s=s.get('max_duration_s'), label=label))
+            min_duration_s=s.get('min_duration_s'), max_duration_s=s.get('max_duration_s'), label=label,
+            evidence_sources=tuple(s.get('evidence_sources', ()))))
     has_requirements = config.get('order_mode') == 'dependencies' or any(
         s.get('required_targets') or s.get('required_units') or s.get('requires_completion') for s in config['steps'])
     return Plan(name=config.get('name', ''), steps=tuple(steps), order_mode=config.get('order_mode', 'strict'),
@@ -652,7 +665,7 @@ def compile_recipe(recipe, binding, atoms):
                 key=c['id'], name=f"{card['title']} / {atoms[c['atom']]['name']}", action=c['atom'],
                 subject=c['subject'], targets=targets, coverage_targets=targets if req['type'] == 'coverage' else (),
                 required_units=req.get('count') if req['type'] == 'count' else None, requires_completion=True,
-                infer_single_target=True,
+                infer_single_target=True, evidence_sources=tuple(c.get('evidenceSources', ())),
                 prerequisites=tuple(Prerequisite(tuple(d['from']), d['scope']) for d in c.get('requires', [])),
                 measurement=None if not measurement else {
                     'value': measurement.get('value'), 'unit': measurement.get('unit'),

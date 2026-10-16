@@ -34,11 +34,6 @@
     ],
     "paintContainer": [
       "paint_can"
-    ],
-    "markingSites": [
-      "coupling_A",
-      "indicator",
-      "coupling_B"
     ]
   },
   "targetNames": {

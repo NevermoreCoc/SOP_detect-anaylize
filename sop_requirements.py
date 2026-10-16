@@ -21,6 +21,9 @@ def validate_requirements(config):
             raise ValueError('required_units 必须为正整数')
         if type(step.get('requires_completion', False)) is not bool:
             raise ValueError('requires_completion 必须为布尔值')
+        sources = step.get('evidence_sources', [])
+        if not isinstance(sources, list) or any(v not in ('manual', 'rule', 'predicted') for v in sources):
+            raise ValueError('evidence_sources 只能列出 manual、rule、predicted')
         prerequisites = step.get('prerequisites', [])
         if not isinstance(prerequisites, list):
             raise ValueError('prerequisites 必须为列表')
