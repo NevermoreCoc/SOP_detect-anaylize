@@ -70,7 +70,8 @@
       "touches": [
         "coupling_with_plug_and_nut",
         "coupling_with_plug",
-        "nut"
+        "nut",
+        "tank"
       ],
       "exclusiveGroup": "tighten"
     },
@@ -86,7 +87,7 @@
       ],
       "touches": [
         "level_indicator",
-        "indicator_fixture"
+        "tank"
       ],
       "exclusiveGroup": "tighten"
     }
@@ -94,5 +95,6 @@
   "maxUnknownFrames": 10,
   "gripNote": "握持点须落在物体框内，余量为框对角线的5%；台面上的长扳手框很大，0.25的余量会把手从旁经过当成握持（2026-10-16整轮诊断）。",
   "unknownNote": "连续超过10帧（1秒）检测不到所需物体或手，在最后确认握持处结束本段，避免装好后零件不可见时一直延续。",
-  "version": 2
+  "version": 2,
+  "touchNote": "扳头类型决定紧固哪一类目标；拧接头时被拧的接头常被扳头和手挡住检测不到，故扳头碰到油箱也算接触。紧固指示器不再以“指示器工装”为目标：15类检测器的指示器工装框与指示器扳头框重合（2026-10-17诊断），会变成扳头碰到自身。"
 }

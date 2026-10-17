@@ -25,7 +25,7 @@
       "note": "笔框接触目标的标记框架"
     },
     {
-      "path": "outputs/step_rules_full_20261016/events.csv",
+      "path": "outputs/step_rules_full_v2_20261017/events.csv",
       "labels": [
         2,
         4,
@@ -38,7 +38,7 @@
         13
       ],
       "level": "candidate",
-      "note": "手里拿着什么的规则候选"
+      "note": "手里拿着什么的规则候选；紧固由扳头框判断（v2）"
     }
   ],
   "banner": {
@@ -75,14 +75,14 @@
       "level_indicator"
     ],
     "6": [
-      "torque_wrench",
+      "wrench_head_coupling",
       "coupling_with_plug_and_nut",
-      "coupling_with_plug"
+      "coupling_with_plug",
+      "nut"
     ],
     "7": [
-      "torque_wrench",
-      "level_indicator",
-      "indicator_fixture"
+      "wrench_head_indicator",
+      "level_indicator"
     ],
     "13": [
       "alcohol_bottle",
@@ -127,7 +127,9 @@
     "indicator_fixture": "指示器工装",
     "alcohol_bottle": "酒精瓶",
     "red_paint_can": "红色油漆罐",
-    "paint_pen": "油漆笔"
+    "paint_pen": "油漆笔",
+    "wrench_head_coupling": "接头扳头",
+    "wrench_head_indicator": "指示器扳头"
   },
   "chips": [
     {
@@ -212,5 +214,8 @@
     }
   ],
   "idleText": "—",
-  "note": "开发数据演示：同一录像的训练回看与规则候选，非验收结果"
+  "note": "开发数据演示：同一录像的训练回看与规则候选，非验收结果",
+  "extraDetections": [
+    "outputs/facts_full_cycle_20261016/wrench_heads.jsonl"
+  ]
 }

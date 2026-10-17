@@ -241,6 +241,11 @@ def nearest(records, times, t, hold):
 def render(spec, video, output, with_hands=True):
     events = load_events(spec)
     samples = [json.loads(l) for l in (ROOT / spec['detections']).read_text(encoding='utf-8').splitlines() if l.strip()]
+    for extra in spec.get('extraDetections', []):
+        merged = {round(r['source_time_s'], 3): r['predictions'] for r in map(json.loads, (ROOT / extra).read_text(
+            encoding='utf-8').splitlines()) if r}
+        for sample in samples:
+            sample['predictions'] = sample['predictions'] + merged.get(round(sample['source_time_s'], 3), [])
     samples.sort(key=lambda s: s['source_time_s'])
     sample_times = np.array([s['source_time_s'] for s in samples])
     pens, pen_times = [], np.array([])
