@@ -19,3 +19,6 @@ __pycache__/
 # 运行输出
 outputs/
 *.csv.tmp
+
+# ultralytics 标签缓存
+*.cache

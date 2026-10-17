@@ -1,0 +1,756 @@
+{
+  "schema_version": 1,
+  "classes": [
+    "wrench_head_coupling",
+    "wrench_head_indicator"
+  ],
+  "annotation_classes": [
+    "wrench_head_coupling",
+    "wrench_head_indicator"
+  ],
+  "unlabeled_policy": "background（标注者说明：两种扳头均被遮挡或模糊）",
+  "partial_policy": "只标一种扳头的图照常使用（另一种遮挡或模糊）",
+  "val_ranges": [],
+  "role": "development_only",
+  "role_note": "全部画面来自同一录像；val为同录像时间段留出，不是独立验证",
+  "counts": {
+    "boxes": {
+      "wrench_head_coupling": 61,
+      "wrench_head_indicator": 52
+    },
+    "background_images": 13,
+    "excluded_unknown": []
+  },
+  "images": [
+    {
+      "image": "train_frame_0150.00.jpg",
+      "time_s": "150.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0154.00.jpg",
+      "time_s": "154.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "train_frame_0160.00.jpg",
+      "time_s": "160.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "train_frame_0166.00.jpg",
+      "time_s": "166.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "train_frame_0174.00.jpg",
+      "time_s": "174.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator",
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0180.00.jpg",
+      "time_s": "180.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0190.00.jpg",
+      "time_s": "190.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator",
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0198.00.jpg",
+      "time_s": "198.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "train_frame_0206.00.jpg",
+      "time_s": "206.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "train_frame_0212.00.jpg",
+      "time_s": "212.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "train_frame_0218.00.jpg",
+      "time_s": "218.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator",
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0220.00.jpg",
+      "time_s": "220.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "train_frame_0224.00.jpg",
+      "time_s": "224.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator",
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0228.00.jpg",
+      "time_s": "228.00",
+      "split": "train",
+      "boxes": []
+    },
+    {
+      "image": "train_frame_0234.00.jpg",
+      "time_s": "234.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "train_frame_0240.00.jpg",
+      "time_s": "240.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0252.00.jpg",
+      "time_s": "252.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0258.00.jpg",
+      "time_s": "258.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "train_frame_0264.00.jpg",
+      "time_s": "264.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "train_frame_0270.00.jpg",
+      "time_s": "270.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "train_frame_0276.00.jpg",
+      "time_s": "276.00",
+      "split": "train",
+      "boxes": []
+    },
+    {
+      "image": "train_frame_0282.00.jpg",
+      "time_s": "282.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "train_frame_0304.00.jpg",
+      "time_s": "304.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator",
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0306.00.jpg",
+      "time_s": "306.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "train_frame_0308.00.jpg",
+      "time_s": "308.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator",
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0314.00.jpg",
+      "time_s": "314.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0318.00.jpg",
+      "time_s": "318.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0320.00.jpg",
+      "time_s": "320.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0324.00.jpg",
+      "time_s": "324.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0330.00.jpg",
+      "time_s": "330.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0338.00.jpg",
+      "time_s": "338.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "train_frame_0344.00.jpg",
+      "time_s": "344.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0218.80.jpg",
+      "time_s": "218.80",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0219.60.jpg",
+      "time_s": "219.60",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator",
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0220.40.jpg",
+      "time_s": "220.40",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0221.20.jpg",
+      "time_s": "221.20",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0222.00.jpg",
+      "time_s": "222.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0222.80.jpg",
+      "time_s": "222.80",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0223.60.jpg",
+      "time_s": "223.60",
+      "split": "train",
+      "boxes": []
+    },
+    {
+      "image": "frame_0224.40.jpg",
+      "time_s": "224.40",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator",
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0225.20.jpg",
+      "time_s": "225.20",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0226.00.jpg",
+      "time_s": "226.00",
+      "split": "train",
+      "boxes": []
+    },
+    {
+      "image": "frame_0226.80.jpg",
+      "time_s": "226.80",
+      "split": "train",
+      "boxes": []
+    },
+    {
+      "image": "frame_0227.60.jpg",
+      "time_s": "227.60",
+      "split": "train",
+      "boxes": []
+    },
+    {
+      "image": "frame_0228.40.jpg",
+      "time_s": "228.40",
+      "split": "train",
+      "boxes": []
+    },
+    {
+      "image": "frame_0229.20.jpg",
+      "time_s": "229.20",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0230.00.jpg",
+      "time_s": "230.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0230.80.jpg",
+      "time_s": "230.80",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0231.60.jpg",
+      "time_s": "231.60",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0242.00.jpg",
+      "time_s": "242.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0242.80.jpg",
+      "time_s": "242.80",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0243.60.jpg",
+      "time_s": "243.60",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0244.40.jpg",
+      "time_s": "244.40",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0245.20.jpg",
+      "time_s": "245.20",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0246.00.jpg",
+      "time_s": "246.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator",
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0246.80.jpg",
+      "time_s": "246.80",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0247.60.jpg",
+      "time_s": "247.60",
+      "split": "train",
+      "boxes": []
+    },
+    {
+      "image": "frame_0248.40.jpg",
+      "time_s": "248.40",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0249.20.jpg",
+      "time_s": "249.20",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0250.00.jpg",
+      "time_s": "250.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0250.80.jpg",
+      "time_s": "250.80",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0251.60.jpg",
+      "time_s": "251.60",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0252.40.jpg",
+      "time_s": "252.40",
+      "split": "train",
+      "boxes": []
+    },
+    {
+      "image": "frame_0253.20.jpg",
+      "time_s": "253.20",
+      "split": "train",
+      "boxes": []
+    },
+    {
+      "image": "frame_0254.00.jpg",
+      "time_s": "254.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0254.80.jpg",
+      "time_s": "254.80",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0255.60.jpg",
+      "time_s": "255.60",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0292.00.jpg",
+      "time_s": "292.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0292.80.jpg",
+      "time_s": "292.80",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0293.60.jpg",
+      "time_s": "293.60",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0294.40.jpg",
+      "time_s": "294.40",
+      "split": "train",
+      "boxes": []
+    },
+    {
+      "image": "frame_0295.20.jpg",
+      "time_s": "295.20",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0296.00.jpg",
+      "time_s": "296.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0296.80.jpg",
+      "time_s": "296.80",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator",
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0297.60.jpg",
+      "time_s": "297.60",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator",
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0298.40.jpg",
+      "time_s": "298.40",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator",
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0299.20.jpg",
+      "time_s": "299.20",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0300.00.jpg",
+      "time_s": "300.00",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0300.80.jpg",
+      "time_s": "300.80",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0301.60.jpg",
+      "time_s": "301.60",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0302.40.jpg",
+      "time_s": "302.40",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0303.20.jpg",
+      "time_s": "303.20",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator",
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0304.80.jpg",
+      "time_s": "304.80",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0305.60.jpg",
+      "time_s": "305.60",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0306.40.jpg",
+      "time_s": "306.40",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0307.20.jpg",
+      "time_s": "307.20",
+      "split": "train",
+      "boxes": [
+        "wrench_head_indicator",
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0308.80.jpg",
+      "time_s": "308.80",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling",
+        "wrench_head_indicator"
+      ]
+    },
+    {
+      "image": "frame_0309.60.jpg",
+      "time_s": "309.60",
+      "split": "train",
+      "boxes": [
+        "wrench_head_coupling"
+      ]
+    },
+    {
+      "image": "frame_0310.40.jpg",
+      "time_s": "310.40",
+      "split": "train",
+      "boxes": []
+    },
+    {
+      "image": "frame_0311.20.jpg",
+      "time_s": "311.20",
+      "split": "train",
+      "boxes": []
+    }
+  ]
+}

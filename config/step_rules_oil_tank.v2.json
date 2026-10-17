@@ -1,0 +1,98 @@
+{
+  "schemaVersion": "sop.step_rules.v1",
+  "note": "v2（2026-10-17）：紧固工步改用扳头检测器（wrench_head_coupling／wrench_head_indicator，用户决定用框）。扳头类型决定紧固哪一类目标，接触由扳头框判断。其余规则同v1，全部为候选等级。",
+  "maxGripDistanceRatio": 0.05,
+  "debounceFrames": 2,
+  "rules": [
+    {
+      "label": 13,
+      "name": "倾倒酒精至百洁布",
+      "held": [
+        "alcohol_bottle"
+      ]
+    },
+    {
+      "label": 8,
+      "name": "百洁布清洁O型圈",
+      "held": [
+        "cleaning_pad",
+        "tank_o_ring"
+      ]
+    },
+    {
+      "label": 9,
+      "name": "气枪清洁O型圈安装位置",
+      "held": [
+        "air_gun"
+      ]
+    },
+    {
+      "label": 10,
+      "name": "安装O型圈",
+      "held": [
+        "tank_o_ring"
+      ],
+      "notHeld": [
+        "cleaning_pad"
+      ]
+    },
+    {
+      "label": 2,
+      "name": "安装接头组件",
+      "held": [
+        "coupling_with_plug"
+      ]
+    },
+    {
+      "label": 4,
+      "name": "安装螺母",
+      "held": [
+        "nut"
+      ]
+    },
+    {
+      "label": 5,
+      "name": "安装油位指示器",
+      "held": [
+        "level_indicator"
+      ]
+    },
+    {
+      "label": 6,
+      "name": "紧固接头",
+      "heldAny": [
+        "torque_wrench",
+        "wrench_head_coupling"
+      ],
+      "touchFrom": [
+        "wrench_head_coupling"
+      ],
+      "touches": [
+        "coupling_with_plug_and_nut",
+        "coupling_with_plug",
+        "nut"
+      ],
+      "exclusiveGroup": "tighten"
+    },
+    {
+      "label": 7,
+      "name": "紧固油位指示器",
+      "heldAny": [
+        "torque_wrench",
+        "wrench_head_indicator"
+      ],
+      "touchFrom": [
+        "wrench_head_indicator"
+      ],
+      "touches": [
+        "level_indicator",
+        "indicator_fixture"
+      ],
+      "exclusiveGroup": "tighten"
+    }
+  ],
+  "maxUnknownFrames": 10,
+  "gripNote": "握持点须落在物体框内，余量为框对角线的5%；台面上的长扳手框很大，0.25的余量会把手从旁经过当成握持（2026-10-16整轮诊断）。",
+  "unknownNote": "连续超过10帧（1秒）检测不到所需物体或手，在最后确认握持处结束本段，避免装好后零件不可见时一直延续。",
+  "version": 2
+}

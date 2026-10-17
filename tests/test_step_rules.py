@@ -40,6 +40,19 @@ class RuleFactTests(unittest.TestCase):
         labels = [e.label for e in detect(frames, hands, config, 'v', (544, 960))]
         self.assertEqual(labels, [6])
 
+    def test_contact_from_wrench_head_decides_target(self):
+        rule = {'heldAny': ['torque_wrench', 'wrench_head_indicator'], 'touchFrom': ['wrench_head_indicator'],
+                'touches': ['level_indicator']}
+        head = box('wrench_head_indicator', [180, 130, 210, 160])
+        preds = [box('torque_wrench', WRENCH), head, box('level_indicator', [200, 150, 240, 200])]
+        self.assertTrue(rule_fact(rule, preds, [(150, 120)], .05))
+        # The long wrench box overlapping the indicator is not contact without the head on it.
+        apart = [box('torque_wrench', [100, 100, 260, 220]), box('wrench_head_indicator', [100, 100, 120, 120]),
+                 box('level_indicator', [200, 150, 240, 200])]
+        self.assertFalse(rule_fact(rule, apart, [(150, 120)], .05))
+        self.assertIsNone(rule_fact(rule, preds[:1] + preds[2:], [(150, 120)], .05))
+        self.assertFalse(rule_fact(rule, preds, [(500, 500)], .05))
+
     def test_not_held_separates_cleaning_from_install(self):
         install = {'held': ['tank_o_ring'], 'notHeld': ['cleaning_pad']}
         clean = {'held': ['cleaning_pad', 'tank_o_ring']}

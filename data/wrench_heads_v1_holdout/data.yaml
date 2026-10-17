@@ -1,0 +1,6 @@
+path: D:/hands_detection/data/wrench_heads_v1_holdout
+train: images/train
+val: images/val
+names:
+  0: wrench_head_coupling
+  1: wrench_head_indicator

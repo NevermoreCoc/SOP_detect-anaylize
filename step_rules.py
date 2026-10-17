@@ -30,7 +30,13 @@ def rule_fact(rule, predictions, grips, ratio):
     if not grips:
         return None
     tools = []
-    for name in rule['held']:
+    if rule.get('heldAny'):
+        present = boxes(predictions, rule['heldAny'])
+        if not present:
+            return None
+        if not any(held(b, grips, ratio) for b in present):
+            return False
+    for name in rule.get('held', []):
         candidates = boxes(predictions, [name])
         if not candidates:
             return None
@@ -42,16 +48,18 @@ def rule_fact(rule, predictions, grips, ratio):
         if any(held(b, grips, ratio) for b in boxes(predictions, [name])):
             return False
     if rule.get('touches'):
+        # Contact is judged from touchFrom (e.g. the wrench head) when given, else from the held tools.
+        sources = boxes(predictions, rule['touchFrom']) if rule.get('touchFrom') else tools
         targets = boxes(predictions, rule['touches'])
-        if not targets:
+        if not targets or not sources:
             return None
-        return any(intersects(t, g) for t in tools for g in targets)
+        return any(intersects(t, g) for t in sources for g in targets)
     return True
 
 
 def touch_area(rule, predictions):
     """Largest overlap between the held tool and this rule's targets (for exclusive groups)."""
-    tools = [b for name in rule['held'] for b in boxes(predictions, [name])]
+    tools = boxes(predictions, rule['touchFrom']) if rule.get('touchFrom') else boxes(predictions, rule.get('held', []))
     return max((overlap_area(t, g) for t in tools for g in boxes(predictions, rule.get('touches', []))), default=0)
 
 
@@ -95,13 +103,21 @@ def main():
     parser.add_argument('--facts', type=Path, required=True, help='extract_video_facts.py 输出目录')
     parser.add_argument('--config', type=Path, default=ROOT / 'config/step_rules_oil_tank.v1.json')
     parser.add_argument('--video', required=True, help='写入事件表的 source_video')
+    parser.add_argument('--extra-detections', type=Path, action='append', default=[],
+                        help='按时间合并的其他检测结果（如扳头检测器），可重复')
     parser.add_argument('--size', type=int, nargs=2, default=[544, 960])
     parser.add_argument('--output', type=Path, required=True, help='输出 events.csv')
     args = parser.parse_args()
     config = json.loads(args.config.read_text(encoding='utf-8'))
     read = lambda name: [json.loads(l) for l in (args.facts / name).read_text(encoding='utf-8').splitlines() if l.strip()]
     hands = {round(r['source_time_s'], 3): r for r in read('hands.jsonl')}
-    events = detect(read('detections.jsonl'), hands, config, args.video, tuple(args.size))
+    frames = read('detections.jsonl')
+    for extra in args.extra_detections:
+        merged = {round(r['source_time_s'], 3): r['predictions'] for r in map(json.loads, extra.read_text(
+            encoding='utf-8').splitlines()) if r}
+        for frame in frames:
+            frame['predictions'] = frame['predictions'] + merged.get(round(frame['source_time_s'], 3), [])
+    events = detect(frames, hands, config, args.video, tuple(args.size))
     write_events(args.output, events)
     print(f'候选事件 {len(events)} 个：{args.output.resolve()}')
 
