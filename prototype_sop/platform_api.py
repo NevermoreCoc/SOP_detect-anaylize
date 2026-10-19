@@ -4,11 +4,12 @@ The page only edits and displays. Validation, judgment, label→atom adaptation
 and demo fixtures live here so no rule is implemented twice. Read-only towards
 existing recordings, labels and model files.
 """
-import csv
 import json
 from pathlib import Path
 
-from sop_kernel import Observation, compile_recipe, evaluate, recipe_errors
+from evidence_adapter import event_observation, load_adapter, observation_from_dict
+from sop_analysis import read_events
+from sop_kernel import compile_recipe, evaluate, recipe_errors
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
@@ -32,15 +33,6 @@ def library():
 
 def validate(recipe, binding):
     return recipe_errors(recipe, binding, library()['atoms'])
-
-
-def observation_from_dict(d):
-    return Observation(
-        source=d['source'], start_s=float(d['start_s']), end_s=float(d['end_s']), action=d.get('action'),
-        subject=d.get('subject'), target=d.get('target'), trusted=bool(d.get('trusted', True)),
-        idle=bool(d.get('idle', False)), status=d.get('status', 'manual'), confidence=d.get('confidence'),
-        completed=d.get('completed'), units=d.get('units'), provider=d.get('provider', ''),
-        measurement=d.get('measurement'), id=d.get('id'))
 
 
 def evaluate_run(recipe, binding, run, observations):
@@ -151,27 +143,12 @@ def reference(binding, mode):
     if mode not in MODES:
         raise ValueError('未知的证据来源')
     adapter_name, path, provider = MODES[mode]
-    adapter = read_json(ADAPTERS / adapter_name)
+    adapter = load_adapter(ADAPTERS / adapter_name)
     meta = read_json(REFERENCE / 'action_reference.json')
     sha = meta['source_video_sha256']
     source = next((s['id'] for s in binding.get('sources', []) if s.get('videoSha256') == sha), f'unbound:{sha[:12]}')
-    candidate = adapter['evidenceLevel'] == 'candidate'
-    observations = []
-    with path.open(encoding='utf-8-sig', newline='') as handle:
-        for index, row in enumerate(csv.DictReader(handle)):
-            label = int(row['label']) if row['label'].strip() else None
-            mapped = adapter['labels'].get(str(label)) if label is not None else None
-            trusted = not candidate and row['status'] in ('manual', 'rule')
-            completed = row.get('completed', '').strip().lower()
-            observations.append({
-                'id': f'{mode}-{index}', 'source': source, 'start_s': float(row['start_s']), 'end_s': float(row['end_s']),
-                'action': mapped['action'] if mapped else None, 'subject': mapped['subject'] if mapped else None,
-                'target': row.get('target_id') or None, 'trusted': trusted,
-                'idle': trusted and label in adapter['idleLabels'], 'status': row['status'],
-                'confidence': float(row['confidence']) if row.get('confidence', '').strip() else None,
-                'completed': {'true': True, 'false': False}.get(completed),
-                'units': int(row['completed_units']) if row.get('completed_units', '').strip() else None,
-                'provider': provider})
+    observations = [event_observation(e, adapter, binding, source, provider, f'{mode}-{index}')
+                    for index, e in enumerate(read_events(path))]
     observations.sort(key=lambda o: (o['end_s'], o['start_s']))
     window = meta['review_range']
     return {'run': {'source': source, 'start_s': window['start_s'], 'end_s': window['end_s'], 'kind': mode,

@@ -133,5 +133,43 @@ class KernelTests(unittest.TestCase):
         self.assertEqual([i['target_id'] for i in result['issues'] if i['type'] == 'wrong_order'], ['B'])
 
 
+
+class TargetOptionTests(unittest.TestCase):
+    """Evidence that knows the kind of target (e.g. from the wrench-head type) but not which one."""
+
+    def setUp(self):
+        self.plan = Plan(name='紧固', steps=(
+            Step('couplings', '紧固接头', 'tighten', 'fastener', targets=('A', 'B'), coverage_targets=('A', 'B'),
+                 requires_completion=True, infer_single_target=True),
+            Step('indicator', '紧固指示器', 'tighten', 'fastener', targets=('I',), coverage_targets=('I',),
+                 requires_completion=True, infer_single_target=True)))
+
+    def tighten(self, start, options=(), target=None, trusted=True):
+        return Observation('v', start, start + 1, 'tighten', 'fastener', target=target, trusted=trusted,
+                           completed=True, target_options=options, id=f'o{start}')
+
+    def test_single_option_resolves_the_target(self):
+        result = evaluate(self.plan, [self.tighten(0, ('I',))], 'v', 0, 2)
+        self.assertEqual(result['step_status']['indicator']['status'], 'complete')
+
+    def test_options_pick_the_instance_but_never_fill_coverage(self):
+        result = evaluate(self.plan, [self.tighten(0, ('A', 'B')), self.tighten(1, ('A', 'B'))], 'v', 0, 2)
+        self.assertEqual(result['step_status']['couplings']['status'], 'review')
+        self.assertEqual(result['requirements'][0]['observed_targets'], [])
+        self.assertEqual(result['step_status']['indicator']['status'], 'missing')
+        self.assertTrue(all(e['step'] == 'couplings' for e in result['log']))
+
+    def test_without_options_two_instances_stay_ambiguous(self):
+        result = evaluate(self.plan, [self.tighten(0)], 'v', 0, 2)
+        self.assertIn('缺少物理位置，无法确定属于哪个实例', result['step_status']['couplings']['reasons'])
+
+    def test_candidates_are_attributed_but_never_complete(self):
+        result = evaluate(self.plan, [self.tighten(0, ('I',), trusted=False)], 'v', 0, 2)
+        self.assertEqual(result['log'][0]['decision'], 'candidate')
+        self.assertEqual(result['log'][0]['step'], 'indicator')
+        self.assertEqual(result['step_status']['indicator']['candidates'], 1)
+        self.assertNotEqual(result['step_status']['indicator']['status'], 'complete')
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -38,7 +38,9 @@
 - `platform_api.py`：校验、判定、合成演示流和已保存资料适配；`serve.py` 只做本地路由。
 - `app.mjs`：同一编辑器和回放器加载任一工艺，支持拖拽、复制、组合、角色选择、数量／扭矩参数、前置关系与导入导出；校验与回放结果都来自后端。
 
-观察事件字段：`source, start_s, end_s, action, subject, target, trusted, idle, completed, units, provider, measurement`。观察不携带工艺版本或轮次；运行实例固定工艺／绑定快照、证据来源与时间窗，来源不符或在窗外的证据不会被采纳。`units` 为单次观察明确完成的累计数，多个片段或多个来源不相加；同一动作同一目标的重叠证据合并为一次发生。
+- `evidence_adapter.py`（项目根目录）：标签事件到观察的唯一转换，本页的已保存资料与演示视频共用；适配器标签可声明 `targetRole`，由工位绑定展开为观察的 `targetOptions`（2026-10-17）。
+
+观察事件字段：`source, start_s, end_s, action, subject, target, targetOptions, trusted, idle, completed, units, provider, measurement`。`targetOptions` 只说明可能在哪几个目标，用于归入检查项，不补齐位置覆盖。观察不携带工艺版本或轮次；运行实例固定工艺／绑定快照、证据来源与时间窗，来源不符或在窗外的证据不会被采纳。`units` 为单次观察明确完成的累计数，多个片段或多个来源不相加；同一动作同一目标的重叠证据合并为一次发生。
 
 显示顺序和执行依赖分开：拖拽可以调整布局；前置关系需要明确配置。对应位置前置允许“装好一处就紧固一处”；组合卡片也可以有内部前置。不会将卡片数组顺序静默改成工艺强制顺序。
 

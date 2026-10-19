@@ -1,22 +1,26 @@
 {
   "schemaVersion": "sop.label_adapter.v1",
   "id": "paint-step6-lstm",
-  "version": 1,
+  "version": 2,
   "note": "outputs/paint_temporal_trial_20261014_01 的工步6试训模型。模型标签0是“本工步准备”，不是空闲证据；该能力只登记为候选等级，输出不能直接成为完成证据。",
   "evidenceLevel": "candidate",
   "idleLabels": [],
   "labels": {
     "11": {
       "action": "surface.mark",
-      "subject": "marker"
+      "subject": "marker",
+      "targetRole": "couplings"
     },
     "12": {
       "action": "surface.mark",
-      "subject": "marker"
+      "subject": "marker",
+      "targetRole": "indicator"
     },
     "14": {
       "action": "tool.dip",
-      "subject": "paint_pen"
+      "subject": "paint_pen",
+      "targetRole": "paintContainer"
     }
-  }
+  },
+  "targetRoleNote": "targetRole：该标签动作可能落在的工艺目标角色（2026-10-17）。事件没有具体位置时，由工位绑定把角色展开成可能的物理目标；例如紧固接头只知道是两处接头之一，能归入“紧固接头”检查项，但不能补齐具体位置。"
 }

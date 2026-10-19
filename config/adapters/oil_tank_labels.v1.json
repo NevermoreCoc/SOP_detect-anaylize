@@ -1,7 +1,7 @@
 {
   "schemaVersion": "sop.label_adapter.v1",
   "id": "oil-tank-labels",
-  "version": 1,
+  "version": 2,
   "note": "config/sop.json 的业务标签到动作原子＋对象类型。位置来自事件 target_id，不编码在标签里；11/12 合并为同一个作标记原子。",
   "evidenceLevel": "as_reported",
   "idleLabels": [
@@ -10,55 +10,69 @@
   "labels": {
     "1": {
       "action": "inspect.orbit",
-      "subject": "hand"
+      "subject": "hand",
+      "targetRole": "body"
     },
     "2": {
       "action": "assemble.install",
-      "subject": "coupling_assembly"
+      "subject": "coupling_assembly",
+      "targetRole": "couplings"
     },
     "4": {
       "action": "assemble.install",
-      "subject": "nut"
+      "subject": "nut",
+      "targetRole": "couplings"
     },
     "5": {
       "action": "assemble.install",
-      "subject": "indicator"
+      "subject": "indicator",
+      "targetRole": "indicator"
     },
     "6": {
       "action": "fastener.tighten",
-      "subject": "fastener"
+      "subject": "fastener",
+      "targetRole": "couplings"
     },
     "7": {
       "action": "fastener.tighten",
-      "subject": "fastener"
+      "subject": "fastener",
+      "targetRole": "indicator"
     },
     "8": {
       "action": "surface.wipe",
-      "subject": "cleaning_pad"
+      "subject": "cleaning_pad",
+      "targetRole": "seal"
     },
     "9": {
       "action": "surface.air_clean",
-      "subject": "air_gun"
+      "subject": "air_gun",
+      "targetRole": "mount"
     },
     "10": {
       "action": "assemble.install",
-      "subject": "seal"
+      "subject": "seal",
+      "targetRole": "seal"
     },
     "11": {
       "action": "surface.mark",
-      "subject": "marker"
+      "subject": "marker",
+      "targetRole": "couplings"
     },
     "12": {
       "action": "surface.mark",
-      "subject": "marker"
+      "subject": "marker",
+      "targetRole": "indicator"
     },
     "13": {
       "action": "material.dispense",
-      "subject": "alcohol"
+      "subject": "alcohol",
+      "targetRole": "pad"
     },
     "14": {
       "action": "tool.dip",
-      "subject": "paint_pen"
+      "subject": "paint_pen",
+      "targetRole": "paintContainer"
     }
-  }
+  },
+  "targetRoleNote": "targetRole：该标签动作可能落在的工艺目标角色（2026-10-17）。事件没有具体位置时，由工位绑定把角色展开成可能的物理目标；例如紧固接头只知道是两处接头之一，能归入“紧固接头”检查项，但不能补齐具体位置。"
 }

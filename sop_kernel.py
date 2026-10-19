@@ -80,6 +80,9 @@ class Observation:
     measurement: dict | None = None
     label: int | None = None
     id: str | None = None
+    # Targets the action may be at when the exact one is unknown (e.g. "one of
+    # the two couplings" from the wrench-head type); never treated as coverage.
+    target_options: tuple = ()
 
 
 @dataclass
@@ -99,6 +102,7 @@ class Occurrence:
     validity: str = 'valid'        # valid | wrong_order | uncertain_prerequisite
     reasons: list = field(default_factory=list)
     decision: str = ''
+    target_options: tuple = ()
 
 
 def validate_plan(plan):
@@ -223,10 +227,10 @@ def _build_occurrences(observations, clipped_ids):
     occurrences = []
     ordered = sorted(observations, key=lambda o: (o.start_s, o.end_s))
     for o in ordered:
-        key = (o.action, o.subject, o.target)
+        key = (o.action, o.subject, o.target, o.target_options)
         merged = False
         for occ in reversed(occurrences):
-            if (occ.action, occ.subject, occ.target) != key:
+            if (occ.action, occ.subject, occ.target, occ.target_options) != key:
                 continue
             overlaps = o.start_s < occ.end_s - EPS
             touches = abs(o.start_s - occ.end_s) <= EPS and all(
@@ -238,7 +242,7 @@ def _build_occurrences(observations, clipped_ids):
             break
         if not merged:
             occurrences.append(Occurrence(None, o.action, o.subject, o.target, o.start_s, o.end_s,
-                                          None, None, None, [o]))
+                                          None, None, None, [o], target_options=o.target_options))
     for occ in occurrences:
         occ.completed = _merge_values([o.completed for o in occ.observations], '完成状态', occ.conflicts)
         occ.units = _merge_values([o.units for o in occ.observations], '完成数量', occ.conflicts)
@@ -296,8 +300,16 @@ def requirement_time(step, occurrences, target=None, before=None):
     return max(times)
 
 
+def match_steps(plan, action, subject, target_options=()):
+    """Steps an action could belong to; target options narrow it to steps bound to one of them."""
+    found = [s for s in plan.steps if s.action == action and s.subject == subject]
+    if target_options:
+        found = [s for s in found if not s.targets or set(s.targets) & set(target_options)]
+    return found
+
+
 def _assign(plan, occ, review):
-    candidates = [s for s in plan.steps if s.action == occ.action and s.subject == occ.subject]
+    candidates = match_steps(plan, occ.action, occ.subject, () if occ.target is not None else occ.target_options)
     if not candidates:
         return None, 'unmatched'
     if occ.target is not None:
@@ -387,9 +399,14 @@ def evaluate(plan, observations, source, start_s, end_s, closed=True, cycle_star
         if not o.trusted or o.idle or o.action is None:
             continue
         if o.target is None:
-            matches = [s for s in plan.steps if s.action == o.action and s.subject == o.subject]
-            if len(matches) == 1 and matches[0].infer_single_target and len(matches[0].targets) == 1:
-                inferred = replace(o, target=matches[0].targets[0])
+            matches = match_steps(plan, o.action, o.subject, o.target_options)
+            only = None
+            if len(o.target_options) == 1:
+                only = o.target_options[0]
+            elif len(matches) == 1 and matches[0].infer_single_target and len(matches[0].targets) == 1:
+                only = matches[0].targets[0]
+            if only is not None:
+                inferred = replace(o, target=only)
                 origin[id(inferred)] = id(o)
                 if id(o) in clipped_ids:
                     clipped_ids.add(id(inferred))
@@ -552,7 +569,7 @@ def evaluate(plan, observations, source, start_s, end_s, closed=True, cycle_star
             if bound is not None and compare(duration, bound):
                 issues.append({'type': issue_type, 'label': o.step.key, 'start_s': o.start_s, 'end_s': o.end_s,
                                'duration_s': duration, 'limit_s': bound, 'message': f'{o.step.name}耗时不符合{key}'})
-    decisions = {}
+    decisions, candidate_counts = {}, {s.key: 0 for s in plan.steps}
     for occ in built:
         for i, o in enumerate(occ.observations):
             decisions[origin.get(id(o), id(o))] = ('duplicate' if i and occ.decision in ('accepted', 'extra') else occ.decision,
@@ -566,6 +583,12 @@ def evaluate(plan, observations, source, start_s, end_s, closed=True, cycle_star
             entry.update(decision=decision, step=step_key, message=_DECISION_TEXT.get(decision, ''))
         elif not o.trusted:
             entry.update(decision='candidate', message='候选或未确认证据，不作为完成依据')
+            if o.action is not None and not o.idle:
+                options = (o.target,) if o.target is not None else o.target_options
+                matches = match_steps(plan, o.action, o.subject, options)
+                if len(matches) == 1:
+                    entry['step'] = matches[0].key
+                    candidate_counts[matches[0].key] += 1
         elif o.idle or o.action is None:
             entry.update(decision='observed', message='已观测，无工序动作')
         else:
@@ -586,7 +609,8 @@ def evaluate(plan, observations, source, start_s, end_s, closed=True, cycle_star
             status = 'waiting'
         else:
             status = 'unknown' if blocking_gaps else 'missing'
-        step_status[s.key] = {'status': status, 'reasons': list(dict.fromkeys(step_review[s.key]))}
+        step_status[s.key] = {'status': status, 'reasons': list(dict.fromkeys(step_review[s.key])),
+                              'candidates': candidate_counts[s.key]}
     if not closed:
         status = 'RUNNING'
     else:
