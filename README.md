@@ -80,7 +80,7 @@
 
 ## 工步6规则式候选证据（2026-10-16）
 
-`step6_atoms.py` 由逐帧物体检测（`detections.jsonl`）生成蘸漆与标记的候选事件，规则在 `config/step6_atom_rules.v1.json`：
+2026-10-19起这些规则已并入工艺识别配置，由 `recognition_engine.py` 执行，`step6_atoms.py` 已删除（见下文“识别配置并入工艺”）。以下为当时的规则与诊断记录。原 `step6_atoms.py` 由逐帧物体检测（`detections.jsonl`）生成蘸漆与标记的候选事件，规则在 `config/step6_atom_rules.v1.json`：
 
 - 蘸漆（用户确认）：笔框伸进罐框上半部（罐口）。不设停留秒数，要求看到一次完整过程：先在区域外，再连续进入，再连续离开。“连续”按时间连续的帧计（`debounceFrames`，只去单帧抖动）；检测丢失的帧不进入也不离开，并打断去抖计数。可选 `minOverlapOfCan` 附加重叠比例，默认不启用。
 - 接头身份（用户选择先试）：两个接头与油位指示器同帧可见时，靠近指示器的为A，另一个为B；否则身份未知。零件几何关系待新录像核实。
@@ -88,7 +88,7 @@
 - 指示器标记改由人工确认（用户2026-10-16决定）：标记时持笔手与笔头被操作员头部和帽子遮挡，画面里没有接触证据。`config/sop.json` 标签12与v2工艺 `mark-indicator` 均设 `evidence_sources／evidenceSources: ["manual"]`，规则或模型结果只作提示，内核不据此判完成。
 - 所有输出状态为 `candidate`，判定内核不把它作为完成证据；评测时用 `evaluate_recognition.py --include-candidates`。
 
-手部事实层（`hand_facts.py`，各工步共用，不依赖mediapipe导入）：`extract_hand_landmarks.py` 在检测样本时间点保存MediaPipe双手21点；握笔手按握笔点（拇指尖与食指尖中点）到笔框的距离确定，不用MediaPipe左右标签（未镜像视频中左右相反）。`step6_atoms.py --hands` 在 facts.jsonl 中输出握笔手、握笔点和笔尾，目前不参与判定。用户要求手部事实今后也融合进其他工步的判断。
+手部事实层（`hand_facts.py`，各工步共用，不依赖mediapipe导入）：`extract_hand_landmarks.py` 在检测样本时间点保存MediaPipe双手21点；握笔手按握笔点（拇指尖与食指尖中点）到笔框的距离确定，不用MediaPipe左右标签（未镜像视频中左右相反）。原 `step6_atoms.py --hands` 只在 facts.jsonl 中输出握笔手，未参与判定，已随脚本删除；现在手部事实通过识别原语 `held`／`notHeld` 参与各工步的判断（用户要求融合进其他工步）。
 
 ### 油漆笔笔头关键点（待标注）
 
@@ -96,7 +96,7 @@
 
 - `prepare_pen_keypoint_annotation.py` 已挑出68张画面到 `图像标注_笔头关键点/图片`，标注说明见同目录 `说明.md`（Makesense点标注：pen_tip / pen_tip_hidden / pen_tail / pen_tail_hidden）。
 - `build_pen_keypoint_dataset.py` 校验点标注与图片指纹，生成YOLO-pose数据集；没有点的图片必须用 `--unlabeled negative`（无笔）或 `exclude`（无法判断，排除）说明，`--val-from` 按时间段留出验证；笔头被遮挡作为类别1（ultralytics关键点标志只区分标与未标，不能表达遮挡）。
-- `train_pen_keypoints.py train／predict` 训练与逐帧预测；`step6_atoms.py` 配置 `evidence: pen_tip` 时用“笔头被遮挡且位于罐口内”判蘸漆、“笔头落在目标框上”判标记。默认仍为 `pen_box`，模型在新录像评测前不切换。
+- `train_pen_keypoints.py train／predict` 训练与逐帧预测；识别原语 `inRegion` 的 `hiddenTip` 判“笔头被遮挡且位于罐口内”，`contact` 的 `point: tip` 判“笔头落在目标框上”。工艺v4的蘸漆按笔头点识别、标记按笔框，均为候选等级，新录像验收前不升级。
 - 这批画面来自已训练检测器的同一录像，训练出的模型只能做开发诊断。
 - 第1版（2026-10-16，用户标注64张）：留出338秒后11张，类别9/11、笔头被遮挡4张找到2张、无可见误判为遮挡，笔头误差中位数33像素；工步6改用笔头判据后332秒误报消失，但蘸漆漏检严重。起初怀疑313.0～318.4秒及340.0秒共11张笔头／笔尾标反；用户确认313.0～318.4秒是工人用笔尾戳油漆罐（标注正确），只有340.0秒误标。修正版标注另存为 `labels_corrected_20261016.csv`，原导出不动，记录见同目录 `修正说明.md`。
 - 人工依据修订（`data/step6_reference_v2`，用户2026-10-16确认）：笔尾戳罐不算蘸漆、也不识别，第一次蘸漆从313.0改为319.7秒（逐帧核对毛笔头到达罐口）。原依据保留；演示页和回看视频默认使用修订版。按修订版重评：笔框规则3次蘸漆全中但起点最多早6.7秒（把戳罐算进蘸漆）并有1次误报；第1版笔头模型中2次、起点误差≤1.7秒。`review_pen_keypoints.py` 用于对照标注检查关键点预测。
@@ -106,14 +106,14 @@
 当前录像的开发诊断（`outputs/eval_step6_atoms_20261016/report.md`，检测器训练用过此区间，不是准确率）：3次蘸漆全部识别，起点误差≤0.2秒、终点≤1.1秒，另有1次误报（332.1～332.9秒标记指示器期间笔框经过罐口）；标记只匹配1/3，指示器标记期间多数帧检测不到笔，接头B身份按规则解析正确。
 
 ```powershell
-.\.venv\Scripts\python.exe step6_atoms.py --detections 检测.jsonl --video 原视频路径 --start 310 --end 355 --output outputs\step6_new
+.\.venv\Scripts\python.exe recognition_engine.py --facts outputs\facts_full_cycle_20261016 --start 310 --end 355 --output outputs\step6_new\observations.jsonl
 ```
 
 ## 工步识别演示视频（2026-10-16）
 
 `render_demo_video.py --spec config/demo_full_cycle.json` 生成整轮演示：左侧视频顶部显示当前识别的工步及证据等级，只框当前工步相关物体；右侧列出13个工步节点，识别到后附关键帧与时间，未检测到、未识别（两圈检查，待复核）、需人工确认（指示器标记）均如实显示。工步6单独版本用 `config/demo_step6.json`。
 
-数据来源：`extract_video_facts.py` 一次顺序读帧提取每秒10帧的检测、MediaPipe手部与笔头关键点；`step_rules.py`（`config/step_rules_oil_tank.v1.json`）按“手里拿着什么”给其他工步候选；工步6蘸漆用笔头关键点v2。全部来自同一录像的训练回看与规则候选，不是验收结果。
+数据来源：`extract_video_facts.py` 一次顺序读帧提取每秒10帧的检测、MediaPipe手部与笔头关键点；当时由 `step_rules.py`（`config/step_rules_oil_tank.v1.json`）按“手里拿着什么”给其他工步候选（2026-10-19起并入工艺识别配置）；工步6蘸漆用笔头关键点v2。全部来自同一录像的训练回看与规则候选，不是验收结果。
 
 与整轮人工候选时间表粗对照（开发诊断）：螺母、清洁O型圈、安装O型圈命中且误报少；安装指示器、倒酒精、气枪命中但有误报；紧固指示器误报多（16段中13段不在对应区间）；紧固接头、安装接头组件未识别。
 
@@ -121,7 +121,7 @@
 
 一把扭力扳手配两个可换扳头：接头／螺母用（`wrench_head_coupling`）与油位指示器用（`wrench_head_indicator`），用户决定用框。用户标注77张（另13张两种扳头均不可见作为背景），`build_wrench_head_dataset.py` 建数据集，`train_box_detector.py` 单独训练两类扳头检测器（原15类检测器不动）。同录像时间段留出（249～256、305～312秒，19张）：接头扳头 P0.97/R0.92/mAP50 0.98，指示器扳头 P0.90/R0.89/mAP50 0.86，非独立验证。
 
-`config/step_rules_oil_tank.v2.json`：紧固由扳头框判断接触，扳头类型决定紧固哪类目标；被拧接头常被遮挡，故扳头碰到油箱也算接触。诊断发现15类检测器的“指示器工装”框与指示器扳头框重合（可能是同一物体，待用户确认），v2不再以工装为目标。整轮对照：紧固指示器由16段（13段误报）降为3段（2段短误报）；紧固接头由0/2次升为1/2次（7段中4段短误报）；222～230秒第一次紧固接头扳手被手臂遮挡，仍未识别。
+`config/step_rules_oil_tank.v2.json`：紧固由扳头框判断接触，扳头类型决定紧固哪类目标；被拧接头常被遮挡，故扳头碰到油箱也算接触。诊断发现15类检测器的“指示器工装”框与指示器扳头框重合（可能是同一物体，待用户确认），v2不再以工装为目标。整轮对照：紧固指示器由16段（13段误报）降为3段（2段短误报）；紧固接头由0/2次升为1/2次（7段中4段短误报）；222～230秒第一次紧固接头扳手被手臂遮挡，仍未识别。2026-10-19起该规则并入工艺v4的 `tighten-*` 识别配置，`step_rules.py` 已删除，配置文件只作历史记录。
 
 ## 演示接入平台判定内核（2026-10-17）
 
@@ -129,9 +129,21 @@
 
 - `evidence_adapter.py`：标签事件→内核证据的唯一转换，平台 `platform_api.reference` 与演示共用。适配器每个标签可声明 `targetRole`（工艺目标角色），事件没有具体位置时由工位绑定展开成“可能的物理目标”（`target_options`）。
 - `sop_kernel`：可能目标只用于把证据归入正确的检查项，不能补齐具体位置覆盖（紧固接头只知是两处之一→待复核）；只有一个可能目标时直接确定位置。候选证据也记录归属（日志 `step`、`step_status.candidates`），但不计完成。
-- `render_demo_video.py`：演示配置引用工艺 `recipe`、工位绑定 `binding`、适配器 `adapter`，节点按检查项ID（可加 `target`）定义，不再用整数标签；每个证据来源声明 `trusted`（开发演示对来源的选择）。节点状态全部来自内核，每有一条证据结束重新判定一次；渲染前核对视频指纹与工位绑定一致；输出目录另存 `judgment.json`（内核最终判定）。关键帧取该节点已结束证据中最长一段，中途有候选就有缩略图。
+- `render_demo_video.py`：演示配置引用工艺 `recipe`、工位绑定 `binding`、适配器 `adapter`，节点按检查项ID（可加 `target`）定义，不再用整数标签；每个证据来源声明 `trusted`（开发演示对来源的选择）。节点状态全部来自内核，每有一条证据结束重新判定一次；渲染前核对视频指纹与工位绑定一致；输出目录另存 `judgment.json`（内核最终判定）。关键帧取该节点已结束证据中最长一段，中途有候选就有缩略图。（2026-10-19起演示不再读事件表和适配器，见下节。）
 
 整轮演示（候选按不可信送入）结果：蘸漆由内核判完成；紧固指示器的3段候选正确归到“4b 紧固指示器”；指示器标记需人工确认；两圈检查无识别能力。若把全部候选按可信送入平台，紧固指示器、安装指示器、倒酒精、擦O型圈、气枪、蘸漆可判完成，紧固接头、螺母、接头标记因位置未定为待复核（候选规则尚不输出A/B身份的真实缺口），安装O型圈因前置证据不足待复核，指示器标记只认人工确认。
+
+## 识别配置并入工艺（2026-10-19）
+
+设计与取舍见 [docs/design/识别配置并入工艺_设计_20261019.md](docs/design/识别配置并入工艺_设计_20261019.md)，用户已确认。加一个工步只改工艺，换工位或模型只改工位绑定，识别实现只有一份：
+
+- 工艺 `prototype_sop/recipes/oil-tank.json` v4（`sop.recipe.v3`）：检查项新增 `title` 与 `recognition`（逐帧条件、时序、目标规则、证据等级），只用 `objects` 中声明的逻辑对象；`recognitionGroups` 声明互斥组的冲突处理。
+- 工位绑定 `prototype_sop/bindings/oil-tank-station40.json` v2（`sop.binding.v2`）：`models`（权重、指纹、画面信息文件）、`objects`（逻辑对象→检测类别，单个／多个）、`identity`（接头A/B：靠近指示器为A）、`recognitionDefaults`（握持阈值0.05、去抖2帧、时钟模型）。
+- 识别原语 `recognition_primitives.py`（握持、未握持、接触、进入区域、身份、去抖成段），参数说明 `config/recognition/primitives.v1.json`；`recognition_engine.py` 校验配置并把画面信息转成内核观察，观察直接带检查项的动作、对象与目标，不经过整数标签和适配器（适配器只留给LSTM、人工复核表等外部来源）。
+- 校验在配置时给出：未声明／未绑定的对象、类别不在模型类别表（`--check-models`）、参数越界、笔头点缺关键点模型、按接触解析目标却无身份规则、互斥组未声明或成员不可区分、检查项无法区分归属；并提示“只知是两处之一”的检查项（安装接头组件、安装螺母、紧固接头）结果将为待复核。
+- 证据等级跟识别配置走：默认候选；标为已验收必须附与当前配置及模型指纹一致的验收记录，模型重训后自动失效。演示用运行上的 `developmentTrust` 临时信任，画面标“开发信任 · 未验收”。
+- 等价验证：在 `outputs/facts_full_cycle_20261016` 上，新引擎与原 `step_rules.py`（v2）＋`step6_atoms.py`（蘸漆笔头点、标记笔框）的事件逐条一致（12个检查项、起止时间、目标、计数、完成状态），写成测试 `tests/test_recognition_engine.py`（本机有画面信息时运行）。两个旧脚本及其测试已删除，测试断言移植到 `tests/test_recognition_primitives.py`；原配置文件标注已被取代、保留作历史记录。
+- 演示配置缩成工艺、绑定、画面信息目录与开发信任；节点、名称、要画的框（即识别用到的对象）都从工艺取。`render_sop_video.py` 改用同一原语与工位绑定。
 
 ## YOLO11n小样本试训
 

@@ -8,10 +8,7 @@ from pathlib import Path
 
 from build_pen_keypoint_dataset import build
 from pen_keypoints import group_instances, pen_box, read_points, tip_in_region, tip_on_box, yolo_pose_line
-from step6_atoms import detect, load_rules
 
-ROOT = Path(__file__).resolve().parents[1]
-CAN = [100, 100, 200, 200]
 
 
 def write_csv(path, rows, header=False):
@@ -116,31 +113,6 @@ class TipFactTests(unittest.TestCase):
     def test_tip_on_box(self):
         self.assertTrue(tip_on_box(self.pen(0, 5, 5), [0, 0, 10, 10], .5))
         self.assertFalse(tip_on_box(self.pen(0, 15, 5), [0, 0, 10, 10], .5))
-
-    def test_step6_pen_tip_mode_uses_keypoints_and_unknown_frames(self):
-        rules = {**load_rules(ROOT / 'config/step6_atom_rules.v1.json'), 'evidence': 'pen_tip'}
-        frames = [{'source_time_s': k / 10, 'predictions': [{'class_name': 'red_paint_can', 'confidence': .9,
-                                                             'bbox_xyxy': CAN}]} for k in range(8)]
-        hidden = {'cls': 1, 'box_conf': .9, 'tip': [150, 120, .9], 'tail': [170, 40, .9], 'box': [140, 30, 180, 125]}
-        rim = {**hidden, 'cls': 0}
-        pens = [rim, rim, hidden, hidden, rim, rim, rim, rim]
-        keypoints = {round(k / 10, 3): {'pen': pen} for k, pen in enumerate(pens)}
-        events, _ = detect(frames, rules, 'v', pen_keypoints=keypoints)
-        dips = [e for e in events if e.label == 14]
-        self.assertEqual([(e.start_s, e.completed) for e in dips], [(0.2, True)])
-        with self.assertRaisesRegex(ValueError, 'pen-keypoints'):
-            detect(frames, rules, 'v')
-
-    def test_hidden_tip_on_rim_counts_within_margin(self):
-        from step6_atoms import dip_fact_tip
-        rules = load_rules(ROOT / 'config/step6_atom_rules.v1.json')
-        preds = [{'class_name': 'red_paint_can', 'confidence': .9, 'bbox_xyxy': CAN}]
-        rim = {'cls': 1, 'box_conf': .9, 'tip': [150, 96, .9]}
-        self.assertTrue(dip_fact_tip(preds, rim, rules))
-        far = {'cls': 1, 'box_conf': .9, 'tip': [150, 80, .9]}
-        self.assertFalse(dip_fact_tip(preds, far, rules))
-        no_margin = {**rules, 'keypoints': {**rules['keypoints'], 'rimMarginRatio': 0}}
-        self.assertFalse(dip_fact_tip(preds, rim, no_margin))
 
 
 if __name__ == '__main__':

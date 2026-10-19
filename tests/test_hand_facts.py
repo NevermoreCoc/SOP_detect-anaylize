@@ -1,11 +1,8 @@
 """Hand geometry facts on synthetic landmarks (no MediaPipe)."""
 import unittest
-from pathlib import Path
 
 from hand_facts import box_distance, frame_hands, grip_point, holding_hand, pen_ends
-from step6_atoms import hand_fact, load_rules
 
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def hand_at(x, y):
@@ -37,15 +34,6 @@ class HandFactTests(unittest.TestCase):
     def test_frame_hands_scales_normalized_points(self):
         record = {'hands': [{'landmarks': [[.5, .25]] * 21}]}
         self.assertEqual(frame_hands(record, 544, 960)[0][0], (272.0, 240.0))
-
-    def test_step6_hand_fact_reports_held_pen(self):
-        rules = load_rules(ROOT / 'config/step6_atom_rules.v1.json')
-        preds = [{'class_name': 'paint_pen', 'confidence': .9, 'bbox_xyxy': [100, 100, 140, 200]}]
-        record = {'hands': [{'landmarks': [[x / 544, y / 960] for x, y in hand_at(120, 110)]}]}
-        fact = hand_fact(preds, record, rules, (544, 960))
-        self.assertTrue(fact['pen_held'])
-        self.assertEqual(hand_fact(preds, None, rules, (544, 960)), {'hands': None})
-        self.assertIsNone(hand_fact([], record, rules, (544, 960))['pen_held'])
 
 
 if __name__ == '__main__':

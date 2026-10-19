@@ -703,9 +703,10 @@ def compile_recipe(recipe, binding, atoms):
 
 def recipe_errors(recipe, binding, atoms):
     errors = []
-    if recipe.get('schemaVersion') != 'sop.recipe.v2':
+    # v3 recipes / v2 bindings add recognition configuration, which recognition_engine validates.
+    if recipe.get('schemaVersion') not in ('sop.recipe.v2', 'sop.recipe.v3'):
         errors.append('不支持的工艺格式')
-    if binding.get('schemaVersion') != 'sop.binding.v1':
+    if binding.get('schemaVersion') not in ('sop.binding.v1', 'sop.binding.v2'):
         errors.append('不支持的工位绑定格式')
     if not recipe.get('id') or type(recipe.get('version')) is not int:
         errors.append('工艺标识或版本缺失')

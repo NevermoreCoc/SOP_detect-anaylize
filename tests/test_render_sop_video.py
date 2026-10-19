@@ -1,10 +1,14 @@
 """Layout helpers of the review video renderer (no video decoding)."""
+import json
 import unittest
 
 import numpy as np
 
-from render_sop_video import active, lane_spans, recognized_step, relevant, sample_at
+from project_config import ROOT
+from render_sop_video import active, lane_spans, recognized_step, relevant, sample_at, step6_facts
 from sop_analysis import Event
+
+BINDING = json.loads((ROOT / 'prototype_sop/bindings/oil-tank-station40.json').read_text(encoding='utf-8'))
 
 
 class RenderHelperTests(unittest.TestCase):
@@ -32,10 +36,16 @@ class RenderHelperTests(unittest.TestCase):
         self.assertIsNone(recognized_step(events, 2.5))
 
     def test_only_step_objects_are_drawn(self):
-        rules = {'classes': {'pen': 'paint_pen', 'can': 'red_paint_can', 'indicator': 'level_indicator',
-                             'couplings': ['coupling_with_plug_and_nut']}}
-        self.assertTrue(relevant({'class_name': 'paint_pen'}, rules))
-        self.assertFalse(relevant({'class_name': 'air_gun'}, rules))
+        self.assertTrue(relevant({'class_name': 'paint_pen'}, BINDING))
+        self.assertFalse(relevant({'class_name': 'air_gun'}, BINDING))
+
+    def test_step6_facts_use_binding_identity(self):
+        box = lambda name, b: {'class_name': name, 'confidence': .9, 'bbox_xyxy': b}
+        scene = [box('level_indicator', [10, 300, 40, 330]), box('coupling_with_plug_and_nut', [30, 250, 60, 280]),
+                 box('coupling_with_plug_and_nut', [400, 250, 430, 280]), box('red_paint_can', [100, 100, 200, 200])]
+        in_mouth, touch, _ = step6_facts(scene + [box('paint_pen', [395, 240, 410, 260])], BINDING)
+        self.assertEqual((in_mouth, touch), (False, (True, 'coupling_B')))
+        self.assertEqual(step6_facts(scene[3:], BINDING)[:2], (None, (None, None)))
 
 
 if __name__ == '__main__':

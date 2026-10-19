@@ -38,6 +38,7 @@
 - `platform_api.py`：校验、判定、合成演示流和已保存资料适配；`serve.py` 只做本地路由。
 - `app.mjs`：同一编辑器和回放器加载任一工艺，支持拖拽、复制、组合、角色选择、数量／扭矩参数、前置关系与导入导出；校验与回放结果都来自后端。
 
+- 识别配置（2026-10-19）：油箱工艺 v4（`sop.recipe.v3`）的检查项带 `recognition`，用工艺 `objects` 中的逻辑对象描述怎么识别；工位绑定 v2（`sop.binding.v2`）给出模型、对象→检测类别、接头A/B身份规则与默认阈值。`recognition_engine.py`（项目根目录）校验并把画面信息直接转成观察，不经过整数标签和适配器。v2工艺／v1绑定（端盖示例）仍可用，没有识别配置。设计见 `docs/design/识别配置并入工艺_设计_20261019.md`。
 - `evidence_adapter.py`（项目根目录）：标签事件到观察的唯一转换，本页的已保存资料与演示视频共用；适配器标签可声明 `targetRole`，由工位绑定展开为观察的 `targetOptions`（2026-10-17）。
 
 观察事件字段：`source, start_s, end_s, action, subject, target, targetOptions, trusted, idle, completed, units, provider, measurement`。`targetOptions` 只说明可能在哪几个目标，用于归入检查项，不补齐位置覆盖。观察不携带工艺版本或轮次；运行实例固定工艺／绑定快照、证据来源与时间窗，来源不符或在窗外的证据不会被采纳。`units` 为单次观察明确完成的累计数，多个片段或多个来源不相加；同一动作同一目标的重叠证据合并为一次发生。

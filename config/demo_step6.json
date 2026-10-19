@@ -5,89 +5,33 @@
   "scale": 1.5,
   "recipe": "prototype_sop/recipes/oil-tank.json",
   "binding": "prototype_sop/bindings/oil-tank-station40.json",
-  "adapter": "config/adapters/oil_tank_labels.v1.json",
+  "facts": "outputs/facts_full_cycle_20261016",
+  "developmentTrust": [
+    "dip"
+  ],
+  "developmentTrustNote": "开发演示临时信任蘸漆（笔头关键点v2，本录像训练回看），画面标“开发信任 · 未验收”；其余检查项为候选。节点、名称、要画的框都来自工艺与工位绑定，识别由 recognition_engine 执行，状态由 sop_kernel 判定。",
+  "idleText": "—",
+  "note": "开发演示 · 非验收结果｜工步状态由平台判定内核给出",
   "cycleStartObserved": false,
   "cycleStartNote": "只截取工步6区间，之前的紧固等前置可能发生在窗口外，按未观测处理。",
-  "detections": "outputs/paint_action_review_20261014_01/detections/detections.jsonl",
-  "penKeypoints": "outputs/pen_keypoints_v2_20261016/pen_keypoints.jsonl",
-  "rulesConfig": "config/step6_atom_rules.v1.json",
-  "sources": [
-    {
-      "path": "outputs/step6_atoms_tip_v2_20261016/events.csv",
-      "labels": [
-        14
-      ],
-      "trusted": true,
-      "note": "笔头关键点v2判蘸漆（本录像训练回看）"
-    },
-    {
-      "path": "outputs/step6_atoms_dev_20261016/events.csv",
-      "labels": [
-        11,
-        12
-      ],
-      "trusted": false,
-      "note": "笔框接触目标的标记框架，候选等级"
-    }
-  ],
-  "trustNote": "trusted 是本次开发演示对证据来源的选择：true 的证据由判定内核计入完成，false 的只作候选。工步状态全部由 sop_kernel 按工艺与工位绑定判定，渲染脚本不做判断。",
   "nodes": [
     {
-      "check": "dip",
-      "name": "6 蘸漆",
-      "banner": "工步6 · 蘸漆",
-      "objects": [
-        "paint_pen",
-        "red_paint_can"
-      ],
-      "showPen": true,
-      "showCount": true
+      "check": "dip"
     },
     {
       "check": "mark-couplings",
-      "name": "6 接头A标记",
       "target": "coupling_A",
-      "banner": "工步6 · 接头作紧固标识",
-      "objects": [
-        "paint_pen",
-        "coupling_with_plug_and_nut",
-        "coupling_with_plug"
-      ],
-      "showPen": true,
-      "showTarget": true
+      "name": "6 接头A标记"
     },
     {
       "check": "mark-couplings",
-      "name": "6 接头B标记",
       "target": "coupling_B",
-      "banner": "工步6 · 接头作紧固标识",
-      "objects": [
-        "paint_pen",
-        "coupling_with_plug_and_nut",
-        "coupling_with_plug"
-      ],
-      "showPen": true,
-      "showTarget": true
+      "name": "6 接头B标记"
     },
     {
       "check": "mark-indicator",
-      "name": "6 指示器标记",
       "target": "indicator",
-      "banner": "工步6 · 指示器作紧固标识",
-      "objects": [
-        "paint_pen",
-        "level_indicator"
-      ],
-      "showPen": true
+      "name": "6 指示器标记"
     }
-  ],
-  "objectNames": {
-    "paint_pen": "油漆笔",
-    "red_paint_can": "红色油漆罐",
-    "coupling_with_plug_and_nut": "接头",
-    "coupling_with_plug": "接头",
-    "level_indicator": "油位指示器"
-  },
-  "idleText": "—",
-  "note": "开发演示 · 非验收结果｜工步状态由平台判定内核给出"
+  ]
 }

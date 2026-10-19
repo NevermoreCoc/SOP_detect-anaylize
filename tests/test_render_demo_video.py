@@ -1,48 +1,52 @@
-"""Demo node states come from the kernel; the renderer only maps them to display states (no video)."""
+"""Demo nodes come from the recipe and their states from the kernel; the renderer only maps them (no video)."""
+import json
 import unittest
 
-from render_demo_video import banner_text, build_run, current, judge, node_states, node_thumb_source
-from sop_analysis import Event
+from project_config import ROOT
+from render_demo_video import banner_text, build_run, current, judge, node_info, node_states, node_thumb_source
 
-ATOMS = {'tool.dip': {'name': '蘸取'}, 'surface.mark': {'name': '作标记'}, 'inspect.orbit': {'name': '环绕检查'}}
-RECIPE = {'schemaVersion': 'sop.recipe.v2', 'id': 'r', 'version': 1, 'roles': {
-    'can': '罐', 'couplings': '接头', 'indicator': '指示器', 'body': '本体'}, 'cards': [{'id': 'c', 'title': '6', 'checks': [
-        {'id': 'orbit', 'atom': 'inspect.orbit', 'subject': 'hand', 'targets': 'body',
-         'requirement': {'type': 'count', 'count': 2}},
-        {'id': 'dip', 'atom': 'tool.dip', 'subject': 'pen', 'targets': 'can', 'requirement': {'type': 'count', 'count': 1}},
-        {'id': 'mark-c', 'atom': 'surface.mark', 'subject': 'marker', 'targets': 'couplings',
-         'requirement': {'type': 'coverage'}, 'requires': [{'from': ['dip'], 'scope': 'all'}]},
-        {'id': 'mark-i', 'atom': 'surface.mark', 'subject': 'marker', 'targets': 'indicator',
-         'requirement': {'type': 'coverage'}, 'evidenceSources': ['manual']}]}]}
-BINDING = {'schemaVersion': 'sop.binding.v1', 'id': 'b', 'version': 1, 'recipeId': 'r',
-           'sources': [{'id': 'cam'}], 'roles': {'can': ['can'], 'couplings': ['A', 'B'], 'indicator': ['I'],
-                                                'body': ['tank']},
-           'targetNames': {'B': '接头B'}}
-ADAPTER = {'evidenceLevel': 'as_reported', 'idleLabels': [], 'labels': {
-    '14': {'action': 'tool.dip', 'subject': 'pen', 'targetRole': 'can'},
-    '11': {'action': 'surface.mark', 'subject': 'marker', 'targetRole': 'couplings'},
-    '12': {'action': 'surface.mark', 'subject': 'marker', 'targetRole': 'indicator'}}}
+RECIPE = json.loads((ROOT / 'prototype_sop/recipes/oil-tank.json').read_text(encoding='utf-8'))
+BINDING = json.loads((ROOT / 'prototype_sop/bindings/oil-tank-station40.json').read_text(encoding='utf-8'))
+ATOMS = json.loads((ROOT / 'config/atoms/library.v1.json').read_text(encoding='utf-8'))['atoms']
+SOURCE = BINDING['sources'][0]['id']
 SPEC = {'start_s': 0, 'end_s': 10, 'cycleStartObserved': True,
-        'sources': [{'path': 'a', 'labels': [14], 'trusted': True}, {'path': 'b', 'labels': [11, 12], 'trusted': False}],
-        'nodes': [{'check': 'dip', 'name': '蘸漆', 'banner': '工步6 · 蘸漆', 'showCount': True},
-                  {'check': 'mark-c', 'name': '接头B', 'target': 'B', 'banner': '工步6 · 接头标记', 'showTarget': True},
-                  {'check': 'mark-i', 'name': '指示器'}, {'check': 'orbit', 'name': '两圈'}]}
-EVENTS = [[Event('v', 1, 2, 14, status='candidate', completed_units=1, completed=True)],
-          [Event('v', 3, 4, 11, status='candidate', target_id='B'), Event('v', 3.5, 6.5, 11, status='candidate'),
-           Event('v', 7, 8, 12, status='candidate')]]
+        'nodes': [{'check': 'dip'}, {'check': 'mark-couplings', 'target': 'coupling_B', 'name': '6 接头B标记'},
+                  {'check': 'mark-indicator'}, {'check': 'inspect-body'}]}
+
+
+def obs(id, check, start, end, target=None, options=(), trusted=False, units=None, completed=None):
+    c = next(c for card in RECIPE['cards'] for c in card['checks'] if c['id'] == check)
+    return {'id': id, 'check': check, 'source': SOURCE, 'start_s': start, 'end_s': end, 'action': c['atom'],
+            'subject': c['subject'], 'target': target, 'targetOptions': list(options), 'trusted': trusted,
+            'status': 'development' if trusted else 'candidate', 'units': units, 'completed': completed}
+
+
+OBSERVATIONS = [obs('d1', 'dip', 1, 2, 'paint_can', trusted=True, units=1, completed=True),
+                obs('m1', 'mark-couplings', 3, 4, 'coupling_B'),
+                obs('m2', 'mark-couplings', 3.5, 6.5, options=('coupling_A', 'coupling_B')),
+                obs('i1', 'mark-indicator', 7, 8, 'indicator')]
 
 
 def states_at(run, t):
-    return node_states(SPEC, run, judge(run, t), t)
+    return node_states(run, judge(run, t), t)
 
 
 class DemoStateTests(unittest.TestCase):
     def setUp(self):
-        self.run = build_run(SPEC, RECIPE, BINDING, ADAPTER, ATOMS, EVENTS)
+        self.run = build_run(SPEC, RECIPE, BINDING, ATOMS, OBSERVATIONS)
+
+    def test_nodes_and_display_come_from_the_recipe(self):
+        info = node_info(RECIPE, BINDING)
+        self.assertEqual(info['tighten-indicator']['name'], '4b 紧固指示器')
+        self.assertEqual(info['tighten-indicator']['objects'], ['wrench', 'indicatorHead', 'indicator', 'tank'])
+        self.assertTrue(info['dip']['showPen'] and info['dip']['showCount'])
+        self.assertTrue(info['mark-couplings']['showTarget'])
+        all_nodes = build_run({**SPEC, 'nodes': []}, RECIPE, BINDING, ATOMS, OBSERVATIONS)['nodes']
+        self.assertEqual(len(all_nodes), 13)
 
     def test_kernel_attributes_every_observation(self):
-        self.assertEqual(sorted(self.run['step'].values()), ['dip', 'mark-c', 'mark-c', 'mark-i'])
-        self.assertEqual(self.run['recognizable'], {'dip', 'mark-c', 'mark-i'})
+        self.assertEqual(self.run['step'], {'d1': 'dip', 'm1': 'mark-couplings', 'm2': 'mark-couplings',
+                                            'i1': 'mark-indicator'})
 
     def test_progression(self):
         self.assertEqual(states_at(self.run, 0.5), ['idle', 'idle', 'manual', 'unsupported'])
@@ -52,30 +56,29 @@ class DemoStateTests(unittest.TestCase):
         self.assertEqual(states_at(self.run, 9), ['done', 'candidate', 'manual', 'unsupported'])
 
     def test_untrusted_dip_is_not_done(self):
-        spec = {**SPEC, 'sources': [{**SPEC['sources'][0], 'trusted': False}, SPEC['sources'][1]]}
-        run = build_run(spec, RECIPE, BINDING, ADAPTER, ATOMS, EVENTS)
-        self.assertEqual(node_states(spec, run, judge(run, 9), 9)[0], 'candidate')
+        observations = [{**OBSERVATIONS[0], 'trusted': False, 'status': 'candidate'}] + OBSERVATIONS[1:]
+        run = build_run(SPEC, RECIPE, BINDING, ATOMS, observations)
+        self.assertEqual(states_at(run, 9)[0], 'candidate')
 
     def test_banner_and_current(self):
-        o, node = current(SPEC, self.run, 3.7)
+        o, node = current(self.run, 3.7)
         self.assertEqual(banner_text(node, o, BINDING['targetNames']), '工步6 · 接头标记 · 接头B')
-        o, node = current(SPEC, self.run, 5)
+        o, node = current(self.run, 5)
         self.assertEqual(banner_text(node, o, BINDING['targetNames']), '工步6 · 接头标记 · 位置未知')
-        o, node = current(SPEC, self.run, 1.5)
+        o, node = current(self.run, 1.5)
         self.assertEqual(banner_text(node, o, {}), '工步6 · 蘸漆（第1次）')
-        self.assertIsNone(current(SPEC, self.run, 2.5))
+        self.assertIsNone(current(self.run, 2.5))
 
     def test_thumbnail_follows_longest_finished_observation(self):
-        node = {'check': 'mark-c'}
-        captured = {o['id']: None for o in self.run['observations']}
-        self.assertEqual(node_thumb_source(node, self.run, 4.5, captured)['start_s'], 3)
-        self.assertEqual(node_thumb_source(node, self.run, 7, captured)['start_s'], 3.5)
+        node = {'check': 'mark-couplings'}
+        captured = {o['id']: None for o in OBSERVATIONS}
+        self.assertEqual(node_thumb_source(node, self.run, 4.5, captured)['id'], 'm1')
+        self.assertEqual(node_thumb_source(node, self.run, 7, captured)['id'], 'm2')
         self.assertIsNone(node_thumb_source(node, self.run, 7, {}))
 
     def test_unknown_check_is_rejected(self):
-        spec = {**SPEC, 'nodes': [{'check': 'nope', 'name': 'x'}]}
         with self.assertRaisesRegex(ValueError, '不存在的检查项'):
-            build_run(spec, RECIPE, BINDING, ADAPTER, ATOMS, EVENTS)
+            build_run({**SPEC, 'nodes': [{'check': 'nope'}]}, RECIPE, BINDING, ATOMS, OBSERVATIONS)
 
 
 if __name__ == '__main__':

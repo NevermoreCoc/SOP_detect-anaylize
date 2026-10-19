@@ -1,0 +1,142 @@
+"""Frame primitives and run segmentation on synthetic boxes (not detector accuracy).
+
+Ported from the step_rules / step6_atoms tests when those scripts were
+replaced by recognition_engine (2026-10-19); same semantics.
+"""
+import unittest
+
+from recognition_primitives import Frame, contact, held, identities, in_region, not_held, runs
+
+OBJECTS = {
+    'wrench': {'model': 'parts', 'classes': ['torque_wrench']},
+    'indicatorHead': {'model': 'heads', 'classes': ['wrench_head_indicator']},
+    'indicator': {'model': 'parts', 'classes': ['level_indicator']},
+    'coupling': {'model': 'parts', 'classes': ['coupling_with_plug_and_nut'], 'instances': 'multiple'},
+    'pad': {'model': 'parts', 'classes': ['cleaning_pad']},
+    'seal': {'model': 'parts', 'classes': ['tank_o_ring']},
+    'pen': {'model': 'parts', 'classes': ['paint_pen'], 'keypoints': 'pens'},
+    'can': {'model': 'parts', 'classes': ['red_paint_can']},
+}
+WRENCH, CAN = [100, 100, 200, 140], [100, 100, 200, 200]
+INDICATOR, NEAR, FAR = [10, 300, 40, 330], [30, 250, 60, 280], [400, 250, 430, 280]
+
+
+def box(name, bbox, conf=.9):
+    return {'class_name': name, 'confidence': conf, 'bbox_xyxy': bbox}
+
+
+def frame(*preds, grips=(), heads=(), pen=False):
+    keypoints = {} if pen is False else {'pens': pen}
+    return Frame(0, {'parts': list(preds), 'heads': list(heads)}, list(grips), keypoints, OBJECTS)
+
+
+class HeldTests(unittest.TestCase):
+    def test_held_requires_grip_on_object(self):
+        p = {'allOf': ['wrench']}
+        self.assertTrue(held(p, frame(box('torque_wrench', WRENCH), grips=[(150, 120)]), .25))
+        self.assertFalse(held(p, frame(box('torque_wrench', WRENCH), grips=[(500, 500)]), .25))
+        self.assertIsNone(held(p, frame(grips=[(150, 120)]), .25))
+        self.assertIsNone(held(p, frame(box('torque_wrench', WRENCH)), .25))
+
+    def test_any_of_and_not_held_separate_cleaning_from_install(self):
+        preds = [box('cleaning_pad', [300, 300, 360, 340]), box('tank_o_ring', [380, 300, 440, 360])]
+        both = [(330, 320), (410, 330)]
+        self.assertTrue(held({'allOf': ['pad', 'seal']}, frame(*preds, grips=both), .25))
+        self.assertFalse(not_held({'objects': ['pad']}, frame(*preds, grips=both), .25))
+        self.assertTrue(not_held({'objects': ['pad']}, frame(*preds, grips=[(410, 330)]), .25))
+        self.assertTrue(held({'anyOf': ['pad', 'wrench']}, frame(*preds, grips=[(330, 320)]), .25))
+
+    def test_single_instance_object_uses_most_confident_box(self):
+        f = frame(box('torque_wrench', [400, 400, 500, 440], .95), box('torque_wrench', WRENCH, .5), grips=[(150, 120)])
+        self.assertFalse(held({'allOf': ['wrench']}, f, .25))
+
+
+class ContactTests(unittest.TestCase):
+    def test_contact_from_wrench_head(self):
+        p = {'from': ['indicatorHead'], 'to': ['indicator']}
+        head = box('wrench_head_indicator', [180, 130, 210, 160])
+        self.assertTrue(contact(p, frame(box('level_indicator', [200, 150, 240, 200]), heads=[head]), .5)[0])
+        apart = box('wrench_head_indicator', [100, 100, 120, 120])
+        self.assertFalse(contact(p, frame(box('level_indicator', [200, 150, 240, 200]), heads=[apart]), .5)[0])
+        self.assertIsNone(contact(p, frame(box('level_indicator', [200, 150, 240, 200])), .5)[0])
+        self.assertIsNone(contact(p, frame(heads=[head]), .5)[0])
+
+    def test_absent_target_policy(self):
+        pen = box('paint_pen', [395, 240, 410, 260])
+        self.assertIsNone(contact({'from': ['pen'], 'to': ['coupling']}, frame(pen), .5)[0])
+        self.assertFalse(contact({'from': ['pen'], 'to': ['coupling'], 'absentTarget': 'notTouching'}, frame(pen), .5)[0])
+
+    def test_hits_and_overlap_area(self):
+        state, hits, area = contact({'from': ['pen'], 'to': ['coupling']},
+                                    frame(box('paint_pen', [395, 240, 410, 260]), box('coupling_with_plug_and_nut', FAR),
+                                          box('coupling_with_plug_and_nut', NEAR)), .5)
+        self.assertTrue(state)
+        self.assertEqual(hits, [('coupling', FAR)])
+        self.assertEqual(area, 10 * 10)
+
+    def test_tip_contact_uses_keypoints(self):
+        p = {'from': ['pen'], 'to': ['coupling'], 'point': 'tip'}
+        tip = {'cls': 0, 'box_conf': .9, 'tip': [410, 260, .9]}
+        self.assertTrue(contact(p, frame(box('coupling_with_plug_and_nut', FAR), pen=tip), .5)[0])
+        self.assertIsNone(contact(p, frame(box('coupling_with_plug_and_nut', FAR)), .5)[0])
+        self.assertIsNone(contact(p, frame(box('coupling_with_plug_and_nut', FAR), pen={**tip, 'box_conf': .2}), .5)[0])
+
+
+class RegionTests(unittest.TestCase):
+    MOUTH = {'subject': 'pen', 'region': {'of': 'can', 'part': 'upperHalf'}}
+
+    def test_region_is_can_mouth_not_whole_can(self):
+        self.assertTrue(in_region(self.MOUTH, frame(box('red_paint_can', CAN), box('paint_pen', [150, 60, 170, 130])), .5))
+        self.assertFalse(in_region(self.MOUTH, frame(box('red_paint_can', CAN), box('paint_pen', [150, 160, 170, 190])), .5))
+        self.assertIsNone(in_region(self.MOUTH, frame(box('red_paint_can', CAN)), .5))
+
+    def test_hidden_tip_in_mouth_is_dip_visible_tip_is_not(self):
+        p = {'subject': 'pen', 'point': 'hiddenTip', 'region': {'of': 'can', 'part': 'upperHalf', 'rimMargin': .05}}
+        hidden = {'cls': 1, 'box_conf': .9, 'tip': [150, 120, .9]}
+        self.assertTrue(in_region(p, frame(box('red_paint_can', CAN), pen=hidden), .5))
+        self.assertFalse(in_region(p, frame(box('red_paint_can', CAN), pen={**hidden, 'cls': 0}), .5))
+        self.assertIsNone(in_region(p, frame(box('red_paint_can', CAN)), .5))   # no keypoint output: unknown
+        self.assertIsNone(in_region(p, frame(box('red_paint_can', CAN), pen=None), .5))
+
+    def test_hidden_tip_on_rim_counts_within_margin(self):
+        p = {'subject': 'pen', 'point': 'hiddenTip', 'region': {'of': 'can', 'part': 'upperHalf', 'rimMargin': .05}}
+        rim = {'cls': 1, 'box_conf': .9, 'tip': [150, 96, .9]}     # 4 px above the can, margin 5 px
+        self.assertTrue(in_region(p, frame(box('red_paint_can', CAN), pen=rim), .5))
+        far = {**rim, 'tip': [150, 80, .9]}
+        self.assertFalse(in_region(p, frame(box('red_paint_can', CAN), pen=far), .5))
+        no_margin = {**p, 'region': {**p['region'], 'rimMargin': 0}}
+        self.assertFalse(in_region(no_margin, frame(box('red_paint_can', CAN), pen=rim), .5))
+
+
+class IdentityAndRunTests(unittest.TestCase):
+    RULE = {'rule': 'nearer_to', 'reference': 'indicator', 'nearer': 'coupling_A', 'farther': 'coupling_B'}
+
+    def test_coupling_identity_needs_reference_and_both_couplings(self):
+        both = frame(box('level_indicator', INDICATOR), box('coupling_with_plug_and_nut', FAR),
+                     box('coupling_with_plug_and_nut', NEAR))
+        self.assertEqual(identities(both, 'coupling', self.RULE), {tuple(NEAR): 'coupling_A', tuple(FAR): 'coupling_B'})
+        self.assertEqual(identities(frame(box('coupling_with_plug_and_nut', FAR), box('coupling_with_plug_and_nut', NEAR)),
+                                    'coupling', self.RULE), {})
+        self.assertEqual(identities(frame(box('level_indicator', INDICATOR), box('coupling_with_plug_and_nut', FAR)),
+                                    'coupling', self.RULE), {})
+
+    def test_runs_reports_completeness(self):
+        self.assertEqual(runs([0, 1, 2, 3, 4], [False, True, True, False, False], 2), [(1, 3, True)])
+
+    def test_runs_jitter_and_unknown_frames(self):
+        pattern = lambda s: [{'o': False, 'i': True, '?': None}[c] for c in s]
+        count = lambda s: len(runs(list(range(len(s))), pattern(s), 2))
+        self.assertEqual(count('oooiooo'), 0)
+        self.assertEqual(count('ooiiiioiiiioo'), 1)
+        self.assertEqual(count('ooii????iioo'), 1)
+        self.assertEqual(count('ooi?ioo'), 0)
+        self.assertEqual(runs(list(range(6)), pattern('iiiioo'), 2), [(0, 4, False)])
+
+    def test_runs_max_unknown_closes_at_last_confirmed_frame(self):
+        states = [False, True, True, None, None, None, True]
+        self.assertEqual(runs(list(range(7)), states, 2), [(1, 7, False)])
+        self.assertEqual(runs(list(range(7)), states, 2, max_unknown=2), [(1, 3, False)])
+
+
+if __name__ == '__main__':
+    unittest.main()

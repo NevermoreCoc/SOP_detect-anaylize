@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 from project_config import ROOT
 from prototype_sop import platform_api
 from sop_analysis import read_events
-from step6_atoms import coupling_identities, dip_fact, load_rules, mark_fact
+from recognition_primitives import Frame, contact, identities, in_region
 
 PANEL_W, LANE_H = 470, 26
 FONT = next((f for f in ('C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/simhei.ttf') if Path(f).exists()), None)
@@ -84,12 +84,37 @@ def recognized_step(rule_events, t):
     return f'{STEP_TEXT[e.label]} · {TARGET_NAMES.get(e.target_id, e.target_id)}'
 
 
-def relevant(prediction, rules):
-    c = rules['classes']
-    return prediction['class_name'] in (c['pen'], c['can'], c['indicator'], *c['couplings'])
+STEP6_OBJECTS = ('pen', 'paintCan', 'coupling', 'indicator')
 
 
-def draw_frame(frame, t, sample, rules, names, lanes, series, start_s, end_s, font, small, big=None, pen=None):
+def classes_of(binding, obj):
+    return binding['objects'][obj]['classes']
+
+
+def relevant(prediction, binding):
+    return any(prediction['class_name'] in classes_of(binding, obj) for obj in STEP6_OBJECTS)
+
+
+def step6_facts(predictions, binding):
+    """(pen in can mouth, (touching, target)) by the same primitives the recipe's recognition uses."""
+    model = binding['objects']['pen']['model']
+    frame = Frame(None, {model: predictions}, [], {}, binding['objects'])
+    in_mouth = in_region({'subject': 'pen', 'region': {'of': 'paintCan', 'part': 'upperHalf'}}, frame, 0)
+    on_coupling, hits, _ = contact({'from': ['pen'], 'to': ['coupling'], 'absentTarget': 'notTouching'}, frame, 0)
+    on_indicator, _, _ = contact({'from': ['pen'], 'to': ['indicator'], 'absentTarget': 'notTouching'}, frame, 0)
+    named = identities(frame, 'coupling', binding['identity']['coupling'])
+    if on_coupling is None or (on_coupling and on_indicator):
+        touch = (None, None)
+    elif on_indicator:
+        touch = (True, 'indicator')
+    elif on_coupling:
+        touch = (True, named.get(tuple(hits[0][1])) if len(hits) == 1 else None)
+    else:
+        touch = (False, None)
+    return in_mouth, touch, named
+
+
+def draw_frame(frame, t, sample, binding, names, lanes, series, start_s, end_s, font, small, big=None, pen=None):
     h, w = frame.shape[:2]
     canvas = Image.new('RGB', (w + PANEL_W, h), (250, 250, 252))
     canvas.paste(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), (0, 0))
@@ -97,27 +122,26 @@ def draw_frame(frame, t, sample, rules, names, lanes, series, start_s, end_s, fo
     facts = None
     if sample is not None:
         preds = sample['predictions']
-        identities = {tuple(box): name for box, name in coupling_identities(preds, rules)}
-        in_mouth = dip_fact(preds, rules)
-        facts = (in_mouth, mark_fact(preds, rules))
+        in_mouth, touch, named = step6_facts(preds, binding)
+        facts = (in_mouth, touch)
         can = next((p['bbox_xyxy'] for p in sorted(preds, key=lambda p: -p['confidence'])
-                    if p['class_name'] == rules['classes']['can']), None)
+                    if p['class_name'] in classes_of(binding, 'paintCan')), None)
         if can:
             mouth = [can[0], can[1], can[2], (can[1] + can[3]) / 2]
             d.rectangle(mouth, outline=(255, 210, 0), width=3)
-        for p in (p for p in preds if relevant(p, rules)):
+        for p in (p for p in preds if relevant(p, binding)):
             x0, y0, x1, y1 = p['bbox_xyxy']
             color = (180, 180, 180)
-            if p['class_name'] == rules['classes']['pen']:
+            if p['class_name'] in classes_of(binding, 'pen'):
                 color = (40, 200, 90) if in_mouth else (255, 255, 255)
-            elif p['class_name'] in rules['classes']['couplings']:
+            elif p['class_name'] in classes_of(binding, 'coupling'):
                 color = (245, 145, 30)
-            elif p['class_name'] == rules['classes']['indicator']:
+            elif p['class_name'] in classes_of(binding, 'indicator'):
                 color = (200, 90, 200)
             d.rectangle([x0, y0, x1, y1], outline=color, width=2)
             label = names.get(p['class_name'], p['class_name'])
-            if tuple(p['bbox_xyxy']) in identities:
-                label += ' ' + TARGET_NAMES[identities[tuple(p['bbox_xyxy'])]]
+            if tuple(p['bbox_xyxy']) in named:
+                label += ' ' + TARGET_NAMES[named[tuple(p['bbox_xyxy'])]]
             d.text((x0 + 2, max(0, y0 - 18)), f'{label} {p["confidence"]:.2f}', fill=color, font=small,
                    stroke_width=2, stroke_fill=(0, 0, 0))
     if pen is not None:
@@ -143,7 +167,7 @@ def draw_frame(frame, t, sample, rules, names, lanes, series, start_s, end_s, fo
     y += 30
     if facts:
         state = {True: '是', False: '否', None: '未检测到笔或罐'}[facts[0]]
-        on, kind, ident = facts[1]
+        on, ident = facts[1]
         touch = '否' if on is False else ('无法判断' if on is None else TARGET_NAMES.get(ident, '位置未知'))
         d.text((x, y), f'笔框伸进罐口（旧判据）：{state}', fill=(40, 120, 70) if facts[0] else (60, 60, 60), font=small)
         d.text((x, y + 24), f'笔框接触目标：{touch}', fill=(60, 60, 60), font=small)
@@ -192,7 +216,7 @@ def draw_frame(frame, t, sample, rules, names, lanes, series, start_s, end_s, fo
 
 
 def render(args):
-    rules = load_rules(args.rules)
+    binding = json.loads(args.binding.read_text(encoding='utf-8'))
     samples = sorted((json.loads(l) for l in args.detections.read_text(encoding='utf-8').splitlines() if l.strip()),
                      key=lambda s: s['source_time_s'])
     times = np.array([s['source_time_s'] for s in samples])
@@ -241,7 +265,7 @@ def render(args):
             # MediaPipe hand skeleton, tracked over consecutive frames (display only).
             hands.draw_landmarks(frame, hands.process_frame(frame))
         pen = sample_at(kp_list, kp_times, t, hold) if len(kp_times) else None
-        image = draw_frame(frame, t, sample_at(samples, times, t, hold), rules, class_names(), lanes, series,
+        image = draw_frame(frame, t, sample_at(samples, times, t, hold), binding, class_names(), lanes, series,
                            args.start, args.end, font, small, big, pen)
         for writer in writers:
             writer.write(image)
@@ -263,8 +287,9 @@ def main():
     parser.add_argument('--rules-events', type=Path, default=ROOT / 'outputs/step6_atoms_dev_20261016/events.csv')
     parser.add_argument('--lstm-events', type=Path,
                         default=ROOT / 'outputs/paint_temporal_trial_20261014_01/candidate_events.csv')
-    parser.add_argument('--rules', type=Path, default=ROOT / 'config/step6_atom_rules.v1.json')
-    parser.add_argument('--rules-note', default='step6_atoms：罐口进出过程、接头身份', help='规则候选泳道说明')
+    parser.add_argument('--binding', type=Path, default=ROOT / 'prototype_sop/bindings/oil-tank-station40.json',
+                        help='工位绑定：对象到检测类别、接头A/B身份规则')
+    parser.add_argument('--rules-note', default='识别配置：罐口进出过程、接头身份', help='规则候选泳道说明')
     parser.add_argument('--pen-keypoints', type=Path, help='笔头关键点预测，给出时画笔头／笔尾')
     parser.add_argument('--start', type=float, default=310)
     parser.add_argument('--end', type=float, default=355)

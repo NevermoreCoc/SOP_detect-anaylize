@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "sop.recognition_primitives.v1",
+  "version": 1,
+  "note": "识别原语：逐帧三值判断（成立／不成立／未知）与检查项层面的时序参数。实现只在 recognition_primitives.py / recognition_engine.py；本文件给出参数说明，供校验与前端生成表单。对象名一律是工艺里声明的逻辑对象，检测器类名只出现在工位绑定。",
+  "frame": {
+    "held": {
+      "name": "手拿着",
+      "description": "手的握持点（拇指尖与食指尖中点）落在物体框内或附近。逐帧没有手或没有该物体时为未知。",
+      "params": {
+        "anyOf": {"type": "objects", "description": "拿着其中任一即成立；这些物体都没检测到为未知"},
+        "allOf": {"type": "objects", "description": "逐个须被拿着；任一没检测到为未知、任一没拿着为不成立"}
+      },
+      "oneOf": [["anyOf"], ["allOf"]],
+      "needs": ["hands"]
+    },
+    "notHeld": {
+      "name": "手没拿着",
+      "description": "所列物体都没有被拿着；没检测到该物体视为没拿着。",
+      "params": {"objects": {"type": "objects"}},
+      "needs": ["hands"]
+    },
+    "contact": {
+      "name": "碰到",
+      "description": "from 的框（或笔头点）与 to 中任一物体的框相交。",
+      "params": {
+        "from": {"type": "objects"},
+        "to": {"type": "objects"},
+        "point": {"type": "enum", "values": ["box", "tip"], "default": "box",
+                  "description": "box：用 from 的检测框；tip：用 from 的关键点模型给出的笔头点"},
+        "absentTarget": {"type": "enum", "values": ["unknown", "notTouching"], "default": "unknown",
+                         "description": "to 一个都没检测到时：unknown 为未知；notTouching 为不成立（沿用工步6标记框架）"}
+      }
+    },
+    "inRegion": {
+      "name": "进入区域",
+      "description": "subject 的框或笔头点进入另一物体框的某一部分。",
+      "params": {
+        "subject": {"type": "object"},
+        "point": {"type": "enum", "values": ["box", "hiddenTip"], "default": "box",
+                  "description": "box：检测框相交；hiddenTip：关键点模型判笔头被遮挡且点落在区域内（没入）"},
+        "region": {"type": "region", "description": "{of: 物体, part: box|upperHalf, rimMargin: 0～0.5}；rimMargin 为区域上沿向上放宽的比例（按物体框高）"}
+      }
+    }
+  },
+  "check": {
+    "debounceFrames": {"type": "int", "min": 1, "description": "进入、离开都要连续这么多帧；默认取工位绑定 recognitionDefaults"},
+    "maxUnknownFrames": {"type": "int|null", "min": 0, "default": null, "description": "连续未知超过这么多帧就在最后确认处结束本段"},
+    "claimsCompletion": {"type": "bool", "default": true, "description": "完整进出的一段报告完成；false 只作出现提示（如标记框架）"},
+    "countUnits": {"type": "bool", "default": false, "description": "每段完整操作累计计数（第几次）"},
+    "exclusiveGroup": {"type": "string|null", "default": null, "description": "同组检查项同一帧最多成立一个；冲突处理见工艺 recognitionGroups"},
+    "target": {"type": "enum", "values": ["role", "contact"], "default": "role",
+               "description": "role：只知是检查项目标角色之一；contact：由被碰到的物体经工位绑定身份规则解析具体目标"},
+    "evidenceLevel": {"type": "enum", "values": ["candidate", "accepted"], "default": "candidate",
+                      "description": "accepted 必须附验收记录 acceptance.fingerprint，与当前识别配置和模型指纹一致"}
+  },
+  "groups": {
+    "onConflict": {"type": "enum", "values": ["largestContact", "unknown"],
+                   "description": "largestContact：接触面积最大者成立，其余不成立；unknown：同时成立时全部记为未知"}
+  },
+  "objectInstances": {
+    "single": "工位上只有一个：取置信度最高的一个框",
+    "multiple": "工位上有多个：使用全部检测框"
+  },
+  "identityRules": {
+    "single": "该物体只对应一个物理目标",
+    "nearer_to": "同帧两个该物体框与参照物都可见时，离参照物近的为 nearer，另一个为 farther；否则未知"
+  }
+}
