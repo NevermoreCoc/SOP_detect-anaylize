@@ -47,5 +47,5 @@
     "rimMarginRatio": 0.05,
     "rimNote": "笔头点在罐框上沿之上不超过罐高的该比例仍算在罐口（被遮挡的笔头点标在入罐处，即罐沿）。0.05由本录像320.1～320.2秒笔头点高出罐框上沿2～5像素而定，属开发调参。"
   },
-  "supersededBy": "2026-10-19：识别配置已并入 prototype_sop/recipes/oil-tank.json（v4 检查项 recognition）与 prototype_sop/bindings/oil-tank-station40.json（v2），由 recognition_engine.py 执行；step6_atoms.py 已删除，本文件仅作历史记录。"
+  "supersededBy": "2026-10-19：识别配置已并入 prototype_sop/recipes/oil-tank/v4.json（检查项 recognition）与 prototype_sop/bindings/oil-tank-station40-reference/ 下的工位绑定，由 recognition_engine.py 执行；step6_atoms.py 已删除，本文件仅作历史记录。"
 }

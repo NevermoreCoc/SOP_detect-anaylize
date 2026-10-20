@@ -1,16 +1,16 @@
 """Recipe-driven recognition: validation, observations, groups, and parity with the replaced scripts."""
 import copy
-import json
 import unittest
 
+import sop_configs
 from project_config import ROOT
 from recognition_engine import (build_frames, frame_state, load_facts, recognition_errors, recognition_fingerprint,
                                 recognize)
 from recognition_primitives import Frame
 from sop_analysis import read_events
 
-RECIPE = json.loads((ROOT / 'prototype_sop/recipes/oil-tank.json').read_text(encoding='utf-8'))
-BINDING = json.loads((ROOT / 'prototype_sop/bindings/oil-tank-station40.json').read_text(encoding='utf-8'))
+RECIPE = sop_configs.load('recipes', 'oil-tank', 4)
+BINDING = sop_configs.load('bindings', 'oil-tank-station40-reference', 3)
 FACTS = ROOT / 'outputs/facts_full_cycle_20261016'
 
 

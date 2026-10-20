@@ -1,0 +1,230 @@
+"""Local SOP platform service: configs, recordings, runs, replay data and manual confirmations.
+
+Judgment runs in sop_kernel and recognition in recognition_engine; this
+service only routes, queues runs on one background worker and serves the
+page. Single local user, no accounts (confirmations carry a typed name).
+
+    .\\.venv\\Scripts\\python.exe prototype_sop/server.py
+"""
+import argparse
+import json
+import queue
+import sys
+import threading
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+from fastapi import FastAPI, HTTPException, Request  # noqa: E402
+from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+
+import sop_configs  # noqa: E402
+import video_registry  # noqa: E402
+from extract_video_facts import extract  # noqa: E402
+from prototype_sop import platform_api, run_pipeline  # noqa: E402
+from prototype_sop.platform_store import Store, read_jsonl  # noqa: E402
+from recognition_engine import load_primitives, recognition_errors  # noqa: E402
+
+
+class Worker:
+    """Executes queued runs one at a time."""
+
+    def __init__(self, store, extractor):
+        self.store, self.extractor = store, extractor
+        self.queue, self.thread = queue.Queue(), None
+
+    def start(self):
+        self.thread = threading.Thread(target=self.loop, name='run-worker', daemon=True)
+        self.thread.start()
+
+    def submit(self, run_id):
+        self.queue.put(run_id)
+
+    def stop(self):
+        self.queue.put(None)
+
+    def loop(self):
+        while (run_id := self.queue.get()) is not None:
+            try:
+                run_pipeline.execute(self.store, run_id, self.extractor)
+            except Exception:   # already recorded on the run as failed
+                pass
+
+
+def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs.CONFIG_ROOT, extractor=extract,
+               start_worker=True):
+    store = store or Store()
+    worker = Worker(store, extractor)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        for r in store.list_runs():
+            if r['status'] in ('queued', 'running'):
+                store.update_run(r['id'], status='failed', error='服务重启，运行被中断，可以重试')
+        if start_worker:
+            worker.start()
+        yield
+        worker.stop()
+
+    app = FastAPI(title='SOP平台', lifespan=lifespan)
+    app.state.store, app.state.worker = store, worker
+
+    @app.exception_handler(ValueError)
+    async def bad_request(request, error):
+        return JSONResponse({'error': str(error)}, status_code=400)
+
+    @app.exception_handler(KeyError)
+    async def not_found(request, error):
+        return JSONResponse({'error': f'找不到：{error}'}, status_code=404)
+
+    async def body(request):
+        try:
+            data = await request.json()
+        except Exception:
+            raise ValueError('请求内容不是有效的 JSON')
+        if not isinstance(data, dict):
+            raise ValueError('请求内容必须是对象')
+        return data
+
+    # existing editor / synthetic replay ------------------------------------
+    @app.get('/api/library')
+    def library():
+        return platform_api.library()
+
+    @app.post('/api/validate')
+    async def validate(request: Request):
+        data = await body(request)
+        errors = platform_api.validate(data['recipe'], data['binding'])
+        warnings = []
+        if not errors:
+            errors, warnings = recognition_errors(data['recipe'], data['binding'])
+        return {'errors': errors, 'warnings': warnings}
+
+    @app.post('/api/evaluate')
+    async def evaluate(request: Request):
+        data = await body(request)
+        return platform_api.evaluate_run(data['recipe'], data['binding'], data['run'], data['observations'])
+
+    @app.post('/api/simulate')
+    async def simulate(request: Request):
+        data = await body(request)
+        return platform_api.simulate(data['recipe'], data['binding'], data.get('case', 'normal'))
+
+    @app.post('/api/reference')
+    async def reference(request: Request):
+        data = await body(request)
+        return platform_api.reference(data['binding'], data['mode'])
+
+    # configs and recordings -------------------------------------------------
+    @app.get('/api/recognition/primitives')
+    def primitives():
+        return load_primitives()
+
+    @app.get('/api/configs')
+    def catalog():
+        return sop_configs.catalog(configs)
+
+    @app.get('/api/configs/{kind}/{config_id}/{version}')
+    def config(kind: str, config_id: str, version: str):
+        return sop_configs.load(kind, config_id, None if version == 'latest' else int(version), configs)
+
+    @app.get('/api/videos')
+    def videos():
+        entries = video_registry.load_registry(registry)['videos']
+        return [{**v, 'preview': store.preview_path(v['sha256']).exists()} for v in entries]
+
+    @app.post('/api/videos')
+    async def register_video(request: Request):
+        data = await body(request)
+        sources = {s['id'] for b in sop_configs.catalog(configs)['bindings']
+                   for s in sop_configs.load('bindings', b['id'], None, configs).get('sources', [])}
+        if data.get('source') not in sources:
+            raise ValueError(f'来源须是已发布工位绑定中的相机：{sorted(sources)}')
+        return video_registry.register(data.get('path', ''), data['source'], data.get('by', ''), data.get('note', ''),
+                                       registry)
+
+    # runs ---------------------------------------------------------------------
+    @app.post('/api/runs')
+    async def create_run(request: Request):
+        data = await body(request)
+        run = run_pipeline.create_run(
+            store, data['recipeId'], data.get('recipeVersion'), data['bindingId'], data.get('bindingVersion'),
+            data['videoSha256'], data['start_s'], data['end_s'], data.get('developmentTrust', []),
+            data.get('cycleStartObserved', True), registry=registry, configs=configs)
+        worker.submit(run['id'])
+        return {'id': run['id']}
+
+    @app.get('/api/runs')
+    def runs():
+        return store.list_runs()
+
+    @app.get('/api/runs/{run_id}')
+    def run(run_id: str):
+        folder = store.run_dir(run_id)
+        judgment = folder / 'judgment.json'
+        return {'run': store.read_run(run_id),
+                'judgment': json.loads(judgment.read_text(encoding='utf-8')) if judgment.exists() else None}
+
+    @app.post('/api/runs/{run_id}/retry')
+    def retry(run_id: str):
+        if store.read_run(run_id)['status'] != 'failed':
+            raise ValueError('只有失败的运行可以重试')
+        store.update_run(run_id, status='queued', error=None)
+        worker.submit(run_id)
+        return {'id': run_id}
+
+    @app.get('/api/runs/{run_id}/video')
+    def video(run_id: str):
+        preview = store.preview_path(store.read_run(run_id)['video']['sha256'])
+        if not preview.exists():
+            raise HTTPException(404, '预览尚未生成')
+        return FileResponse(preview, media_type='video/webm')
+
+    @app.get('/api/runs/{run_id}/keyframes/{observation}.jpg')
+    def keyframe(run_id: str, observation: str):
+        path = store.run_dir(run_id) / 'keyframes' / f'{observation}.jpg'
+        if '/' in observation or '\\' in observation or not path.exists():
+            raise HTTPException(404, '没有该关键帧')
+        return FileResponse(path, media_type='image/jpeg')
+
+    @app.get('/api/runs/{run_id}/overlays')
+    def overlays(run_id: str):
+        path = store.run_dir(run_id) / 'overlays.json'
+        return FileResponse(path, media_type='application/json') if path.exists() else []
+
+    @app.get('/api/runs/{run_id}/confirmations')
+    def confirmations(run_id: str):
+        return read_jsonl(store.run_dir(run_id) / 'confirmations.jsonl')
+
+    @app.post('/api/runs/{run_id}/confirmations')
+    async def confirm(run_id: str, request: Request):
+        data = await body(request)
+        record, judgment = run_pipeline.add_confirmation(
+            store, run_id, data.get('check'), data.get('start_s'), data.get('end_s'), data.get('completed'),
+            data.get('by', ''), data.get('target') or None, data.get('note', ''))
+        return {'record': record, 'judgment': judgment}
+
+    @app.post('/api/runs/{run_id}/confirmations/{n}/revoke')
+    async def revoke(run_id: str, n: int, request: Request):
+        data = await body(request)
+        record, judgment = run_pipeline.revoke_confirmation(store, run_id, n, data.get('by', ''), data.get('reason', ''))
+        return {'record': record, 'judgment': judgment}
+
+    app.mount('/', StaticFiles(directory=HERE, html=True), name='page')
+    return app
+
+
+def main():
+    import uvicorn
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--port', type=int, default=8767)
+    args = parser.parse_args()
+    print(f'SOP 平台：http://127.0.0.1:{args.port}/', flush=True)
+    uvicorn.run(create_app(), host='127.0.0.1', port=args.port, log_level='warning')
+
+
+if __name__ == '__main__':
+    main()

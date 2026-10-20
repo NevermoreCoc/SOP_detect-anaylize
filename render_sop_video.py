@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+import sop_configs
 from project_config import ROOT
 from prototype_sop import platform_api
 from sop_analysis import read_events
@@ -56,8 +57,7 @@ def class_names():
 
 def status_series(start_s, end_s, step):
     """Kernel status of the step-6 card from the manual reference, every `step` seconds."""
-    recipe = json.loads((ROOT / 'prototype_sop/recipes/oil-tank.json').read_text(encoding='utf-8'))
-    binding = json.loads((ROOT / 'prototype_sop/bindings/oil-tank-station40.json').read_text(encoding='utf-8'))
+    recipe, binding = sop_configs.load('recipes', 'oil-tank'), sop_configs.load('bindings', 'oil-tank-station40-reference')
     stream = platform_api.reference(binding, 'manual_reference')
     series = []
     for t in np.arange(start_s, end_s + 1e-6, step):
@@ -287,7 +287,7 @@ def main():
     parser.add_argument('--rules-events', type=Path, default=ROOT / 'outputs/step6_atoms_dev_20261016/events.csv')
     parser.add_argument('--lstm-events', type=Path,
                         default=ROOT / 'outputs/paint_temporal_trial_20261014_01/candidate_events.csv')
-    parser.add_argument('--binding', type=Path, default=ROOT / 'prototype_sop/bindings/oil-tank-station40.json',
+    parser.add_argument('--binding', type=Path, default=ROOT / 'prototype_sop/bindings/oil-tank-station40-reference/v3.json',
                         help='工位绑定：对象到检测类别、接头A/B身份规则')
     parser.add_argument('--rules-note', default='识别配置：罐口进出过程、接头身份', help='规则候选泳道说明')
     parser.add_argument('--pen-keypoints', type=Path, help='笔头关键点预测，给出时画笔头／笔尾')

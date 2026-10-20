@@ -10,9 +10,10 @@ async function api(path,body){
 }
 const {atoms:ATOMS,subjects:SUBJECTS,version:LIBRARY_VERSION}=await api('/api/library');
 const labelOf=id=>ATOMS[id]?.name||id;
-const SCENES={'oil-tank':'oil-tank-station40','cover':'cover-demo'};
+// Published versions come from the platform service (prototype_sop/recipes|bindings/<id>/v<n>.json).
+const SCENES={'oil-tank':'oil-tank-station40-reference','cover':'cover-demo-station'};
 const originals={};
-for(const [id,binding] of Object.entries(SCENES))originals[id]={recipe:await (await fetch(`recipes/${id}.json`)).json(),binding:await (await fetch(`bindings/${binding}.json`)).json()};
+for(const [id,binding] of Object.entries(SCENES))originals[id]={recipe:await api(`/api/configs/recipes/${id}/latest`),binding:await api(`/api/configs/bindings/${binding}/latest`)};
 const state={draft:structuredClone(originals['oil-tank'].recipe),binding:structuredClone(originals['oil-tank'].binding),
   selected:'mark',mode:'editor',run:null,queue:[],cursor:0,errors:[],result:null};
 let drag=null,validation=0,evaluation=0;
@@ -29,7 +30,8 @@ function addAtom(atom,cardId=null){
     if(card)card.checks.push(check);else{state.draft.cards.push({id:`card-${Date.now()}`,title:labelOf(atom),note:'新增实例：请配置对象、目标与前置条件。',checks:[check]});state.selected=state.draft.cards.at(-1).id;}});
 }
 function moveCard(id,before){if(id===before)return;edit(()=>{const cards=state.draft.cards;const index=cards.findIndex(c=>c.id===id);if(index<0)return;const [card]=cards.splice(index,1);const dest=cards.findIndex(c=>c.id===before);cards.splice(dest<0?cards.length:dest,0,card);});}
-function setMode(mode){state.mode=mode;render();}
+let runsModule=null;
+async function setMode(mode){state.mode=mode;render();if(mode==='runs'){runsModule??=await import('./replay.mjs');runsModule.open();}}
 async function validate(){
   const ticket=++validation;
   try{const {errors}=await api('/api/validate',{recipe:state.draft,binding:state.binding});if(ticket!==validation)return;state.errors=errors;}
@@ -39,7 +41,7 @@ async function validate(){
 function render(){
   const recipe=state.draft,checks=checksOf(recipe);
   $('recipe-meta').textContent=`草稿 v${recipe.version} · ${recipe.cards.length}张卡片 · ${checks.length}个原子实例 · 绑定 ${state.binding.id} v${state.binding.version}`;
-  for(const mode of ['editor','replay','reuse'])$(mode).hidden=state.mode!==mode;
+  for(const mode of ['editor','replay','runs','reuse'])$(mode).hidden=state.mode!==mode;
   document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===state.mode));
   $('recipe-title').textContent=recipe.title;$('recipe-subtitle').textContent=recipe.subtitle;
   $('atoms').innerHTML=Object.entries(ATOMS).map(([id,a])=>`<button class="atom-tile" draggable="true" data-atom="${id}"><strong>＋ ${a.name}</strong><small>${id}</small></button>`).join('');

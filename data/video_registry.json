@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "sop.video_registry.v1",
+  "note": "已登记录像：指纹、文件位置与所属相机来源（工位绑定 sources 的 id）。只登记，不改原片。",
+  "videos": [
+    {
+      "sha256": "c588fdcebca03d91538302f7eb562f3dfeebe79c038c047a239cb80eea1b675a",
+      "path": "examples/input/40工位油箱组件.mp4",
+      "source": "station40-camera",
+      "registeredBy": "迁移",
+      "registeredAt": "2026-10-20",
+      "note": "油箱组件装配参考录像；此前工位绑定 v1／v2 的来源即此录像"
+    }
+  ]
+}

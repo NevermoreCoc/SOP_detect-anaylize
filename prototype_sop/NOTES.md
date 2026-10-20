@@ -35,7 +35,7 @@
 - `recipes/*.json`（`sop.recipe.v2`）：工艺卡片、原子实例、目标角色、参数与依赖。只声明角色，不含物理位置。
 - `bindings/*.json`（`sop.binding.v1`）：工位绑定，角色→物理目标、目标名称和证据来源（录像按指纹识别）；与工艺分开版本。
 - `config/adapters/*.json`：模型／人工标签→原子＋对象类型，并登记证据等级。工步6 LSTM登记为 `candidate`，输出不能成为完成证据；模型标签0（本工步准备）不当作空闲。
-- `platform_api.py`：校验、判定、合成演示流和已保存资料适配；`serve.py` 只做本地路由。
+- `platform_api.py`：校验、判定、合成演示流和已保存资料适配。`server.py`（FastAPI，2026-10-20 取代 `serve.py`）负责路由、运行队列和静态页面；`run_pipeline.py` 与 `platform_store.py` 负责运行编排和落盘；`replay.mjs` 是回放页。
 - `app.mjs`：同一编辑器和回放器加载任一工艺，支持拖拽、复制、组合、角色选择、数量／扭矩参数、前置关系与导入导出；校验与回放结果都来自后端。
 
 - 识别配置（2026-10-19）：油箱工艺 v4（`sop.recipe.v3`）的检查项带 `recognition`，用工艺 `objects` 中的逻辑对象描述怎么识别；工位绑定 v2（`sop.binding.v2`）给出模型、对象→检测类别、接头A/B身份规则与默认阈值。`recognition_engine.py`（项目根目录）校验并把画面信息直接转成观察，不经过整数标签和适配器。v2工艺／v1绑定（端盖示例）仍可用，没有识别配置。设计见 `docs/design/识别配置并入工艺_设计_20261019.md`。
@@ -78,7 +78,7 @@
 在项目目录运行：
 
 ```powershell
-.\.venv\Scripts\python.exe prototype_sop/serve.py
+.\.venv\Scripts\python.exe prototype_sop/server.py
 ```
 
-打开`http://127.0.0.1:8767/`。修改只保存在页面内存，需手动导出配置保留；页面需要通过该服务打开才能调用判定接口。
+打开`http://127.0.0.1:8767/`。工序编排的修改只保存在页面内存，需手动导出配置保留（草稿与发布在3b实现）；“运行与回放”页的运行记录落盘在 `platform_data/`。页面需要通过该服务打开才能调用接口。

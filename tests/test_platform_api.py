@@ -16,8 +16,8 @@ def load(kind, name):
     return json.loads((PROTO / kind / name).read_text(encoding='utf-8'))
 
 
-SCENES = {'oil-tank': (load('recipes', 'oil-tank.json'), load('bindings', 'oil-tank-station40.json')),
-          'cover': (load('recipes', 'cover.json'), load('bindings', 'cover-demo.json'))}
+SCENES = {'oil-tank': (load('recipes', 'oil-tank/v4.json'), load('bindings', 'oil-tank-station40-reference/v3.json')),
+          'cover': (load('recipes', 'cover/v2.json'), load('bindings', 'cover-demo-station/v1.json'))}
 
 
 def judge(recipe, binding, stream, closed=True):

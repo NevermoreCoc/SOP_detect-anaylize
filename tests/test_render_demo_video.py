@@ -2,11 +2,12 @@
 import json
 import unittest
 
+import sop_configs
 from project_config import ROOT
-from render_demo_video import banner_text, build_run, current, judge, node_info, node_states, node_thumb_source
+from sop_run_view import banner_text, build_run, current, judge, node_info, node_states, node_thumb_source, timeline
 
-RECIPE = json.loads((ROOT / 'prototype_sop/recipes/oil-tank.json').read_text(encoding='utf-8'))
-BINDING = json.loads((ROOT / 'prototype_sop/bindings/oil-tank-station40.json').read_text(encoding='utf-8'))
+RECIPE = sop_configs.load('recipes', 'oil-tank', 4)
+BINDING = sop_configs.load('bindings', 'oil-tank-station40-reference', 3)
 ATOMS = json.loads((ROOT / 'config/atoms/library.v1.json').read_text(encoding='utf-8'))['atoms']
 SOURCE = BINDING['sources'][0]['id']
 SPEC = {'start_s': 0, 'end_s': 10, 'cycleStartObserved': True,
@@ -75,6 +76,13 @@ class DemoStateTests(unittest.TestCase):
         self.assertEqual(node_thumb_source(node, self.run, 4.5, captured)['id'], 'm1')
         self.assertEqual(node_thumb_source(node, self.run, 7, captured)['id'], 'm2')
         self.assertIsNone(node_thumb_source(node, self.run, 7, {}))
+
+    def test_timeline_snapshots_leave_in_progress_to_the_player(self):
+        snapshots = timeline(self.run)
+        self.assertEqual([s['t'] for s in snapshots], [0, 2, 4, 6.5, 8])
+        self.assertEqual(snapshots[0]['states'], ['idle', 'idle', 'manual', 'unsupported'])
+        self.assertEqual(snapshots[1]['states'], ['done', 'idle', 'manual', 'unsupported'])
+        self.assertNotIn('active', [state for s in snapshots for state in s['states']])
 
     def test_unknown_check_is_rejected(self):
         with self.assertRaisesRegex(ValueError, '不存在的检查项'):

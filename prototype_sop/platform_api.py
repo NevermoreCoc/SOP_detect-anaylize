@@ -10,6 +10,7 @@ from pathlib import Path
 from evidence_adapter import event_observation, load_adapter, observation_from_dict
 from sop_analysis import read_events
 from sop_kernel import compile_recipe, evaluate, recipe_errors
+from video_registry import source_for
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
@@ -146,7 +147,11 @@ def reference(binding, mode):
     adapter = load_adapter(ADAPTERS / adapter_name)
     meta = read_json(REFERENCE / 'action_reference.json')
     sha = meta['source_video_sha256']
-    source = next((s['id'] for s in binding.get('sources', []) if s.get('videoSha256') == sha), f'unbound:{sha[:12]}')
+    try:
+        source = source_for(sha, binding)
+    except ValueError:
+        # A recording of another station never becomes this binding's evidence.
+        source = f'unbound:{sha[:12]}'
     observations = [event_observation(e, adapter, binding, source, provider, f'{mode}-{index}')
                     for index, e in enumerate(read_events(path))]
     observations.sort(key=lambda o: (o['end_s'], o['start_s']))

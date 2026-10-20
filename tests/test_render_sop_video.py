@@ -1,14 +1,13 @@
 """Layout helpers of the review video renderer (no video decoding)."""
-import json
 import unittest
 
 import numpy as np
 
-from project_config import ROOT
+import sop_configs
 from render_sop_video import active, lane_spans, recognized_step, relevant, sample_at, step6_facts
 from sop_analysis import Event
 
-BINDING = json.loads((ROOT / 'prototype_sop/bindings/oil-tank-station40.json').read_text(encoding='utf-8'))
+BINDING = sop_configs.load('bindings', 'oil-tank-station40-reference', 3)
 
 
 class RenderHelperTests(unittest.TestCase):

@@ -1,9 +1,8 @@
 """Label events → observations through the shared adapter (platform and demo use the same code)."""
-import json
 import unittest
 
+import sop_configs
 from evidence_adapter import ADAPTERS, adapter_errors, event_observation, load_adapter, observation_from_dict
-from project_config import ROOT
 from sop_analysis import Event
 
 BINDING = {'roles': {'couplings': ['coupling_A', 'coupling_B'], 'indicator': ['indicator']}}
@@ -37,8 +36,8 @@ class EvidenceAdapterTests(unittest.TestCase):
         self.assertIsNone(o['action'])
 
     def test_shipped_adapters_match_the_oil_tank_recipe(self):
-        recipe = json.loads((ROOT / 'prototype_sop/recipes/oil-tank.json').read_text(encoding='utf-8'))
-        binding = json.loads((ROOT / 'prototype_sop/bindings/oil-tank-station40.json').read_text(encoding='utf-8'))
+        recipe = sop_configs.load('recipes', 'oil-tank', 4)
+        binding = sop_configs.load('bindings', 'oil-tank-station40-reference', 3)
         for name in ('oil_tank_labels.v1.json', 'paint_step6_lstm.v1.json'):
             self.assertEqual(adapter_errors(load_adapter(ADAPTERS / name), recipe, binding), [])
         self.assertEqual(adapter_errors({'labels': {'1': {'targetRole': 'nowhere'}}}, recipe, binding),

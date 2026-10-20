@@ -3,8 +3,8 @@
   "start_s": 150,
   "end_s": 346,
   "scale": 1.5,
-  "recipe": "prototype_sop/recipes/oil-tank.json",
-  "binding": "prototype_sop/bindings/oil-tank-station40.json",
+  "recipe": "prototype_sop/recipes/oil-tank/v4.json",
+  "binding": "prototype_sop/bindings/oil-tank-station40-reference/v3.json",
   "facts": "outputs/facts_full_cycle_20261016",
   "developmentTrust": [
     "dip"

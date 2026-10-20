@@ -228,7 +228,7 @@ def frame_state(recognition, frame, ratio, min_keypoint_confidence, identity_rul
     return True, area, target
 
 
-def recognize(frames, recipe, binding, development_trust=()):
+def recognize(frames, recipe, binding, development_trust=(), source=None):
     """Observations (platform wire format) and per-frame states for every recognized check."""
     defaults = binding['recognitionDefaults']
     ratio = defaults['maxGripDistanceRatio']
@@ -263,7 +263,7 @@ def recognize(frames, recipe, binding, development_trust=()):
                         states[k][i] = False
     step = min((b - a for a, b in zip(times, times[1:]) if b > a), default=0.1)
     end_of = lambda j: times[j] if j < len(times) else times[-1] + step
-    source = binding['sources'][0]['id']
+    source = source or binding['sources'][0]['id']
     observations = []
     for c in checks:
         r = c['recognition']
@@ -315,8 +315,8 @@ def model_vocabularies(binding):
 def main():
     parser = argparse.ArgumentParser(description='按工艺识别配置与工位绑定，从画面信息生成判定内核的观察')
     parser.add_argument('--facts', type=Path, required=True, help='extract_video_facts.py 输出目录')
-    parser.add_argument('--recipe', type=Path, default=ROOT / 'prototype_sop/recipes/oil-tank.json')
-    parser.add_argument('--binding', type=Path, default=ROOT / 'prototype_sop/bindings/oil-tank-station40.json')
+    parser.add_argument('--recipe', type=Path, default=ROOT / 'prototype_sop/recipes/oil-tank/v4.json')
+    parser.add_argument('--binding', type=Path, default=ROOT / 'prototype_sop/bindings/oil-tank-station40-reference/v3.json')
     parser.add_argument('--video', type=Path, default=ROOT / 'examples/input/40工位油箱组件.mp4', help='用于读取画面尺寸')
     parser.add_argument('--start', type=float)
     parser.add_argument('--end', type=float)

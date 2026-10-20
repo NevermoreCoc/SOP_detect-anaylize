@@ -7,10 +7,11 @@
 `prototype_sop` 是独立的交互原型，验证“动作原子 → 原子实例 → 工序卡片 → 工艺版本 → 工位绑定 → 执行记录”的顶层设计。油箱与端盖两套配置复用同一动作库和规则引擎；支持拖拽、组合、前置关系、参数与配置导入导出。现有LSTM候选和本轮人工复核通过适配器读取原资料，候选不直接成为完成证据，原有SOP和模型未被替换。
 
 ```powershell
-.\.venv\Scripts\python.exe prototype_sop/serve.py
+.\.venv\Scripts\python.exe -m pip install -r requirements-platform.txt
+.\.venv\Scripts\python.exe prototype_sop/server.py
 ```
 
-打开本地 `http://127.0.0.1:8767/`。设计依据、原子性与复用限制见 [prototype_sop/NOTES.md](prototype_sop/NOTES.md)。原型使用内存状态，端盖仅用于工艺配置复用演示，未接入该场景的视觉模型。
+打开本地 `http://127.0.0.1:8767/`。设计依据、原子性与复用限制见 [prototype_sop/NOTES.md](prototype_sop/NOTES.md)。工序编排页的修改仍只在页面内存（草稿与发布在3b实现）；“运行与回放”页的运行、证据、人工确认和判定落盘在 `platform_data/`（不入库）。端盖仅用于工艺配置复用演示，未接入该场景的视觉模型。
 
 ### 统一判定内核（2026-10-16）
 
@@ -145,7 +146,16 @@
 - 等价验证：在 `outputs/facts_full_cycle_20261016` 上，新引擎与原 `step_rules.py`（v2）＋`step6_atoms.py`（蘸漆笔头点、标记笔框）的事件逐条一致（12个检查项、起止时间、目标、计数、完成状态），写成测试 `tests/test_recognition_engine.py`（本机有画面信息时运行）。两个旧脚本及其测试已删除，测试断言移植到 `tests/test_recognition_primitives.py`；原配置文件标注已被取代、保留作历史记录。
 - 演示配置缩成工艺、绑定、画面信息目录与开发信任；节点、名称、要画的框（即识别用到的对象）都从工艺取。`render_sop_video.py` 改用同一原语与工位绑定。
 
-## YOLO11n小样本试训
+## 运行服务与回放页（2026-10-20，第三步3a）
+
+设计见 [docs/design/运行服务与回放页_设计_20261020.md](docs/design/运行服务与回放页_设计_20261020.md)，用户确认先做3a。平台服务 `prototype_sop/server.py`（FastAPI，依赖见 `requirements-platform.txt`）取代原 `serve.py`：
+
+- 已发布配置按版本存放：`prototype_sop/recipes/<id>/v<n>.json`、`prototype_sop/bindings/<id>/v<n>.json`（`sop_configs.py` 读取）。油箱工艺 v4；工位绑定 v3 的来源改为“40工位相机”，模型条目登记推理参数、后处理与训练所用录像。
+- 录像登记 `data/video_registry.json`（`video_registry.py`）：录像指纹、位置和所属相机来源。只有登记过、属于该工位绑定来源的录像能建运行；参与过模型训练的录像自动标“训练回看 · 仅开发诊断”，现有40工位录像即是。
+- 一轮运行（`prototype_sop/run_pipeline.py`）：固定工艺与绑定完整快照 → 生成浏览器预览（原片为HEVC，转VP8 WebM，原片不动）→ 画面信息（按录像与模型指纹缓存；`extract_video_facts.py` 改为按绑定的模型清单提取，扳头模型不再单独跑）→ `recognition_engine` → `sop_kernel` 判定。后台单线程排队，失败可重试。现有 `outputs/facts_full_cycle_20261016` 已登记为缓存（`run_pipeline.py register-facts`）。
+- 回放页（“运行与回放”）：浏览器播放预览并叠加当前工步用到的对象框与笔头点，节点状态随播放时间取内核的判定快照（`sop_run_view.timeline`，与演示视频共用同一份节点逻辑），关键帧取各节点已结束证据中最长一段；点节点看内核原因、全部证据并跳转；底部时间轴泳道。
+- 人工确认：一条确认是一条可信的人工证据（已完成／确认未做），只追加，撤销另记一条；确认人自填姓名（暂无账号）。提交后只重新判定，几秒内刷新。
+- 测试 `tests/test_platform_runs.py`：合成录像与合成画面信息走完整流程与全部接口（快照、缓存复用、失败记录、确认与撤销、视频分段请求），不需要模型。
 
 已完成首轮零件／工具模型试训：3张图片、27个框、13类对象，CPU训练60轮，保留YOLO11n预训练骨干的前10层。报告在 `outputs/detector_trial_20261013_02/report.md`，试训权重在同目录的 `fit/weights/last.pt`。第一次尝试因进度回调格式不兼容在第1轮后中断，保留在 `outputs/detector_trial_20261013_01`。
 

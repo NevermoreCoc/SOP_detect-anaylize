@@ -1,0 +1,6 @@
+# Platform service (运行服务与回放页, 2026-10-20); keep the existing environment versions.
+-r requirements-detector.txt
+fastapi==0.115.12
+uvicorn==0.34.2
+# Tests only: FastAPI TestClient.
+httpx==0.28.1
