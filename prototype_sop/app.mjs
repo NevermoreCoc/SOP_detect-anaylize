@@ -1,28 +1,43 @@
 // Editor and replay only: validation, judgment and evidence adaptation run in the Python kernel.
+import {applyBindingAction,applyBindingInput,applyRecognitionAction,applyRecognitionInput,bindingEditor,recognitionSection} from './config_editor.mjs';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const statusNames={complete:'已完成',review:'待复核',partial:'部分完成',missing:'缺失',unknown:'无法观测',waiting:'未开始'};
 const runNames={PASS:'证据满足本配置',FAIL:'发现流程异常',INDETERMINATE:'证据不足，需要复核',RUNNING:'正在回放'};
 const pill=status=>`<span class="pill ${status}">${statusNames[status]||esc(status)}</span>`;
-async function api(path,body){
-  const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  const data=await response.json();if(!response.ok)throw new Error(data.error||response.statusText);return data;
+async function api(path,body,method){
+  const response=await fetch(path,body===undefined&&!method?{}:{method:method||'POST',headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||data.detail||response.statusText);return data;
 }
 const {atoms:ATOMS,subjects:SUBJECTS,version:LIBRARY_VERSION}=await api('/api/library');
 const labelOf=id=>ATOMS[id]?.name||id;
 // Published versions come from the platform service (prototype_sop/recipes|bindings/<id>/v<n>.json).
 const SCENES={'oil-tank':'oil-tank-station40-reference','cover':'cover-demo-station'};
+const PRIMITIVES=await api('/api/recognition/primitives');
 const originals={};
-for(const [id,binding] of Object.entries(SCENES))originals[id]={recipe:await api(`/api/configs/recipes/${id}/latest`),binding:await api(`/api/configs/bindings/${binding}/latest`)};
-const state={draft:structuredClone(originals['oil-tank'].recipe),binding:structuredClone(originals['oil-tank'].binding),
-  selected:'mark',mode:'editor',run:null,queue:[],cursor:0,errors:[],result:null};
+async function loadConfigs(scene){
+  // Published latest plus the saved draft, if any (drafts live in platform_data, published versions in git).
+  const catalog=await api('/api/configs');
+  const draftOf=async(kind,id)=>catalog[kind].find(e=>e.id===id)?.hasDraft?api(`/api/configs/${kind}/${id}/draft`):null;
+  const binding=SCENES[scene];
+  originals[scene]={recipe:await api(`/api/configs/recipes/${scene}/latest`),binding:await api(`/api/configs/bindings/${binding}/latest`),
+    recipeDraft:await draftOf('recipes',scene),bindingDraft:await draftOf('bindings',binding)};
+}
+for(const scene of Object.keys(SCENES))await loadConfigs(scene);
+const state={draft:structuredClone(originals['oil-tank'].recipeDraft||originals['oil-tank'].recipe),binding:structuredClone(originals['oil-tank'].bindingDraft||originals['oil-tank'].binding),
+  selected:'mark',mode:'editor',run:null,queue:[],cursor:0,errors:[],result:null,messages:{errors:[],warnings:[]},classes:{},classesLoading:false,publishing:false,discarding:false};
+const ctx=()=>({recipe:state.draft,binding:state.binding,primitives:PRIMITIVES,messages:state.messages,classes:state.classes,classesLoading:state.classesLoading});
+const scene=()=>$('scene').value;
+const content=config=>{const {version,published,...rest}=config||{};return JSON.stringify(rest);};
 let drag=null,validation=0,evaluation=0;
 const checksOf=recipe=>recipe.cards.flatMap(card=>card.checks);
 const targetsOf=check=>state.binding.roles[check.targets]||[];
 const targetName=t=>state.binding.targetNames[t]||t;
 const checkName=(recipe,id)=>{const card=recipe.cards.find(c=>c.checks.some(a=>a.id===id));return `${card?.title||id} / ${labelOf(checksOf(recipe).find(c=>c.id===id)?.atom)}`;};
-function edit(change){change();state.draft.version++;render();}
-function toast(message){$('notice').textContent=message;}
+// Action messages stay until the next edit; validation errors use the same line and take precedence.
+let lastToast='';
+function edit(change){lastToast='';change();state.draft.version++;render();}
+function toast(message){lastToast=message;$('notice').textContent=message;}
 function addAtom(atom,cardId=null){
   edit(()=>{const id=`instance-${Date.now()}`;const check={id,atom,subject:ATOMS[atom].defaultSubject,targets:Object.keys(state.draft.roles)[0],requirement:{type:ATOMS[atom].defaultMode,...(ATOMS[atom].defaultMode==='count'?{count:1}:{})},requires:[]};
     if(atom==='fastener.tighten')check.measurement={quantity:'torque',value:10,unit:'N·m',requiredForCompletion:false};
@@ -31,27 +46,90 @@ function addAtom(atom,cardId=null){
 }
 function moveCard(id,before){if(id===before)return;edit(()=>{const cards=state.draft.cards;const index=cards.findIndex(c=>c.id===id);if(index<0)return;const [card]=cards.splice(index,1);const dest=cards.findIndex(c=>c.id===before);cards.splice(dest<0?cards.length:dest,0,card);});}
 let runsModule=null;
-async function setMode(mode){state.mode=mode;render();if(mode==='runs'){runsModule??=await import('./replay.mjs');runsModule.open();}}
+async function setMode(mode){state.mode=mode;render();if(mode==='runs'){runsModule??=await import('./replay.mjs');runsModule.open();}if(mode==='objects')loadClasses();}
+async function loadClasses(){
+  // Class lists come from the published binding's model weights (models are not edited here).
+  const published=originals[scene()].binding,models=Object.entries(published.models||{}).filter(([m,s])=>s.kind==='detector'&&!state.classes[m]);
+  if(!models.length)return;
+  state.classesLoading=true;renderObjects();
+  for(const [m] of models){try{state.classes[m]=await api(`/api/models/${published.id}/${published.version}/${m}/classes`);}catch(error){toast(`未能读取模型 ${m} 的类别表：${error.message}`);}}
+  state.classesLoading=false;renderObjects();
+}
 async function validate(){
   const ticket=++validation;
-  try{const {errors}=await api('/api/validate',{recipe:state.draft,binding:state.binding});if(ticket!==validation)return;state.errors=errors;}
+  let warnings=[];
+  try{const result=await api('/api/validate',{recipe:state.draft,binding:state.binding});if(ticket!==validation)return;state.errors=result.errors;warnings=result.warnings||[];}
   catch(error){if(ticket!==validation)return;state.errors=[`校验失败：${error.message}`];}
-  $('notice').textContent=state.errors.join('；');$('start-run').disabled=state.errors.length>0;
+  const changed=JSON.stringify([state.errors,warnings])!==JSON.stringify([state.messages.errors,state.messages.warnings]);
+  state.messages={errors:state.errors,warnings};
+  $('notice').textContent=state.errors.length?`${state.errors.length} 个错误（发布前需修正）：${state.errors.join('；')}`:lastToast;$('start-run').disabled=state.errors.length>0;
+  if(changed){renderDetails();renderObjects();}
+  renderDraftBar();
 }
 function render(){
   const recipe=state.draft,checks=checksOf(recipe);
   $('recipe-meta').textContent=`草稿 v${recipe.version} · ${recipe.cards.length}张卡片 · ${checks.length}个原子实例 · 绑定 ${state.binding.id} v${state.binding.version}`;
-  for(const mode of ['editor','replay','runs','reuse'])$(mode).hidden=state.mode!==mode;
+  for(const mode of ['editor','objects','replay','runs','reuse'])$(mode).hidden=state.mode!==mode;
   document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===state.mode));
   $('recipe-title').textContent=recipe.title;$('recipe-subtitle').textContent=recipe.subtitle;
   $('atoms').innerHTML=Object.entries(ATOMS).map(([id,a])=>`<button class="atom-tile" draggable="true" data-atom="${id}"><strong>＋ ${a.name}</strong><small>${id}</small></button>`).join('');
   $('cards').innerHTML=recipe.cards.map((card,index)=>`<article class="step-card ${card.id===state.selected?'selected':''}" data-card="${esc(card.id)}" draggable="true"><div class="step-head"><span class="handle" aria-hidden="true">⠿</span><span class="step-name">${esc(card.title)}</span><div class="card-tools"><button data-up="${esc(card.id)}" aria-label="上移 ${esc(card.title)}" ${index===0?'disabled':''}>↑</button><button data-down="${esc(card.id)}" aria-label="下移 ${esc(card.title)}" ${index===recipe.cards.length-1?'disabled':''}>↓</button></div></div><p>${esc(card.note)}</p><div class="atom-tags">${card.checks.map(c=>`<span class="tag">${labelOf(c.atom)}</span><span class="tag blue">${c.requirement.type==='count'?`${c.requirement.count}${ATOMS[c.atom]?.unit||'次'}`:`${targetsOf(c).length}处`}</span>`).join('')}</div></article>`).join('');
-  renderDetails();renderReplay();renderReuse();validate();
+  renderDetails();renderObjects();renderReplay();renderReuse();renderDraftBar();validate();
+}
+function renderObjects(){if(state.mode==='objects')$('objects').innerHTML=bindingEditor(ctx());}
+function draftStatus(){
+  const o=originals[scene()];
+  const recipeChanged=content(state.draft)!==content(o.recipe),bindingChanged=content(state.binding)!==content(o.binding);
+  const unsaved=content(state.draft)!==content(o.recipeDraft||o.recipe)||content(state.binding)!==content(o.bindingDraft||o.binding);
+  return {o,recipeChanged,bindingChanged,unsaved,hasDraft:!!(o.recipeDraft||o.bindingDraft)};
+}
+function renderDraftBar(){
+  const bar=$('draft-bar');bar.hidden=!['editor','objects'].includes(state.mode);if(bar.hidden)return;
+  const {o,recipeChanged,bindingChanged,unsaved,hasDraft}=draftStatus();
+  const changes=[recipeChanged&&'工艺',bindingChanged&&'工位绑定'].filter(Boolean);
+  bar.innerHTML=`<div class="draft-state"><strong>已发布：工艺 v${o.recipe.version} · 工位绑定 ${esc(o.binding.id)} v${o.binding.version}</strong>
+    <span>${changes.length?`草稿改动：${changes.join('、')}`:'与已发布版本一致'}${unsaved?' · <em>有未保存的修改</em>':hasDraft?' · 草稿已保存':''}</span></div>
+    <div class="draft-actions"><button id="save-draft" ${unsaved?'':'disabled'}>保存草稿</button>
+    <button id="discard-draft" ${changes.length||hasDraft?'':'disabled'}>${state.discarding?'确认放弃草稿？':'放弃草稿'}</button>
+    <button id="open-publish" class="primary" ${changes.length&&!state.errors.length?'':'disabled'} title="${state.errors.length?'有错误，不能发布':''}">发布新版本…</button></div>
+    ${state.publishing?`<form id="publish-form" class="publish-form"><label>发布人<input id="publish-by" required></label>
+      <span class="micro">将写入只读的新版本文件：${changes.join('、')}；发布后请用 git 提交。${state.messages.warnings.length?`另有 ${state.messages.warnings.length} 条提示，可在检查项旁查看。`:''}</span>
+      <button class="primary" type="submit">确认发布</button><button type="button" id="cancel-publish">取消</button></form>`:''}`;
+  $('save-draft').onclick=saveDraft;
+  $('discard-draft').onclick=discardDraft;
+  $('open-publish').onclick=()=>{state.publishing=true;renderDraftBar();$('publish-by')?.focus();};
+  if(state.publishing){$('cancel-publish').onclick=()=>{state.publishing=false;renderDraftBar();};$('publish-form').onsubmit=publishDrafts;}
+}
+async function saveDraft(){
+  const {o,recipeChanged,bindingChanged}=draftStatus();
+  try{
+    if(recipeChanged){await api(`/api/configs/recipes/${o.recipe.id}/draft`,state.draft,'PUT');o.recipeDraft=structuredClone(state.draft);}
+    else{await api(`/api/configs/recipes/${o.recipe.id}/draft`,undefined,'DELETE');o.recipeDraft=null;}
+    if(bindingChanged){await api(`/api/configs/bindings/${o.binding.id}/draft`,state.binding,'PUT');o.bindingDraft=structuredClone(state.binding);}
+    else{await api(`/api/configs/bindings/${o.binding.id}/draft`,undefined,'DELETE');o.bindingDraft=null;}
+    toast('草稿已保存（只在本机平台数据中，未发布）。');
+  }catch(error){toast(`草稿未保存：${error.message}`);}
+  renderDraftBar();
+}
+async function discardDraft(){
+  if(!state.discarding){state.discarding=true;renderDraftBar();return;}
+  const {o}=draftStatus();state.discarding=false;
+  try{await api(`/api/configs/recipes/${o.recipe.id}/draft`,undefined,'DELETE');await api(`/api/configs/bindings/${o.binding.id}/draft`,undefined,'DELETE');
+    o.recipeDraft=null;o.bindingDraft=null;loadScene(scene());render();toast('已放弃草稿，恢复为已发布版本。');}
+  catch(error){toast(`放弃失败：${error.message}`);renderDraftBar();}
+}
+async function publishDrafts(e){
+  e.preventDefault();
+  const {recipeChanged,bindingChanged}=draftStatus(),by=$('publish-by').value.trim();
+  try{const result=await api('/api/configs/publish',{recipe:recipeChanged?state.draft:undefined,binding:bindingChanged?state.binding:undefined,by});
+    state.publishing=false;await loadConfigs(scene());loadScene(scene());render();
+    toast(`已发布：${result.written.map(w=>`${w.path}（v${w.version}）`).join('、')}。请用 git 提交这些文件。`);}
+  catch(error){toast(`未发布：${error.message}`);}
 }
 function renderDetails(){
   const recipe=state.draft,card=recipe.cards.find(c=>c.id===state.selected)||recipe.cards[0];state.selected=card.id;
   $('details').innerHTML=`<h2>卡片配置</h2><label class="field">卡片名称<input id="card-title" value="${esc(card.title)}"></label><p class="micro">卡片标识：${esc(card.id)} · 名称和工步编号不会变成模型标签</p>`+
-    card.checks.map(c=>`<section class="check-editor" data-check="${esc(c.id)}"><div class="check-heading"><strong>${labelOf(c.atom)}</strong><button class="small-button" data-delete-check="${esc(c.id)}" ${card.checks.length===1?'disabled':''}>移除原子</button></div><p class="micro">${esc(c.atom)} · 独立实例 ${esc(c.id)}</p><label class="field">操作对象类型<input data-field="subject" value="${esc(c.subject)}"></label><label class="field">目标角色（物理位置由工位绑定给出）<select data-field="targets">${Object.entries(recipe.roles).map(([role,name])=>`<option value="${esc(role)}" ${role===c.targets?'selected':''}>${esc(name)} · ${(state.binding.roles[role]||['未绑定']).map(targetName).map(esc).join('、')}</option>`).join('')}</select></label><div class="field-row"><label class="field">完成条件<select data-field="requirement-type"><option value="coverage" ${c.requirement.type==='coverage'?'selected':''}>不同位置全部覆盖</option><option value="count" ${c.requirement.type==='count'?'selected':''}>单次观察的累计次数</option></select></label>${c.requirement.type==='count'?`<label class="field">要求数量<input data-field="count" type="number" min="1" value="${c.requirement.count}"></label>`:'<div class="field"><span>去重方式</span><span>同处重做只覆盖一处</span></div>'}</div>${c.measurement?`<label class="field">目标扭矩（N·m）<input data-field="torque" type="number" min="0" value="${c.measurement.value}"></label><p class="micro">${c.measurement.requiredForCompletion?'需人工／设备确认扭矩才算完成。':'扭矩由人工另行确认，不作为本卡片完成条件。'}视频动作候选不提供扭矩值。</p>`:''}<h3>前置关系</h3>${(c.requires||[]).map((dep,i)=>`<div class="dep" data-dep="${i}"><label class="field">前置原子实例<select multiple data-field="dep-from" aria-label="前置原子实例">${checksOf(recipe).filter(a=>a.id!==c.id).map(a=>`<option value="${esc(a.id)}" ${dep.from.includes(a.id)?'selected':''}>${esc(checkName(recipe,a.id))}</option>`).join('')}</select></label><label class="field">关联方式<select data-field="dep-scope"><option value="all" ${dep.scope==='all'?'selected':''}>全部完成在前</option><option value="same_target" ${dep.scope==='same_target'?'selected':''}>对应位置完成在前</option></select></label><button class="small-button" data-delete-dep="${i}">移除关系</button></div>`).join('')}<button class="small-button" data-add-dep="${esc(c.id)}">＋ 添加前置关系</button></section>`).join('')+
+    card.checks.map(c=>`<section class="check-editor" data-check="${esc(c.id)}"><div class="check-heading"><strong>${labelOf(c.atom)}</strong><button class="small-button" data-delete-check="${esc(c.id)}" ${card.checks.length===1?'disabled':''}>移除原子</button></div><p class="micro">${esc(c.atom)} · 独立实例 ${esc(c.id)}</p><label class="field">操作对象类型<input data-field="subject" value="${esc(c.subject)}"></label><label class="field">目标角色（物理位置由工位绑定给出）<select data-field="targets">${Object.entries(recipe.roles).map(([role,name])=>`<option value="${esc(role)}" ${role===c.targets?'selected':''}>${esc(name)} · ${(state.binding.roles[role]||['未绑定']).map(targetName).map(esc).join('、')}</option>`).join('')}</select></label><div class="field-row"><label class="field">完成条件<select data-field="requirement-type"><option value="coverage" ${c.requirement.type==='coverage'?'selected':''}>不同位置全部覆盖</option><option value="count" ${c.requirement.type==='count'?'selected':''}>单次观察的累计次数</option></select></label>${c.requirement.type==='count'?`<label class="field">要求数量<input data-field="count" type="number" min="1" value="${c.requirement.count}"></label>`:'<div class="field"><span>去重方式</span><span>同处重做只覆盖一处</span></div>'}</div>${c.measurement?`<label class="field">目标扭矩（N·m）<input data-field="torque" type="number" min="0" value="${c.measurement.value}"></label><p class="micro">${c.measurement.requiredForCompletion?'需人工／设备确认扭矩才算完成。':'扭矩由人工另行确认，不作为本卡片完成条件。'}视频动作候选不提供扭矩值。</p>`:''}<h3>前置关系</h3>${(c.requires||[]).map((dep,i)=>`<div class="dep" data-dep="${i}"><label class="field">前置原子实例<select multiple data-field="dep-from" aria-label="前置原子实例">${checksOf(recipe).filter(a=>a.id!==c.id).map(a=>`<option value="${esc(a.id)}" ${dep.from.includes(a.id)?'selected':''}>${esc(checkName(recipe,a.id))}</option>`).join('')}</select></label><label class="field">关联方式<select data-field="dep-scope"><option value="all" ${dep.scope==='all'?'selected':''}>全部完成在前</option><option value="same_target" ${dep.scope==='same_target'?'selected':''}>对应位置完成在前</option></select></label><button class="small-button" data-delete-dep="${i}">移除关系</button></div>`).join('')}<button class="small-button" data-add-dep="${esc(c.id)}">＋ 添加前置关系</button>${recognitionSection(c,ctx())}</section>`).join('')+
     `<div class="inspector-bottom"><select id="add-to-card" aria-label="选择组合卡片的动作">${Object.entries(ATOMS).map(([id,a])=>`<option value="${id}">${a.name}</option>`).join('')}</select><button id="compose">＋ 组合到此卡片</button><button id="duplicate">复制卡片</button><button id="delete-card">删除卡片</button></div>`;
   $('card-title').onchange=e=>edit(()=>card.title=e.target.value);
   $('compose').onclick=()=>addAtom($('add-to-card').value,card.id);
@@ -117,6 +195,7 @@ $('cards').addEventListener('pointerdown',e=>{
 });
 for(const zone of [$('cards'),$('drop-zone')]){zone.ondragover=e=>e.preventDefault();zone.ondrop=e=>{e.preventDefault();if(!drag)return;const card=e.target.closest('[data-card]');if(drag.card)moveCard(drag.card,card?.dataset.card||null);else addAtom(drag.atom);drag=null;};}
 $('details').onchange=e=>{
+  if(e.target.dataset.rec){const el=e.target,c=checksOf(state.draft).find(c=>c.id===el.closest('[data-check]').dataset.check);edit(()=>applyRecognitionInput(c,el,ctx()));return;}
   const el=e.target,field=el.dataset.field;if(!field)return;const c=checksOf(state.draft).find(c=>c.id===el.closest('[data-check]').dataset.check);
   edit(()=>{if(['subject','targets'].includes(field))c[field]=el.value;
     if(field==='requirement-type')c.requirement={type:el.value,...(el.value==='count'?{count:1}:{})};
@@ -124,15 +203,19 @@ $('details').onchange=e=>{
     if(field==='torque')c.measurement.value=Number(el.value);
     if(field.startsWith('dep-')){const d=c.requires[Number(el.closest('[data-dep]').dataset.dep)];if(field==='dep-from')d.from=Array.from(el.selectedOptions).map(o=>o.value);else d.scope=el.value;}});
 };
-$('details').addEventListener('click',e=>{const add=e.target.closest('[data-add-dep]'),del=e.target.closest('[data-delete-dep]'),remove=e.target.closest('[data-delete-check]');
+$('details').addEventListener('click',e=>{const rec=e.target.closest('[data-rec-action]');
+  if(rec){const c=checksOf(state.draft).find(c=>c.id===rec.closest('[data-check]').dataset.check);edit(()=>applyRecognitionAction(c,rec.dataset.recAction,Number(rec.dataset.i),ctx()));return;}
+  const add=e.target.closest('[data-add-dep]'),del=e.target.closest('[data-delete-dep]'),remove=e.target.closest('[data-delete-check]');
   if(add){const c=checksOf(state.draft).find(c=>c.id===add.dataset.addDep);const other=checksOf(state.draft).find(a=>a.id!==c.id);if(other)edit(()=>c.requires.push({from:[other.id],scope:'all'}));}
   if(del){const c=checksOf(state.draft).find(c=>c.id===del.closest('[data-check]').dataset.check);edit(()=>c.requires.splice(Number(del.dataset.deleteDep),1));}
   if(remove){const id=remove.dataset.deleteCheck;edit(()=>{const card=state.draft.cards.find(c=>c.checks.some(a=>a.id===id));card.checks=card.checks.filter(c=>c.id!==id);for(const c of checksOf(state.draft))c.requires=(c.requires||[]).map(d=>({...d,from:d.from.filter(x=>x!==id)})).filter(d=>d.from.length);});}
 });
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
-function loadScene(id,version){state.draft=structuredClone(originals[id].recipe);state.binding=structuredClone(originals[id].binding);if(version)state.draft.version=version;state.selected=state.draft.cards.at(-1).id;}
-$('scene').onchange=()=>{loadScene($('scene').value);state.run=null;state.result=null;state.queue=[];state.cursor=0;render();};
-$('reset').onclick=()=>{loadScene($('scene').value,state.draft.version+1);render();};
+function loadScene(id,{published=false}={}){const o=originals[id];state.draft=structuredClone(!published&&o.recipeDraft||o.recipe);state.binding=structuredClone(!published&&o.bindingDraft||o.binding);state.selected=state.draft.cards.at(-1).id;state.publishing=false;state.discarding=false;}
+$('scene').onchange=()=>{loadScene($('scene').value);state.classes={};state.run=null;state.result=null;state.queue=[];state.cursor=0;render();if(state.mode==='objects')loadClasses();};
+$('reset').onclick=()=>{loadScene($('scene').value,{published:true});render();toast('已恢复为已发布版本（草稿仍保留，可放弃）。');};
+$('objects').onchange=e=>{const el=e.target;if(el.dataset.bind)edit(()=>applyBindingInput(el,ctx()));};
+$('objects').onclick=e=>{const b=e.target.closest('[data-bind-action]');if(!b)return;let message=null;edit(()=>{message=applyBindingAction(b.dataset.bindAction,b,ctx(),$('objects'));});if(message)toast(message);};
 $('provider').onchange=renderReplay;
 $('start-run').onclick=async()=>{
   if(state.errors.length)return;

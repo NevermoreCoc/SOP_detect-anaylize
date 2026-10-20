@@ -5,14 +5,16 @@
 <header class="topbar"><div class="brand"><span class="brand-icon">◫</span><div><strong>工艺验证台</strong><small>可复用 SOP · 交互 Demo</small></div></div><div class="top-actions"><span class="quiet">仅本地演示 · 修改保存在本页内存</span><button id="export">导出工艺配置</button><label class="button">导入配置<input id="import" type="file" accept=".json" hidden></label></div></header>
 <main>
   <section class="intro"><div><div class="eyebrow">工艺编排 / 证据回放</div><h1>把工艺组装起来，而不是重新开发。</h1><p>动作原子可复用，位置按工位绑定，规则由工艺配置决定。</p></div><label class="scene-label">切换示例工艺<select id="scene"><option value="oil-tank">油箱组件装配</option><option value="cover">端盖组件装配 · 复用示例</option></select></label></section>
-  <div class="toolbar"><nav aria-label="工作区"><button class="active" data-mode="editor">工序编排</button><button data-mode="runs">运行与回放</button><button data-mode="replay">规则推演</button><button data-mode="reuse">架构与复用</button></nav><div id="recipe-meta"></div></div>
+  <div class="toolbar"><nav aria-label="工作区"><button class="active" data-mode="editor">工序编排</button><button data-mode="objects">对象与工位绑定</button><button data-mode="runs">运行与回放</button><button data-mode="replay">规则推演</button><button data-mode="reuse">架构与复用</button></nav><div id="recipe-meta"></div></div>
+  <div id="draft-bar" class="draft-bar"></div>
   <div id="notice" role="status" aria-live="polite"></div>
   <section id="editor" class="workbench">
     <aside class="library"><h2>动作原子库 <span>共享</span></h2><p class="secondary">拖入工艺，或点击添加。相同原子可被不同卡片引用。</p><div id="atoms"></div><div class="library-footer"><strong>编排规则</strong><p>拖拽改变卡片显示顺序。实际执行顺序由右侧前置关系控制；修改关系后立即检查环路。</p></div></aside>
-    <section class="canvas"><div class="section-title"><div><h2 id="recipe-title"></h2><p id="recipe-subtitle"></p></div><button id="reset">恢复示例</button></div><div id="cards"></div><div id="drop-zone" class="drop-zone">＋ 从左侧拖入一个动作原子</div></section>
+    <section class="canvas"><div class="section-title"><div><h2 id="recipe-title"></h2><p id="recipe-subtitle"></p></div><button id="reset">恢复已发布版本</button></div><div id="cards"></div><div id="drop-zone" class="drop-zone">＋ 从左侧拖入一个动作原子</div></section>
     <aside class="inspector"><div id="details"></div></aside>
   </section>
   <section id="replay" hidden><div class="run-controls"><label>证据来源<select id="provider"><option value="simulation">合成演示事件</option><option value="manual_reference">本轮录像 · 人工复核</option><option value="lstm_candidate">本轮录像 · LSTM候选</option></select></label><label id="case-label">演示情况<select id="case"><option value="normal">正常完成</option><option value="repeat">重复同一标记位置</option><option value="missing">缺少前置动作</option><option value="early">提前作标记</option><option value="unknown">最后位置未确认</option><option value="rework">提前标记后返工</option></select></label><button id="start-run" class="primary">启动本轮</button><button id="next-event">回放下一事件</button><button id="all-events">回放全部</button><button id="close-run">结束本轮并核对</button></div><div id="run-summary"></div><div class="replay-grid"><section><h2>卡片执行状态</h2><div id="run-cards"></div></section><section><h2>事件与判定依据</h2><div id="event-log"></div></section></div></section>
+  <section id="objects" hidden></section>
   <section id="runs" hidden></section>
   <section id="reuse" hidden><div id="reuse-content"></div></section>
   <footer>原型验证范围：编排、绑定、证据接口与判定复用。合成事件不代表视频识别；未确认的位置与完成状态保持待复核。</footer>

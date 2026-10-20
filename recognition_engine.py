@@ -109,6 +109,10 @@ def recognition_errors(recipe, binding, primitives=None, model_classes=None):
                 continue
             if kind == 'held' and ('anyOf' in p) == ('allOf' in p):
                 errors.append(f'{cid} 的 held 条件须且只能有 anyOf 或 allOf 之一')
+            lists = ([p.get('anyOf', p.get('allOf'))] if kind == 'held' else [p['objects']] if kind == 'notHeld'
+                     else [p['from'], p['to']] if kind == 'contact' else [])
+            if any(not values for values in lists):
+                errors.append(f'{cid} 的 {kind} 条件需要至少选一个对象')
             for o in objects:
                 if o not in declared:
                     errors.append(f'{cid} 引用的对象 {o} 未在工艺 objects 中声明')

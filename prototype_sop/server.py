@@ -25,6 +25,7 @@ import sop_configs  # noqa: E402
 import video_registry  # noqa: E402
 from extract_video_facts import extract  # noqa: E402
 from prototype_sop import platform_api, run_pipeline  # noqa: E402
+from prototype_sop.config_publish import Drafts, publish  # noqa: E402
 from prototype_sop.platform_store import Store, read_jsonl  # noqa: E402
 from recognition_engine import load_primitives, recognition_errors  # noqa: E402
 
@@ -54,10 +55,21 @@ class Worker:
                 pass
 
 
+def model_classes(binding, model):
+    """Class names from a detector's weights (needs ultralytics)."""
+    from ultralytics import YOLO
+    spec = binding['models'][model]
+    if spec.get('kind') != 'detector':
+        raise ValueError(f'{model} 不是检测模型，没有类别表')
+    return list(YOLO(str(sop_configs.ROOT / spec['weights'])).names.values())
+
+
 def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs.CONFIG_ROOT, extractor=extract,
-               start_worker=True):
+               start_worker=True, vocabulary=model_classes):
     store = store or Store()
     worker = Worker(store, extractor)
+    drafts = Drafts(store.root)
+    vocab_cache = {}
 
     @asynccontextmanager
     async def lifespan(app):
@@ -125,7 +137,39 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
 
     @app.get('/api/configs')
     def catalog():
-        return sop_configs.catalog(configs)
+        result = sop_configs.catalog(configs)
+        for kind, entries in result.items():
+            for entry in entries:
+                entry['hasDraft'] = drafts.exists(kind, entry['id'])
+        return result
+
+    @app.get('/api/configs/{kind}/{config_id}/draft')
+    def read_draft(kind: str, config_id: str):
+        return drafts.load(kind, config_id)
+
+    @app.put('/api/configs/{kind}/{config_id}/draft')
+    async def save_draft(kind: str, config_id: str, request: Request):
+        return drafts.save(kind, config_id, await body(request))
+
+    @app.delete('/api/configs/{kind}/{config_id}/draft')
+    def discard_draft(kind: str, config_id: str):
+        drafts.delete(kind, config_id)
+        return {'deleted': True}
+
+    @app.post('/api/configs/publish')
+    async def publish_configs(request: Request):
+        data = await body(request)
+        return publish(data.get('recipe'), data.get('binding'), data.get('by', ''), drafts, configs)
+
+    @app.get('/api/models/{binding_id}/{version}/{model}/classes')
+    def classes(binding_id: str, version: int, model: str):
+        binding = sop_configs.load('bindings', binding_id, version, configs)
+        if model not in binding.get('models', {}):
+            raise KeyError(model)
+        key = (binding['models'][model].get('sha256'), model)
+        if key not in vocab_cache:
+            vocab_cache[key] = vocabulary(binding, model)
+        return vocab_cache[key]
 
     @app.get('/api/configs/{kind}/{config_id}/{version}')
     def config(kind: str, config_id: str, version: str):
@@ -221,9 +265,12 @@ def main():
     import uvicorn
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--port', type=int, default=8767)
+    parser.add_argument('--configs', type=Path, help='已发布配置的根目录（默认 prototype_sop/）；试用发布时可指向一份副本')
+    parser.add_argument('--data', type=Path, help='平台数据目录（默认 platform_data/）')
     args = parser.parse_args()
     print(f'SOP 平台：http://127.0.0.1:{args.port}/', flush=True)
-    uvicorn.run(create_app(), host='127.0.0.1', port=args.port, log_level='warning')
+    app = create_app(Store(args.data) if args.data else None, configs=args.configs or sop_configs.CONFIG_ROOT)
+    uvicorn.run(app, host='127.0.0.1', port=args.port, log_level='warning')
 
 
 if __name__ == '__main__':

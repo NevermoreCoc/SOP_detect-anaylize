@@ -62,6 +62,14 @@ class ValidationTests(unittest.TestCase):
         self.assertIn('互斥组 tighten 未在 recognitionGroups 中声明冲突处理', errors)
         self.assertIn('互斥组 mark 中有逐帧条件完全相同的检查项，无法区分', errors)
 
+    def test_empty_object_lists_are_errors(self):
+        recipe = copy.deepcopy(RECIPE)
+        checks(recipe)['wet-pad']['recognition']['frame'] = [{'held': {'anyOf': []}}]
+        checks(recipe)['tighten-indicator']['recognition']['frame'][1] = {'contact': {'from': ['indicatorHead'], 'to': []}}
+        errors, _ = recognition_errors(recipe, BINDING)
+        self.assertIn('wet-pad 的 held 条件需要至少选一个对象', errors)
+        self.assertIn('tighten-indicator 的 contact 条件需要至少选一个对象', errors)
+
     def test_tip_needs_keypoint_model_and_contact_target_needs_identity(self):
         binding = copy.deepcopy(BINDING)
         del binding['objects']['pen']['keypoints']
