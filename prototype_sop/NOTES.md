@@ -81,4 +81,4 @@
 .\.venv\Scripts\python.exe prototype_sop/server.py
 ```
 
-打开`http://127.0.0.1:8767/`。工序编排的修改只保存在页面内存，需手动导出配置保留（草稿与发布在3b实现）；“运行与回放”页的运行记录落盘在 `platform_data/`。页面需要通过该服务打开才能调用接口。
+打开`http://127.0.0.1:8767/`。工序编排与“对象与工位绑定”的修改可保存草稿（`platform_data/drafts/`），校验通过后发布为 `recipes|bindings/<id>/v<n>.json` 新版本；“运行与回放”页的运行记录落盘在 `platform_data/`。页面需要通过该服务打开才能调用接口。
