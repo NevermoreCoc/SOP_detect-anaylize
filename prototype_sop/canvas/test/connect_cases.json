@@ -1,0 +1,18 @@
+{
+  "note": "连线合法性用例：基于已发布的油箱工艺 v4 与工位绑定 v3。graph_model.canConnect（node --test）与判定内核 validate_plan（tests/test_canvas_model.py）用同一组用例，结论必须一致。",
+  "recipe": ["oil-tank", 4],
+  "binding": ["oil-tank-station40-reference", 3],
+  "cases": [
+    {"source": "dip", "target": "tighten-couplings", "scope": "all", "ok": true},
+    {"source": "air-mount", "target": "wipe-seal", "scope": "all", "ok": true},
+    {"source": "install-indicator", "target": "tighten-couplings", "scope": "same_target", "ok": false, "why": "指示器不是接头，对应位置前置会被内核忽略"},
+    {"source": "install-nuts", "target": "mark-couplings", "scope": "all", "ok": true},
+    {"source": "mark-couplings", "target": "dip", "scope": "all", "ok": false, "why": "环路"},
+    {"source": "install-seal", "target": "wet-pad", "scope": "all", "ok": false, "why": "经清洁O型圈形成环路"},
+    {"source": "tighten-couplings", "target": "install-nuts", "scope": "same_target", "ok": false, "why": "接头同时属于两个对应位置前置"},
+    {"source": "install-indicator", "target": "mark-indicator", "scope": "same_target", "ok": false, "why": "指示器同时属于两个对应位置前置"},
+    {"source": "wet-pad", "target": "air-mount", "scope": "same_target", "ok": false, "why": "前置不覆盖安装位置"},
+    {"source": "install-couplings", "target": "mark-couplings", "scope": "same_target", "ok": false, "why": "接头同时属于两个对应位置前置"},
+    {"source": "dip", "target": "tighten-couplings", "scope": "same_target", "ok": false, "why": "蘸漆是计次要求，不覆盖任何位置，对应位置前置会被内核忽略"}
+  ]
+}

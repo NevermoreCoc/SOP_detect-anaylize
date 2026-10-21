@@ -161,6 +161,14 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
         data = await body(request)
         return publish(data.get('recipe'), data.get('binding'), data.get('by', ''), drafts, configs)
 
+    @app.get('/api/layouts/{recipe_id}')
+    def layout(recipe_id: str):
+        return sop_configs.load_layout(recipe_id, configs)
+
+    @app.put('/api/layouts/{recipe_id}')
+    async def save_layout(recipe_id: str, request: Request):
+        return sop_configs.save_layout(recipe_id, await body(request), configs)
+
     @app.get('/api/models/{binding_id}/{version}/{model}/classes')
     def classes(binding_id: str, version: int, model: str):
         binding = sop_configs.load('bindings', binding_id, version, configs)

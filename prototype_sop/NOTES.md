@@ -38,6 +38,7 @@
 - `platform_api.py`：校验、判定、合成演示流和已保存资料适配。`server.py`（FastAPI，2026-10-20 取代 `serve.py`）负责路由、运行队列和静态页面；`run_pipeline.py` 与 `platform_store.py` 负责运行编排和落盘；`replay.mjs` 是回放页。
 - `app.mjs`：同一编辑器和回放器加载任一工艺，支持拖拽、复制、组合、角色选择、数量／扭矩参数、前置关系与导入导出；校验与回放结果都来自后端。
 
+- 流程画布（2026-10-21）：`canvas/` 下 React Flow 源码打包为 `canvas.bundle.js`，编辑与回放共用；纯逻辑在 `canvas/src/graph_model.mjs`。布局存 `layouts/<工艺id>.json`，不属于工艺版本。
 - 识别配置（2026-10-19）：油箱工艺 v4（`sop.recipe.v3`）的检查项带 `recognition`，用工艺 `objects` 中的逻辑对象描述怎么识别；工位绑定 v2（`sop.binding.v2`）给出模型、对象→检测类别、接头A/B身份规则与默认阈值。`recognition_engine.py`（项目根目录）校验并把画面信息直接转成观察，不经过整数标签和适配器。v2工艺／v1绑定（端盖示例）仍可用，没有识别配置。设计见 `docs/design/识别配置并入工艺_设计_20261019.md`。
 - `evidence_adapter.py`（项目根目录）：标签事件到观察的唯一转换，本页的已保存资料与演示视频共用；适配器标签可声明 `targetRole`，由工位绑定展开为观察的 `targetOptions`（2026-10-17）。
 

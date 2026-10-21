@@ -61,3 +61,37 @@ def catalog(root=CONFIG_ROOT):
                             'recipeId': latest.get('recipeId')})
         result[kind] = entries
     return result
+
+
+def layout_path(recipe_id, root=CONFIG_ROOT):
+    if not SAFE_ID.fullmatch(recipe_id or ''):
+        raise ValueError('无效的工艺标识')
+    return Path(root) / 'layouts' / f'{recipe_id}.json'
+
+
+def load_layout(recipe_id, root=CONFIG_ROOT):
+    """Canvas coordinates of a recipe's checks; not versioned with the recipe and never judged."""
+    path = layout_path(recipe_id, root)
+    if not path.exists():
+        return {'schemaVersion': 'sop.layout.v1', 'recipeId': recipe_id, 'nodes': {}}
+    return json.loads(path.read_text(encoding='utf-8'))
+
+
+def save_layout(recipe_id, layout, root=CONFIG_ROOT):
+    nodes = layout.get('nodes') if isinstance(layout, dict) else None
+    if not isinstance(nodes, dict):
+        raise ValueError('布局须包含 nodes')
+    clean = {}
+    for node_id, point in sorted(nodes.items()):
+        if not SAFE_ID.fullmatch(node_id) or not isinstance(point, dict):
+            raise ValueError(f'布局节点 {node_id} 无效')
+        x, y = point.get('x'), point.get('y')
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e6 for v in (x, y)):
+            raise ValueError(f'布局节点 {node_id} 的坐标无效')
+        clean[node_id] = {'x': round(float(x), 1), 'y': round(float(y), 1)}
+    data = {'schemaVersion': 'sop.layout.v1', 'recipeId': recipe_id,
+            'note': '流程画布的节点坐标，只影响显示，不属于工艺版本、不参与判定。', 'nodes': clean}
+    path = layout_path(recipe_id, root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
+    return data

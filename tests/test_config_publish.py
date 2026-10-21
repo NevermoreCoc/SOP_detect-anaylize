@@ -117,6 +117,16 @@ class ConfigApiTests(unittest.TestCase):
         self.assertEqual((classes, self.reads), (['torque_wrench', 'tank'], 1))
         self.assertEqual(self.client.get(f'/api/models/{BINDING_ID}/3/nope/classes').status_code, 404)
 
+    def test_layout_is_saved_outside_versions(self):
+        self.assertEqual(self.client.get(f'/api/layouts/{RECIPE_ID}').json()['nodes'], {})
+        saved = self.client.put(f'/api/layouts/{RECIPE_ID}', json={'nodes': {'dip': {'x': 10.04, 'y': -3}}}).json()
+        self.assertEqual(saved['nodes'], {'dip': {'x': 10.0, 'y': -3.0}})
+        self.assertEqual(self.client.get(f'/api/layouts/{RECIPE_ID}').json()['nodes']['dip'], {'x': 10.0, 'y': -3.0})
+        self.assertEqual(sop_configs.versions('recipes', RECIPE_ID, self.configs), [4])   # no new recipe version
+        bad = self.client.put(f'/api/layouts/{RECIPE_ID}', json={'nodes': {'dip': {'x': 'a', 'y': 1}}})
+        self.assertEqual(bad.status_code, 400)
+        self.assertEqual(self.client.put('/api/layouts/a.b', json={'nodes': {}}).status_code, 400)
+
 
 if __name__ == '__main__':
     unittest.main()

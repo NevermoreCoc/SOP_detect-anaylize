@@ -166,6 +166,17 @@
 - 试用发布而不改动仓库：`prototype_sop/server.py --port 8768 --configs <配置副本目录> --data <数据目录>`。本次浏览器实测即在 `platform_data/sandbox` 副本上完成（新增对象并映射类别、改紧固接头条件、成对发布 v5／v4、单独发布绑定、错误阻止发布、放弃草稿）。
 - 校验补充：逐帧条件的对象列表不能为空。
 
+## 流程画布（2026-10-21，第四步）
+
+设计见 [docs/design/流程画布_设计_20261021.md](docs/design/流程画布_设计_20261021.md)，按推荐取舍实现：
+
+- 工序编排页默认是流程画布（可切回列表）：节点＝检查项，分组框＝工序卡片，连线＝前置关系（实线“全部”、虚线“对应位置”），没有连线即可并行。从节点右侧拖到另一节点左侧新增前置；点连线可改关联方式或删除；成环、或“对应位置”不合法时拒绝并说明原因；从动作库拖入画布新增检查项；拖动节点到别的卡片框内即移入该卡片；自动排布让每张卡片占一条横带，框不重叠。点节点打开原有的检查项表单（含识别配置）。
+- 布局单独存 `prototype_sop/layouts/<工艺id>.json`（`GET/PUT /api/layouts/<id>`），随“保存草稿”保存，不产生工艺新版本、不进入识别指纹；草稿栏区分“执行关系改动（需发布）”和“布局改动（保存即可）”。
+- 回放页增加“流程图”视图（只读），节点颜色随播放时间取同一份内核快照，点节点打开证据与人工确认面板。
+- 技术：React Flow（`@xyflow/react` 12.3.6，MIT）＋React 18.3.1，源码在 `prototype_sop/canvas/`，`npm run build` 用 esbuild 打包成 `prototype_sop/canvas.bundle.js`／`.css` 并入库；运行时不需要 Node 和网络。改画布源码后需在 `prototype_sop/canvas` 下 `npm install` 一次、再 `npm run build`。
+- 图与 `requires` 的互转、连线规则、自动排布在纯函数模块 `canvas/src/graph_model.mjs`，`node --test` 测试；连线合法性用例 `canvas/test/connect_cases.json` 同时由 `tests/test_canvas_model.py` 交给判定内核核对，二者结论必须一致（该测试也会在装有 Node 时运行画布的 JS 测试）。
+- 对照中发现并修正内核漏洞：“对应位置”前置若不覆盖本步骤任何目标（如把“蘸漆”设为“接头标记”的对应位置前置），内核判定时会悄悄忽略这条前置；现在 `validate_plan` 直接报错，画布也不允许这样连。
+
 ## YOLO11n小样本试训
 
 已完成首轮零件／工具模型试训：3张图片、27个框、13类对象，CPU训练60轮，保留YOLO11n预训练骨干的前10层。报告在 `outputs/detector_trial_20261013_02/report.md`，试训权重在同目录的 `fit/weights/last.pt`。第一次尝试因进度回调格式不兼容在第1轮后中断，保留在 `outputs/detector_trial_20261013_01`。

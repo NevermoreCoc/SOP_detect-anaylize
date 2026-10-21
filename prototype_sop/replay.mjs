@@ -19,7 +19,9 @@ const EVIDENCE={development:'开发信任 · 未验收',accepted:'已验收识�
 const fmt=t=>`${String(Math.floor(t/60)).padStart(2,'0')}:${(t%60).toFixed(1).padStart(4,'0')}`;
 const remember={get(k){try{return localStorage.getItem(k)||'';}catch{return '';}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
 
-const S={videos:[],catalog:null,runs:[],id:null,detail:null,overlays:[],node:null,poll:null,shown:'',frame:0};
+const S={videos:[],catalog:null,runs:[],id:null,detail:null,overlays:[],node:null,poll:null,shown:'',frame:0,view:'cards',layout:null,atomNames:null};
+// Read-only flow view uses the same canvas bundle as the editor; node colors come from the kernel snapshot.
+let flowModule=null,flow=null,flowEl=null;
 let built=false;
 
 export async function open(){
@@ -122,6 +124,8 @@ async function loadDetail(){
   const run=S.detail.run;
   if(run.status!=='done'){renderProgress(run);return;}
   S.overlays=await api(`/api/runs/${S.id}/overlays`);
+  S.layout=await api(`/api/layouts/${run.recipe.id}`);
+  S.atomNames??=Object.fromEntries(Object.entries((await api('/api/library')).atoms).map(([id,a])=>[id,a.name]));
   S.obs=Object.fromEntries(S.detail.judgment.observations.map(o=>[o.id,o]));
   renderView();
 }
@@ -147,13 +151,16 @@ function renderView(){
     <div class="replay-main">
       <div class="player"><div class="video-box" id="rv-box"><video id="rv-video" controls preload="metadata" src="/api/runs/${esc(run.id)}/video"></video>
         <canvas id="rv-canvas"></canvas><div id="rv-banner" class="banner"></div></div></div>
-      <div class="replay-side"><div class="node-grid" id="rv-nodes"></div><div id="rv-detail" class="node-detail" hidden></div></div>
+      <div class="replay-side"><div class="view-toggle" role="group" aria-label="节点视图"><button data-rview="cards">节点卡片</button><button data-rview="flow">流程图</button></div>
+        <div class="node-grid" id="rv-nodes"></div><div id="rv-flow" class="flow-host rv-flow" hidden></div><div id="rv-detail" class="node-detail" hidden></div></div>
     </div>
     <div class="lanes" id="rv-lanes"></div>`;
   const video=$('rv-video');
   video.addEventListener('loadedmetadata',()=>{if(video.currentTime<w.start_s)video.currentTime=w.start_s;update();},{once:true});
   video.addEventListener('timeupdate',update);video.addEventListener('seeked',update);
   video.addEventListener('play',()=>{const tick=()=>{update();if(!video.paused)S.frame=requestAnimationFrame(tick);};tick();});
+  document.querySelectorAll('[data-rview]').forEach(b=>b.onclick=()=>{S.view=b.dataset.rview;S.shown='';update(true);});
+  if(flow&&flowEl&&!document.body.contains(flowEl)){flow.destroy();flow=null;flowEl=null;}
   $('rv-nodes').onclick=e=>{const card=e.target.closest('[data-node]');if(card){S.node=Number(card.dataset.node);renderDetail();update(true);}};
   renderLanes();S.shown='';update(true);if(S.node!==null)renderDetail();
 }
@@ -188,6 +195,9 @@ function update(force){
 
 function renderNodes(states,thumbs,snap){
   const {judgment:J}=S.detail;
+  document.querySelectorAll('[data-rview]').forEach(b=>b.classList.toggle('active',b.dataset.rview===S.view));
+  $('rv-nodes').hidden=S.view!=='cards';$('rv-flow').hidden=S.view!=='flow';
+  if(S.view==='flow'){renderFlowView(states);return;}
   $('rv-nodes').innerHTML=J.nodes.map((n,i)=>{
     const [label,tone]=STATE[states[i]]||[states[i],'gray'];
     const thumb=thumbs[i]&&['done','candidate','manual','review'].includes(states[i]);
@@ -196,6 +206,16 @@ function renderNodes(states,thumbs,snap){
       <div class="node-top"><span class="node-index">${i+1}</span><strong>${esc(n.name)}</strong><span class="state ${tone}">${esc(label)}</span></div>
       ${thumb?`<div class="node-thumb"><img alt="${esc(n.name)} 关键帧" src="/api/runs/${esc(S.id)}/keyframes/${esc(thumbs[i])}.jpg"><span>${fmt(S.obs[thumbs[i]].start_s)}</span></div>`
         :`<div class="node-thumb empty-thumb">${esc(reason)}</div>`}</article>`;}).join('');
+}
+
+async function renderFlowView(states){
+  const {judgment:J,run}=S.detail;
+  flowModule??=await import('./canvas.bundle.js');
+  const props={recipe:run.recipe,binding:run.binding,layout:S.layout,readOnly:true,atomNames:S.atomNames,
+    states:Object.fromEntries(J.nodes.map((n,i)=>[n.check,states[i]])),selectedCheck:S.node!==null?J.nodes[S.node].check:null,
+    onSelect:(cardId,checkId)=>{S.node=J.nodes.findIndex(n=>n.check===checkId);renderDetail();update(true);}};
+  if(flow&&flowEl===$('rv-flow'))flow.update(props);
+  else{flow?.destroy();flowEl=$('rv-flow');flow=flowModule.mountCanvas(flowEl,props);}
 }
 
 function drawOverlay(t,segment){

@@ -1,5 +1,5 @@
 // Editor and replay only: validation, judgment and evidence adaptation run in the Python kernel.
-import {applyBindingAction,applyBindingInput,applyRecognitionAction,applyRecognitionInput,bindingEditor,recognitionSection} from './config_editor.mjs';
+import {applyBindingAction,applyBindingInput,applyRecognitionAction,applyRecognitionInput,bindingEditor,messagesFor,recognitionSection} from './config_editor.mjs';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const statusNames={complete:'已完成',review:'待复核',partial:'部分完成',missing:'缺失',unknown:'无法观测',waiting:'未开始'};
@@ -21,10 +21,12 @@ async function loadConfigs(scene){
   const draftOf=async(kind,id)=>catalog[kind].find(e=>e.id===id)?.hasDraft?api(`/api/configs/${kind}/${id}/draft`):null;
   const binding=SCENES[scene];
   originals[scene]={recipe:await api(`/api/configs/recipes/${scene}/latest`),binding:await api(`/api/configs/bindings/${binding}/latest`),
-    recipeDraft:await draftOf('recipes',scene),bindingDraft:await draftOf('bindings',binding)};
+    recipeDraft:await draftOf('recipes',scene),bindingDraft:await draftOf('bindings',binding),
+    layout:await api(`/api/layouts/${scene}`)};
 }
 for(const scene of Object.keys(SCENES))await loadConfigs(scene);
 const state={draft:structuredClone(originals['oil-tank'].recipeDraft||originals['oil-tank'].recipe),binding:structuredClone(originals['oil-tank'].bindingDraft||originals['oil-tank'].binding),
+  layout:structuredClone(originals['oil-tank'].layout),view:'flow',selectedCheck:null,
   selected:'mark',mode:'editor',run:null,queue:[],cursor:0,errors:[],result:null,messages:{errors:[],warnings:[]},classes:{},classesLoading:false,publishing:false,discarding:false};
 const ctx=()=>({recipe:state.draft,binding:state.binding,primitives:PRIMITIVES,messages:state.messages,classes:state.classes,classesLoading:state.classesLoading});
 const scene=()=>$('scene').value;
@@ -39,10 +41,12 @@ let lastToast='';
 function edit(change){lastToast='';change();state.draft.version++;render();}
 function toast(message){lastToast=message;$('notice').textContent=message;}
 function addAtom(atom,cardId=null){
-  edit(()=>{const id=`instance-${Date.now()}`;const check={id,atom,subject:ATOMS[atom].defaultSubject,targets:Object.keys(state.draft.roles)[0],requirement:{type:ATOMS[atom].defaultMode,...(ATOMS[atom].defaultMode==='count'?{count:1}:{})},requires:[]};
+  let created=null;
+  edit(()=>{const id=`instance-${Date.now()}`;created=id;const check={id,title:labelOf(atom),atom,subject:ATOMS[atom].defaultSubject,targets:Object.keys(state.draft.roles)[0],requirement:{type:ATOMS[atom].defaultMode,...(ATOMS[atom].defaultMode==='count'?{count:1}:{})},requires:[]};
     if(atom==='fastener.tighten')check.measurement={quantity:'torque',value:10,unit:'N·m',requiredForCompletion:false};
     const card=state.draft.cards.find(c=>c.id===cardId);
     if(card)card.checks.push(check);else{state.draft.cards.push({id:`card-${Date.now()}`,title:labelOf(atom),note:'新增实例：请配置对象、目标与前置条件。',checks:[check]});state.selected=state.draft.cards.at(-1).id;}});
+  return created;
 }
 function moveCard(id,before){if(id===before)return;edit(()=>{const cards=state.draft.cards;const index=cards.findIndex(c=>c.id===id);if(index<0)return;const [card]=cards.splice(index,1);const dest=cards.findIndex(c=>c.id===before);cards.splice(dest<0?cards.length:dest,0,card);});}
 let runsModule=null;
@@ -74,21 +78,42 @@ function render(){
   $('recipe-title').textContent=recipe.title;$('recipe-subtitle').textContent=recipe.subtitle;
   $('atoms').innerHTML=Object.entries(ATOMS).map(([id,a])=>`<button class="atom-tile" draggable="true" data-atom="${id}"><strong>＋ ${a.name}</strong><small>${id}</small></button>`).join('');
   $('cards').innerHTML=recipe.cards.map((card,index)=>`<article class="step-card ${card.id===state.selected?'selected':''}" data-card="${esc(card.id)}" draggable="true"><div class="step-head"><span class="handle" aria-hidden="true">⠿</span><span class="step-name">${esc(card.title)}</span><div class="card-tools"><button data-up="${esc(card.id)}" aria-label="上移 ${esc(card.title)}" ${index===0?'disabled':''}>↑</button><button data-down="${esc(card.id)}" aria-label="下移 ${esc(card.title)}" ${index===recipe.cards.length-1?'disabled':''}>↓</button></div></div><p>${esc(card.note)}</p><div class="atom-tags">${card.checks.map(c=>`<span class="tag">${labelOf(c.atom)}</span><span class="tag blue">${c.requirement.type==='count'?`${c.requirement.count}${ATOMS[c.atom]?.unit||'次'}`:`${targetsOf(c).length}处`}</span>`).join('')}</div></article>`).join('');
-  renderDetails();renderObjects();renderReplay();renderReuse();renderDraftBar();validate();
+  renderDetails();renderObjects();renderReplay();renderReuse();renderDraftBar();renderFlow();validate();
 }
+// The flow canvas (canvas.bundle.js, React Flow) is loaded on first use; it receives copies and returns edits.
+let flow=null,flowModule=null;
+async function renderFlow(){
+  const show=state.mode==='editor'&&state.view==='flow';
+  $('flow').hidden=!show;$('cards').hidden=show;$('drop-zone').hidden=show;
+  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===state.view));
+  if(!show)return;
+  flowModule??=await import('./canvas.bundle.js');
+  const recipe=structuredClone(state.draft);
+  const props={recipe,binding:structuredClone(state.binding),layout:structuredClone(state.layout),selectedCheck:state.selectedCheck,
+    badges:Object.fromEntries(checksOf(recipe).map(c=>{const m=messagesFor(c.id,state.messages);return [c.id,{errors:m.errors.length,warnings:m.warnings.length}];})),
+    atomNames:Object.fromEntries(Object.entries(ATOMS).map(([id,a])=>[id,a.name])),hints:flowModule.graph.graphHints(recipe),
+    onChange:next=>edit(()=>{const version=state.draft.version;state.draft=next;state.draft.version=version;}),
+    onLayout:layout=>{state.layout={...state.layout,nodes:layout.nodes};renderFlow();renderDraftBar();},
+    onSelect:(cardId,checkId)=>{state.selected=cardId;state.selectedCheck=checkId;renderDetails();renderFlow();
+      document.querySelector(`#details [data-check="${CSS.escape(checkId)}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'});},
+    onMessage:toast,
+    onAddAtom:(atom,cardId,position)=>{const id=addAtom(atom,cardId);if(id){state.layout={...state.layout,nodes:{...state.layout.nodes,[id]:position}};state.selectedCheck=id;renderFlow();renderDraftBar();}}};
+  if(flow)flow.update(props);else flow=flowModule.mountCanvas($('flow'),props);
+}
+const layoutDirty=()=>JSON.stringify(state.layout?.nodes||{})!==JSON.stringify(originals[scene()].layout?.nodes||{});
 function renderObjects(){if(state.mode==='objects')$('objects').innerHTML=bindingEditor(ctx());}
 function draftStatus(){
   const o=originals[scene()];
   const recipeChanged=content(state.draft)!==content(o.recipe),bindingChanged=content(state.binding)!==content(o.binding);
   const unsaved=content(state.draft)!==content(o.recipeDraft||o.recipe)||content(state.binding)!==content(o.bindingDraft||o.binding);
-  return {o,recipeChanged,bindingChanged,unsaved,hasDraft:!!(o.recipeDraft||o.bindingDraft)};
+  return {o,recipeChanged,bindingChanged,unsaved:unsaved||layoutDirty(),hasDraft:!!(o.recipeDraft||o.bindingDraft)};
 }
 function renderDraftBar(){
   const bar=$('draft-bar');bar.hidden=!['editor','objects'].includes(state.mode);if(bar.hidden)return;
   const {o,recipeChanged,bindingChanged,unsaved,hasDraft}=draftStatus();
   const changes=[recipeChanged&&'工艺',bindingChanged&&'工位绑定'].filter(Boolean);
   bar.innerHTML=`<div class="draft-state"><strong>已发布：工艺 v${o.recipe.version} · 工位绑定 ${esc(o.binding.id)} v${o.binding.version}</strong>
-    <span>${changes.length?`草稿改动：${changes.join('、')}`:'与已发布版本一致'}${unsaved?' · <em>有未保存的修改</em>':hasDraft?' · 草稿已保存':''}</span></div>
+    <span>${changes.length?`执行关系／配置改动：${changes.join('、')}（需发布）`:'与已发布版本一致'}${layoutDirty()?' · 布局有改动（保存即可，不产生新版本）':''}${unsaved?' · <em>有未保存的修改</em>':hasDraft?' · 草稿已保存':''}</span></div>
     <div class="draft-actions"><button id="save-draft" ${unsaved?'':'disabled'}>保存草稿</button>
     <button id="discard-draft" ${changes.length||hasDraft?'':'disabled'}>${state.discarding?'确认放弃草稿？':'放弃草稿'}</button>
     <button id="open-publish" class="primary" ${changes.length&&!state.errors.length?'':'disabled'} title="${state.errors.length?'有错误，不能发布':''}">发布新版本…</button></div>
@@ -107,6 +132,7 @@ async function saveDraft(){
     else{await api(`/api/configs/recipes/${o.recipe.id}/draft`,undefined,'DELETE');o.recipeDraft=null;}
     if(bindingChanged){await api(`/api/configs/bindings/${o.binding.id}/draft`,state.binding,'PUT');o.bindingDraft=structuredClone(state.binding);}
     else{await api(`/api/configs/bindings/${o.binding.id}/draft`,undefined,'DELETE');o.bindingDraft=null;}
+    if(layoutDirty()){o.layout=await api(`/api/layouts/${o.recipe.id}`,{nodes:state.layout.nodes},'PUT');state.layout=structuredClone(o.layout);}
     toast('草稿已保存（只在本机平台数据中，未发布）。');
   }catch(error){toast(`草稿未保存：${error.message}`);}
   renderDraftBar();
@@ -115,7 +141,7 @@ async function discardDraft(){
   if(!state.discarding){state.discarding=true;renderDraftBar();return;}
   const {o}=draftStatus();state.discarding=false;
   try{await api(`/api/configs/recipes/${o.recipe.id}/draft`,undefined,'DELETE');await api(`/api/configs/bindings/${o.binding.id}/draft`,undefined,'DELETE');
-    o.recipeDraft=null;o.bindingDraft=null;loadScene(scene());render();toast('已放弃草稿，恢复为已发布版本。');}
+    o.recipeDraft=null;o.bindingDraft=null;loadScene(scene());render();toast('已放弃草稿，恢复为已发布版本。若节点位置与所属卡片不符，可在画布上点“自动排布”。');}
   catch(error){toast(`放弃失败：${error.message}`);renderDraftBar();}
 }
 async function publishDrafts(e){
@@ -211,9 +237,10 @@ $('details').addEventListener('click',e=>{const rec=e.target.closest('[data-rec-
   if(remove){const id=remove.dataset.deleteCheck;edit(()=>{const card=state.draft.cards.find(c=>c.checks.some(a=>a.id===id));card.checks=card.checks.filter(c=>c.id!==id);for(const c of checksOf(state.draft))c.requires=(c.requires||[]).map(d=>({...d,from:d.from.filter(x=>x!==id)})).filter(d=>d.from.length);});}
 });
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
-function loadScene(id,{published=false}={}){const o=originals[id];state.draft=structuredClone(!published&&o.recipeDraft||o.recipe);state.binding=structuredClone(!published&&o.bindingDraft||o.binding);state.selected=state.draft.cards.at(-1).id;state.publishing=false;state.discarding=false;}
+function loadScene(id,{published=false}={}){const o=originals[id];state.draft=structuredClone(!published&&o.recipeDraft||o.recipe);state.binding=structuredClone(!published&&o.bindingDraft||o.binding);state.layout=structuredClone(o.layout);state.selectedCheck=null;state.selected=state.draft.cards.at(-1).id;state.publishing=false;state.discarding=false;}
 $('scene').onchange=()=>{loadScene($('scene').value);state.classes={};state.run=null;state.result=null;state.queue=[];state.cursor=0;render();if(state.mode==='objects')loadClasses();};
 $('reset').onclick=()=>{loadScene($('scene').value,{published:true});render();toast('已恢复为已发布版本（草稿仍保留，可放弃）。');};
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{state.view=b.dataset.view;renderFlow();});
 $('objects').onchange=e=>{const el=e.target;if(el.dataset.bind)edit(()=>applyBindingInput(el,ctx()));};
 $('objects').onclick=e=>{const b=e.target.closest('[data-bind-action]');if(!b)return;let message=null;edit(()=>{message=applyBindingAction(b.dataset.bindAction,b,ctx(),$('objects'));});if(message)toast(message);};
 $('provider').onchange=renderReplay;

@@ -1,0 +1,27 @@
+/* Flow canvas styles (bundled into canvas.bundle.css with React Flow's own styles). */
+.flow-host{height:max(640px,calc(100vh - 240px));background:#fff;border:1px solid var(--border,#dfe5ee);border-radius:9px;overflow:hidden}
+.flow-node{width:230px;min-height:104px;background:#fff;border:2px solid #cfd8e8;border-radius:9px;padding:8px 10px;font-size:12px;
+  display:grid;gap:4px;box-shadow:0 1px 2px rgba(20,30,50,.06);font-family:"Microsoft YaHei",system-ui,sans-serif;color:#243145}
+.flow-node.selected{border-color:#3158bf;box-shadow:0 0 0 2px #b9cbf5}.flow-node.has-error{border-color:#d9534f}
+.flow-node-title{font-weight:600;font-size:13px;display:flex;gap:6px;align-items:center}
+.flow-card-no{background:#eaf0ff;color:#3158bf;border-radius:5px;padding:0 5px;font-size:11px}
+.flow-node-meta{color:#728096}.flow-node-targets{display:flex;flex-wrap:wrap;gap:3px}
+.flow-node-targets span{background:#f1f3f6;border-radius:8px;padding:0 6px}
+.flow-node-badges{display:flex;flex-wrap:wrap;gap:4px}.flow-node-badges span{border-radius:8px;padding:0 6px;font-size:11px}
+.flow-node-badges .ok{background:#e6f4ec;color:#267858}.flow-node-badges .manual{background:#fdf1e1;color:#96631b}
+.flow-node-badges .none{background:#f1f3f6;color:#728096}.flow-node-badges .error{background:#fdeceb;color:#b3261e}
+.flow-node-badges .warn{background:#fdf1e1;color:#96631b}
+.flow-node-badges .state{color:#fff;background:#78808c}.flow-node-badges .state.done{background:#22965a}.flow-node-badges .state.active{background:#2f6edc}
+.flow-node-badges .state.candidate,.flow-node-badges .state.manual,.flow-node-badges .state.review,.flow-node-badges .state.unsupported{background:#d68c14}
+.flow-node.state-done{border-color:#7cc49f}.flow-node.state-active{border-color:#2f6edc;border-width:3px}
+.flow-node.state-candidate,.flow-node.state-manual,.flow-node.state-review{border-color:#e6b46b}
+.flow-card-frame{border:1.5px dashed #b8c4da;border-radius:12px;background:rgba(234,240,255,.35);pointer-events:none;position:relative}
+.flow-card-frame span{position:absolute;left:10px;top:6px;font-size:12px;color:#3158bf;font-weight:600}
+.react-flow__edge-path.edge-all{stroke:#5a6a85;stroke-width:1.8}.react-flow__edge-path.edge-same{stroke:#96631b;stroke-width:1.8;stroke-dasharray:6 4}
+.react-flow__edge.selected .react-flow__edge-path{stroke:#3158bf;stroke-width:2.6}
+.flow-edge-label{position:absolute;pointer-events:all;font-size:11px;background:#fff;border:1px solid #cfd8e8;border-radius:9px;padding:0 7px;color:#5a6a85}
+.flow-edge-label.same{color:#96631b;border-color:#e6b46b}.flow-edge-label.hint{border-style:dashed}
+.edge-tools{display:inline-flex;gap:3px;padding:2px 0}.edge-tools button{font-size:11px;padding:1px 7px;border:1px solid #cfd8e8;border-radius:7px;background:#fff;cursor:pointer}
+.edge-tools button.on{background:#3158bf;color:#fff;border-color:#3158bf}.edge-tools button.danger{color:#b3261e}
+.flow-panel{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:rgba(255,255,255,.92);padding:6px 8px;border-radius:8px;border:1px solid #dfe5ee;font-size:12px;color:#728096;max-width:640px}
+.flow-panel button{font-size:12px;padding:3px 9px;border:1px solid #cfd8e8;border-radius:7px;background:#fff;cursor:pointer}

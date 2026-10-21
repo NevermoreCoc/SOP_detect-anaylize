@@ -62,3 +62,10 @@ table.objects input{width:100%}.add-row{display:flex;gap:6px;flex-wrap:wrap;marg
 .map-row{border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:8px;display:grid;gap:6px}.map-row.unmapped{display:flex;align-items:center;gap:8px;background:#fdf6ec;border-color:#ecc58c}
 .map-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.map-head strong{margin-right:auto}
 @media(max-width:1100px){.binding-grid{grid-template-columns:1fr}}
+/* 流程画布（第四步） */
+#flow[hidden],#cards[hidden],#drop-zone[hidden]{display:none!important}
+.title-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.view-toggle{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.view-toggle button{border:0;border-radius:0;padding:6px 12px}.view-toggle button.active{background:var(--blue);color:#fff}
+@media(max-width:700px){.flow-host{height:520px}}
+.replay-side .view-toggle{margin-bottom:10px}.rv-flow{height:max(560px,calc(100vh - 260px))}
