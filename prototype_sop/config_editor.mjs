@@ -13,6 +13,17 @@ export function messagesFor(id,messages){
   return {errors:mine(messages.errors),warnings:mine(messages.warnings)};
 }
 
+// Collapsible section whose open state survives re-rendering (the host records toggles in `folds`).
+export function fold(key,summary,body,folds,defaultOpen=false,extraClass=''){
+  const open=folds?.has(key)?folds.get(key):defaultOpen;
+  return `<details class="fold ${extraClass}" data-fold="${esc(key)}" ${open?'open':''}><summary>${summary}</summary><div class="fold-body">${body}</div></details>`;
+}
+// Tab strip; items: [id, label, badgeHtml]. The host handles clicks on [data-tab].
+export function tabs(name,items,active){
+  return `<div class="tabs" role="tablist">${items.map(([id,label,badge=''])=>`<button type="button" role="tab" aria-selected="${id===active}" class="tab ${id===active?'active':''}" data-tab="${name}" data-tab-id="${esc(id)}">${label}${badge}</button>`).join('')}</div>`;
+}
+export const counts=(errors,warnings)=>`${errors?`<span class="dot err" title="${errors} 个错误">${errors}</span>`:''}${warnings?`<span class="dot warn" title="${warnings} 条提示">${warnings}</span>`:''}`;
+
 function objectPicks(ctx,i,param,selected){
   const objects=Object.entries(ctx.recipe.objects||{});
   if(!objects.length)return '<p class="micro">工艺还没有对象，请先在“对象与工位绑定”中添加。</p>';
@@ -50,22 +61,30 @@ function conditionEditor(ctx,cond,i,count){
     <button type="button" class="small-button" data-rec-action="up" data-i="${i}" ${i===0?'disabled':''} aria-label="上移条件">↑</button><button type="button" class="small-button" data-rec-action="down" data-i="${i}" ${i===count-1?'disabled':''} aria-label="下移条件">↓</button><button type="button" class="small-button" data-rec-action="remove" data-i="${i}">删除</button></div>${body}</li>`;
 }
 
+export function recognitionSummary(check,ctx){
+  const r=check.recognition,{errors,warnings}=messagesFor(check.id,ctx.messages);
+  const text=r?`${(r.frame||[]).length} 个条件 · ${named(r.evidenceLevel||'candidate')}${r.exclusiveGroup?` · 互斥组 ${esc(r.exclusiveGroup)}`:''}`:'未配置（只能人工确认）';
+  return {text,errors:errors.length,warnings:warnings.length};
+}
+
+// Body of the recognition form; the host puts it in a collapsible section titled with recognitionSummary().
 export function recognitionSection(check,ctx){
   const r=check.recognition,{errors,warnings}=messagesFor(check.id,ctx.messages);
   const notes=`${errors.map(m=>`<p class="rec-error">${esc(m)}</p>`).join('')}${warnings.map(m=>`<p class="rec-warning">${esc(m)}</p>`).join('')}`;
-  if(!r)return `<section class="rec"><h3>识别配置</h3><p class="micro">未配置：该检查项只能人工确认。</p><button type="button" class="small-button" data-rec-action="enable">＋ 添加识别配置</button>${notes}</section>`;
+  if(!r)return `<div class="rec">${notes}<p class="micro">未配置：该检查项只能人工确认。</p><button type="button" class="small-button" data-rec-action="enable">＋ 添加识别配置</button></div>`;
   const defaults=ctx.binding.recognitionDefaults||{},groups=Object.keys(ctx.recipe.recognitionGroups||{});
-  return `<section class="rec"><h3>识别配置 <span class="micro">证据等级：${esc(named(r.evidenceLevel||'candidate'))}${r.evidenceLevel==='accepted'?'（附验收记录，改动后需重新验收）':'（升级需验收，不在此修改）'}</span></h3>
-    <p class="micro">逐帧条件按顺序判断：第一个不成立或未知的条件决定该帧结果。</p>
+  return `<div class="rec">${notes}
+    <p class="micro">证据等级：${esc(named(r.evidenceLevel||'candidate'))}${r.evidenceLevel==='accepted'?'（附验收记录，改动后需重新验收）':'（升级需验收，不在此修改）'}。逐帧条件按顺序判断：第一个不成立或未知的条件决定该帧结果。</p>
     <ol class="conds">${(r.frame||[]).map((cond,i)=>conditionEditor(ctx,cond,i,r.frame.length)).join('')}</ol>
     <button type="button" class="small-button" data-rec-action="add">＋ 添加条件</button>
+    ${fold(`rec-timing:${check.id}`,'时序与目标',`
     <div class="field-row"><label class="field">去抖帧数<input type="number" min="1" step="1" data-rec="opt" data-param="debounceFrames" value="${r.debounceFrames??''}" placeholder="默认 ${esc(defaults.debounceFrames??'')}"></label>
       <label class="field">最多容忍连续未知帧<input type="number" min="0" step="1" data-rec="opt" data-param="maxUnknownFrames" value="${r.maxUnknownFrames??''}" placeholder="不限"></label></div>
     <div class="field-row"><label class="field">目标<select data-rec="enum" data-param="target">${['role','contact'].map(v=>`<option value="${v}" ${(r.target||'role')===v?'selected':''}>${esc(named(v))}</option>`).join('')}</select></label>
       <label class="field">互斥组<select data-rec="enum" data-param="exclusiveGroup"><option value="">无</option>${groups.map(g=>`<option value="${esc(g)}" ${r.exclusiveGroup===g?'selected':''}>${esc(g)}</option>`).join('')}</select></label></div>
     <label class="inline"><input type="checkbox" data-rec="flag" data-param="claimsCompletion" ${r.claimsCompletion!==false?'checked':''}> 完整进出的一段报告完成</label>
-    <label class="inline"><input type="checkbox" data-rec="flag" data-param="countUnits" ${r.countUnits?'checked':''}> 按完整操作累计计数</label>
-    ${notes}<button type="button" class="small-button" data-rec-action="disable">移除识别配置</button></section>`;
+    <label class="inline"><input type="checkbox" data-rec="flag" data-param="countUnits" ${r.countUnits?'checked':''}> 按完整操作累计计数</label>`,ctx.folds,false,'fold-inner')}
+    <button type="button" class="small-button" data-rec-action="disable">移除识别配置</button></div>`;
 }
 
 function defaultCondition(kind,ctx){
@@ -130,12 +149,13 @@ export function bindingEditor(ctx){
   const objectRow=id=>{
     const spec=mapped[id];
     if(!spec)return `<div class="map-row unmapped"><strong>${esc(objects[id])}</strong> <span class="micro">${esc(id)} · 未映射到检测类别</span><button type="button" class="small-button" data-bind-action="map-object" data-obj="${esc(id)}">映射</button></div>`;
-    return `<div class="map-row"><div class="map-head"><strong>${esc(objects[id]||id)}</strong> <span class="micro">${esc(id)}</span>${objects[id]?'':'<span class="rec-warning">工艺中已没有该对象</span>'}
+    const summary=`<strong>${esc(objects[id]||id)}</strong><span class="fold-note">${esc(spec.model)} · ${spec.classes?.length?spec.classes.map(esc).join('、'):'<em>未选类别</em>'}${spec.instances==='multiple'?' · 多个':''}${spec.keypoints?` · 关键点 ${esc(spec.keypoints)}`:''}</span>${objects[id]?'':'<span class="rec-warning">工艺中已没有该对象</span>'}`;
+    return fold(`map:${id}`,summary,`<div class="map-head"><span class="micro">${esc(id)} · 被 ${refs[id]||0} 处识别配置引用</span>
       <button type="button" class="small-button" data-bind-action="unmap-object" data-obj="${esc(id)}" ${refs[id]?'disabled title="仍被识别配置引用"':''}>取消映射</button></div>
       <div class="field-row"><label class="field">检测模型<select data-bind="obj-model" data-obj="${esc(id)}">${detectors.map(m=>`<option value="${m}" ${m===spec.model?'selected':''}>${esc(m)}</option>`).join('')}</select></label>
         <label class="field">工位上的数量<select data-bind="obj-instances" data-obj="${esc(id)}">${['single','multiple'].map(v=>`<option value="${v}" ${(spec.instances||'single')===v?'selected':''}>${esc(named(v))}</option>`).join('')}</select></label>
         <label class="field">关键点模型<select data-bind="obj-keypoints" data-obj="${esc(id)}"><option value="">无</option>${keypointModels.map(m=>`<option value="${m}" ${m===spec.keypoints?'selected':''}>${esc(m)}</option>`).join('')}</select></label></div>
-      ${classesOf(id,spec)}</div>`;
+      ${classesOf(id,spec)}`,ctx.folds,!spec.classes?.length,'map-row');
   };
   const identityRow=([obj,rule])=>`<div class="map-row"><div class="map-head"><strong>${esc(objects[obj]||obj)}</strong>
       <select data-bind="id-rule" data-obj="${esc(obj)}">${['single','nearer_to'].map(v=>`<option value="${v}" ${rule.rule===v?'selected':''}>${esc(named(v))}</option>`).join('')}</select>
@@ -146,37 +166,38 @@ export function bindingEditor(ctx){
         <label class="field">远者为<select data-bind="id-field" data-obj="${esc(obj)}" data-param="farther">${targets.map(t=>`<option value="${esc(t)}" ${t===rule.farther?'selected':''}>${esc(tname(t))}</option>`).join('')}</select></label></div>`}</div>`;
   const d=binding.recognitionDefaults||{};
   const bindingErrors=(ctx.messages.errors||[]).filter(m=>/绑定|对象 \S+ 的身份|recognitionDefaults/.test(m));
-  return `<div class="binding-grid">
-  <section class="panel"><h2>工艺对象 <span class="micro">${esc(recipe.title)}</span></h2>
-    <p class="micro">识别配置只引用这些逻辑对象；对应哪个检测类别在工位绑定中设置，换模型只改绑定。</p>
+  const unmapped=Object.keys(objects).filter(o=>!mapped[o]&&refs[o]).length;
+  const tab=ctx.bindingTab||'objects';
+  const strip=tabs('binding',[['objects',`工艺对象 <span class="tab-n">${Object.keys(objects).length}</span>`],
+    ['mapping','对象 → 检测类别',unmapped?counts(unmapped,0):''],['identity',`身份规则 <span class="tab-n">${Object.keys(binding.identity||{}).length}</span>`],
+    ['defaults','默认参数与模型']],tab);
+  const panes={
+    objects:`<p class="micro">识别配置只引用这些逻辑对象；对应哪个检测类别在“对象 → 检测类别”中设置，换模型只改绑定。</p>
     <table class="objects"><thead><tr><th>标识</th><th>名称</th><th>被引用</th><th></th></tr></thead><tbody>
     ${Object.entries(objects).map(([id,name])=>`<tr><td><code>${esc(id)}</code></td><td><input data-bind="object-name" data-obj="${esc(id)}" value="${esc(name)}" aria-label="${esc(id)} 的名称"></td><td>${refs[id]||0}</td>
       <td><button type="button" class="small-button" data-bind-action="remove-object" data-obj="${esc(id)}" ${refs[id]?'disabled title="仍被识别配置引用"':''}>删除</button></td></tr>`).join('')}</tbody></table>
     <div class="add-row"><input id="new-object-id" placeholder="英文标识，如 gloveBox" aria-label="新对象标识"><input id="new-object-name" placeholder="名称" aria-label="新对象名称"><button type="button" class="small-button" data-bind-action="add-object">添加对象</button></div>
-    <h3>互斥组</h3><p class="micro">同组检查项同一帧最多成立一个。</p>
-    ${Object.entries(recipe.recognitionGroups||{}).map(([g,spec])=>`<div class="map-row"><div class="map-head"><strong>${esc(g)}</strong>
+    ${fold('groups',`互斥组 <span class="fold-note">${Object.keys(recipe.recognitionGroups||{}).length} 组 · 同组检查项同一帧最多成立一个</span>`,
+      `${Object.entries(recipe.recognitionGroups||{}).map(([g,spec])=>`<div class="map-row"><div class="map-head"><strong>${esc(g)}</strong>
       <select data-bind="group-policy" data-obj="${esc(g)}">${ctx.primitives.groups.onConflict.values.map(v=>`<option value="${v}" ${v===spec.onConflict?'selected':''}>${esc(named(v))}</option>`).join('')}</select>
       <button type="button" class="small-button" data-bind-action="remove-group" data-obj="${esc(g)}" ${groupUse(g).length?'disabled title="仍有检查项使用"':''}>删除</button></div>
       <p class="micro">成员：${groupUse(g).map(esc).join('、')||'无'}</p></div>`).join('')}
-    <div class="add-row"><input id="new-group" placeholder="组名" aria-label="新互斥组名"><button type="button" class="small-button" data-bind-action="add-group">添加互斥组</button></div>
-  </section>
-  <section class="panel"><h2>工位绑定 <span class="micro">${esc(binding.id)} · ${esc(binding.station||'')}</span></h2>
-    ${bindingErrors.map(m=>`<p class="rec-error">${esc(m)}</p>`).join('')}
-    <h3>对象 → 检测类别</h3>
+    <div class="add-row"><input id="new-group" placeholder="组名" aria-label="新互斥组名"><button type="button" class="small-button" data-bind-action="add-group">添加互斥组</button></div>`,ctx.folds,false)}`,
+    mapping:`<p class="micro">点一行展开，选择检测模型与类别。${ctx.classesLoading?'正在读取模型类别表…':''}</p>
     ${Object.keys(objects).map(objectRow).join('')}
-    ${Object.keys(mapped).filter(o=>!(o in objects)).map(objectRow).join('')}
-    <h3>身份规则</h3><p class="micro">接触到的对象如何对应到具体目标（如接头A／B）。</p>
-    ${Object.entries(binding.identity||{}).map(identityRow).join('')}
-    <div class="add-row"><select id="new-identity" aria-label="添加身份规则的对象">${Object.entries(objects).filter(([o])=>!(o in (binding.identity||{}))).map(([o,n])=>`<option value="${esc(o)}">${esc(n)}</option>`).join('')}</select><button type="button" class="small-button" data-bind-action="add-identity">添加身份规则</button></div>
-    <h3>默认参数</h3>
-    <div class="field-row"><label class="field">握持距离（占物体框对角线）<input type="number" step="0.01" min="0" data-bind="default" data-param="maxGripDistanceRatio" value="${d.maxGripDistanceRatio??''}"></label>
+    ${Object.keys(mapped).filter(o=>!(o in objects)).map(objectRow).join('')}`,
+    identity:`<p class="micro">接触到的对象如何对应到具体目标（如接头A／B）。</p>
+    ${Object.entries(binding.identity||{}).map(identityRow).join('')||'<p class="micro">还没有身份规则。</p>'}
+    <div class="add-row"><select id="new-identity" aria-label="添加身份规则的对象">${Object.entries(objects).filter(([o])=>!(o in (binding.identity||{}))).map(([o,n])=>`<option value="${esc(o)}">${esc(n)}</option>`).join('')}</select><button type="button" class="small-button" data-bind-action="add-identity">添加身份规则</button></div>`,
+    defaults:`<div class="field-row three"><label class="field">握持距离（占物体框对角线）<input type="number" step="0.01" min="0" data-bind="default" data-param="maxGripDistanceRatio" value="${d.maxGripDistanceRatio??''}"></label>
       <label class="field">去抖帧数<input type="number" step="1" min="1" data-bind="default" data-param="debounceFrames" value="${d.debounceFrames??''}"></label>
       <label class="field">采样时钟<select data-bind="default" data-param="factsClock">${detectors.map(m=>`<option value="${m}" ${m===d.factsClock?'selected':''}>${esc(m)}</option>`).join('')}</select></label></div>
-    <h3>模型（只读）</h3>
-    <table class="objects"><thead><tr><th>模型</th><th>类型</th><th>权重</th><th>训练用过的录像</th></tr></thead><tbody>
-    ${Object.entries(binding.models||{}).map(([m,spec])=>`<tr><td>${esc(m)}</td><td>${esc(spec.kind)}</td><td class="micro">${esc(spec.weights||spec.implementation||'')}${spec.sha256?`<br>${esc(spec.sha256.slice(0,12))}…`:''}</td><td>${(spec.trainedOnVideos||[]).length}</td></tr>`).join('')}</tbody></table>
-    <p class="micro">换模型需要重新训练与登记，不在此编辑。</p>
-  </section></div>`;
+    ${fold('models',`模型（只读） <span class="fold-note">${Object.keys(binding.models||{}).length} 个 · 换模型需重新训练与登记</span>`,
+    `<table class="objects"><thead><tr><th>模型</th><th>类型</th><th>权重</th><th>训练用过的录像</th></tr></thead><tbody>
+    ${Object.entries(binding.models||{}).map(([m,spec])=>`<tr><td>${esc(m)}</td><td>${esc(spec.kind)}</td><td class="micro">${esc(spec.weights||spec.implementation||'')}${spec.sha256?`<br>${esc(spec.sha256.slice(0,12))}…`:''}</td><td>${(spec.trainedOnVideos||[]).length}</td></tr>`).join('')}</tbody></table>`,ctx.folds,false)}`};
+  return `<section class="panel binding-panel"><div class="binding-head"><h2>对象与工位绑定</h2><span class="micro">工艺 ${esc(recipe.title)} · 工位绑定 ${esc(binding.id)} · ${esc(binding.station||'')}</span></div>
+    ${bindingErrors.map(m=>`<p class="rec-error">${esc(m)}</p>`).join('')}
+    ${strip}<div class="tab-pane">${panes[tab]}</div></section>`;
 }
 
 export function applyBindingInput(el,ctx){

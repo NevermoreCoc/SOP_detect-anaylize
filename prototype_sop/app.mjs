@@ -1,5 +1,5 @@
 // Editor and replay only: validation, judgment and evidence adaptation run in the Python kernel.
-import {applyBindingAction,applyBindingInput,applyRecognitionAction,applyRecognitionInput,bindingEditor,messagesFor,recognitionSection} from './config_editor.mjs';
+import {applyBindingAction,applyBindingInput,applyRecognitionAction,applyRecognitionInput,bindingEditor,counts,fold,messagesFor,recognitionSection,recognitionSummary,tabs} from './config_editor.mjs';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const statusNames={complete:'已完成',review:'待复核',partial:'部分完成',missing:'缺失',unknown:'无法观测',waiting:'未开始'};
@@ -26,9 +26,11 @@ async function loadConfigs(scene){
 }
 for(const scene of Object.keys(SCENES))await loadConfigs(scene);
 const state={draft:structuredClone(originals['oil-tank'].recipeDraft||originals['oil-tank'].recipe),binding:structuredClone(originals['oil-tank'].bindingDraft||originals['oil-tank'].binding),
-  layout:structuredClone(originals['oil-tank'].layout),view:'flow',selectedCheck:null,
+  layout:structuredClone(originals['oil-tank'].layout),view:'flow',selectedCheck:null,folds:new Map(),bindingTab:'objects',
   selected:'mark',mode:'editor',run:null,queue:[],cursor:0,errors:[],result:null,messages:{errors:[],warnings:[]},classes:{},classesLoading:false,publishing:false,discarding:false};
-const ctx=()=>({recipe:state.draft,binding:state.binding,primitives:PRIMITIVES,messages:state.messages,classes:state.classes,classesLoading:state.classesLoading});
+const ctx=()=>({recipe:state.draft,binding:state.binding,primitives:PRIMITIVES,messages:state.messages,classes:state.classes,classesLoading:state.classesLoading,folds:state.folds,bindingTab:state.bindingTab});
+// Open/closed state of collapsible sections, kept across re-renders (toggle does not bubble, so capture it).
+document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.fold)state.folds.set(d.dataset.fold,d.open);},true);
 const scene=()=>$('scene').value;
 const content=config=>{const {version,published,...rest}=config||{};return JSON.stringify(rest);};
 let drag=null,validation=0,evaluation=0;
@@ -76,7 +78,7 @@ function render(){
   for(const mode of ['editor','objects','replay','runs','reuse'])$(mode).hidden=state.mode!==mode;
   document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===state.mode));
   $('recipe-title').textContent=recipe.title;$('recipe-subtitle').textContent=recipe.subtitle;
-  $('atoms').innerHTML=Object.entries(ATOMS).map(([id,a])=>`<button class="atom-tile" draggable="true" data-atom="${id}"><strong>＋ ${a.name}</strong><small>${id}</small></button>`).join('');
+  $('atoms').innerHTML=Object.entries(ATOMS).map(([id,a])=>`<button class="atom-tile" draggable="true" data-atom="${id}" title="${id}"><strong>＋ ${a.name}</strong><small>${id}</small></button>`).join('');
   $('cards').innerHTML=recipe.cards.map((card,index)=>`<article class="step-card ${card.id===state.selected?'selected':''}" data-card="${esc(card.id)}" draggable="true"><div class="step-head"><span class="handle" aria-hidden="true">⠿</span><span class="step-name">${esc(card.title)}</span><div class="card-tools"><button data-up="${esc(card.id)}" aria-label="上移 ${esc(card.title)}" ${index===0?'disabled':''}>↑</button><button data-down="${esc(card.id)}" aria-label="下移 ${esc(card.title)}" ${index===recipe.cards.length-1?'disabled':''}>↓</button></div></div><p>${esc(card.note)}</p><div class="atom-tags">${card.checks.map(c=>`<span class="tag">${labelOf(c.atom)}</span><span class="tag blue">${c.requirement.type==='count'?`${c.requirement.count}${ATOMS[c.atom]?.unit||'次'}`:`${targetsOf(c).length}处`}</span>`).join('')}</div></article>`).join('');
   renderDetails();renderObjects();renderReplay();renderReuse();renderDraftBar();renderFlow();validate();
 }
@@ -101,6 +103,7 @@ async function renderFlow(){
   if(flow)flow.update(props);else flow=flowModule.mountCanvas($('flow'),props);
 }
 const layoutDirty=()=>JSON.stringify(state.layout?.nodes||{})!==JSON.stringify(originals[scene()].layout?.nodes||{});
+const findCheckTitle=(recipe,id)=>{const c=checksOf(recipe).find(x=>x.id===id);return c?.title||id;};
 function renderObjects(){if(state.mode==='objects')$('objects').innerHTML=bindingEditor(ctx());}
 function draftStatus(){
   const o=originals[scene()];
@@ -154,9 +157,23 @@ async function publishDrafts(e){
 }
 function renderDetails(){
   const recipe=state.draft,card=recipe.cards.find(c=>c.id===state.selected)||recipe.cards[0];state.selected=card.id;
-  $('details').innerHTML=`<h2>卡片配置</h2><label class="field">卡片名称<input id="card-title" value="${esc(card.title)}"></label><p class="micro">卡片标识：${esc(card.id)} · 名称和工步编号不会变成模型标签</p>`+
-    card.checks.map(c=>`<section class="check-editor" data-check="${esc(c.id)}"><div class="check-heading"><strong>${labelOf(c.atom)}</strong><button class="small-button" data-delete-check="${esc(c.id)}" ${card.checks.length===1?'disabled':''}>移除原子</button></div><p class="micro">${esc(c.atom)} · 独立实例 ${esc(c.id)}</p><label class="field">操作对象类型<input data-field="subject" value="${esc(c.subject)}"></label><label class="field">目标角色（物理位置由工位绑定给出）<select data-field="targets">${Object.entries(recipe.roles).map(([role,name])=>`<option value="${esc(role)}" ${role===c.targets?'selected':''}>${esc(name)} · ${(state.binding.roles[role]||['未绑定']).map(targetName).map(esc).join('、')}</option>`).join('')}</select></label><div class="field-row"><label class="field">完成条件<select data-field="requirement-type"><option value="coverage" ${c.requirement.type==='coverage'?'selected':''}>不同位置全部覆盖</option><option value="count" ${c.requirement.type==='count'?'selected':''}>单次观察的累计次数</option></select></label>${c.requirement.type==='count'?`<label class="field">要求数量<input data-field="count" type="number" min="1" value="${c.requirement.count}"></label>`:'<div class="field"><span>去重方式</span><span>同处重做只覆盖一处</span></div>'}</div>${c.measurement?`<label class="field">目标扭矩（N·m）<input data-field="torque" type="number" min="0" value="${c.measurement.value}"></label><p class="micro">${c.measurement.requiredForCompletion?'需人工／设备确认扭矩才算完成。':'扭矩由人工另行确认，不作为本卡片完成条件。'}视频动作候选不提供扭矩值。</p>`:''}<h3>前置关系</h3>${(c.requires||[]).map((dep,i)=>`<div class="dep" data-dep="${i}"><label class="field">前置原子实例<select multiple data-field="dep-from" aria-label="前置原子实例">${checksOf(recipe).filter(a=>a.id!==c.id).map(a=>`<option value="${esc(a.id)}" ${dep.from.includes(a.id)?'selected':''}>${esc(checkName(recipe,a.id))}</option>`).join('')}</select></label><label class="field">关联方式<select data-field="dep-scope"><option value="all" ${dep.scope==='all'?'selected':''}>全部完成在前</option><option value="same_target" ${dep.scope==='same_target'?'selected':''}>对应位置完成在前</option></select></label><button class="small-button" data-delete-dep="${i}">移除关系</button></div>`).join('')}<button class="small-button" data-add-dep="${esc(c.id)}">＋ 添加前置关系</button>${recognitionSection(c,ctx())}</section>`).join('')+
-    `<div class="inspector-bottom"><select id="add-to-card" aria-label="选择组合卡片的动作">${Object.entries(ATOMS).map(([id,a])=>`<option value="${id}">${a.name}</option>`).join('')}</select><button id="compose">＋ 组合到此卡片</button><button id="duplicate">复制卡片</button><button id="delete-card">删除卡片</button></div>`;
+  // One check at a time (tabs), each split into collapsible sections with a one-line summary.
+  const c=card.checks.find(x=>x.id===state.selectedCheck)||card.checks[0],folds=state.folds;
+  const badge=x=>{const m=messagesFor(x.id,state.messages);return counts(m.errors.length,m.warnings.length);};
+  const roles=state.binding.roles[c.targets]||[];
+  const reqText=c.requirement.type==='count'?`至少 ${c.requirement.count}${ATOMS[c.atom]?.unit||'次'}`:`覆盖 ${roles.length} 处`;
+  const basic=`<label class="field">操作对象类型<input data-field="subject" value="${esc(c.subject)}"></label><label class="field">目标角色（物理位置由工位绑定给出）<select data-field="targets">${Object.entries(recipe.roles).map(([role,name])=>`<option value="${esc(role)}" ${role===c.targets?'selected':''}>${esc(name)} · ${(state.binding.roles[role]||['未绑定']).map(targetName).map(esc).join('、')}</option>`).join('')}</select></label><div class="field-row"><label class="field">完成条件<select data-field="requirement-type"><option value="coverage" ${c.requirement.type==='coverage'?'selected':''}>不同位置全部覆盖</option><option value="count" ${c.requirement.type==='count'?'selected':''}>单次观察的累计次数</option></select></label>${c.requirement.type==='count'?`<label class="field">要求数量<input data-field="count" type="number" min="1" value="${c.requirement.count}"></label>`:'<div class="field"><span>去重方式</span><span>同处重做只覆盖一处</span></div>'}</div>${c.measurement?`<label class="field">目标扭矩（N·m）<input data-field="torque" type="number" min="0" value="${c.measurement.value}"></label><p class="micro">${c.measurement.requiredForCompletion?'需人工／设备确认扭矩才算完成。':'扭矩由人工另行确认，不作为本卡片完成条件。'}视频动作候选不提供扭矩值。</p>`:''}`;
+  const deps=`${(c.requires||[]).map((dep,i)=>`<div class="dep" data-dep="${i}"><label class="field">前置原子实例<select multiple data-field="dep-from" aria-label="前置原子实例">${checksOf(recipe).filter(a=>a.id!==c.id).map(a=>`<option value="${esc(a.id)}" ${dep.from.includes(a.id)?'selected':''}>${esc(checkName(recipe,a.id))}</option>`).join('')}</select></label><label class="field">关联方式<select data-field="dep-scope"><option value="all" ${dep.scope==='all'?'selected':''}>全部完成在前</option><option value="same_target" ${dep.scope==='same_target'?'selected':''}>对应位置完成在前</option></select></label><button class="small-button" data-delete-dep="${i}">移除关系</button></div>`).join('')}<button class="small-button" data-add-dep="${esc(c.id)}">＋ 添加前置关系</button><p class="micro">也可以在流程画布上直接连线。</p>`;
+  const depNames=(c.requires||[]).flatMap(g=>g.from.map(id=>findCheckTitle(recipe,id)+(g.scope==='same_target'?'（对应位置）':'')));
+  const rs=recognitionSummary(c,ctx());
+  const cardTools=`<label class="field">卡片名称<input id="card-title" value="${esc(card.title)}"></label><p class="micro">卡片标识：${esc(card.id)} · 名称和工步编号不会变成模型标签</p><div class="inspector-bottom"><select id="add-to-card" aria-label="选择组合卡片的动作">${Object.entries(ATOMS).map(([id,a])=>`<option value="${id}">${a.name}</option>`).join('')}</select><button id="compose">＋ 组合到此卡片</button><button id="duplicate">复制卡片</button><button id="delete-card">删除卡片</button></div>`;
+  $('details').innerHTML=`<h2>卡片配置</h2>${fold(`card:${card.id}`,`<strong>${esc(card.title)}</strong><span class="fold-note">${card.checks.length} 个检查项 · 名称、组合、复制、删除</span>`,cardTools,folds,false,'card-fold')}`+
+    (card.checks.length>1?tabs('check',card.checks.map(x=>[x.id,esc(x.title||labelOf(x.atom)),badge(x)]),c.id):'')+
+    `<section class="check-editor" data-check="${esc(c.id)}"><div class="check-heading"><div><strong>${esc(c.title||labelOf(c.atom))}</strong><p class="micro">${labelOf(c.atom)} · ${esc(c.atom)} · 实例 ${esc(c.id)}</p></div><button class="small-button" data-delete-check="${esc(c.id)}" ${card.checks.length===1?'disabled':''}>移除原子</button></div>`+
+    fold(`basic:${c.id}`,`基本设置<span class="fold-note">${esc(SUBJECTS[c.subject]||c.subject)} · ${esc(roles.map(targetName).join('、')||'未绑定')} · ${esc(reqText)}</span>`,basic,folds,true)+
+    fold(`deps:${c.id}`,`前置关系<span class="fold-note">${depNames.length?esc(depNames.join('、')):'无，可最先进行'}</span>`,deps,folds,false)+
+    fold(`rec:${c.id}`,`识别配置<span class="fold-note">${esc(rs.text)}</span>${counts(rs.errors,rs.warnings)}`,recognitionSection(c,ctx()),folds,rs.errors>0)+
+    `</section>`;
   $('card-title').onchange=e=>edit(()=>card.title=e.target.value);
   $('compose').onclick=()=>addAtom($('add-to-card').value,card.id);
   $('duplicate').onclick=()=>edit(()=>{const copy=structuredClone(card),suffix=`-${Date.now()}`;copy.id+=suffix;copy.title+=' · 副本';const mapping=new Map(copy.checks.map(c=>[c.id,c.id+suffix]));for(const c of copy.checks){c.id=mapping.get(c.id);for(const d of c.requires||[])d.from=d.from.map(id=>mapping.get(id)||id);}recipe.cards.splice(recipe.cards.indexOf(card)+1,0,copy);state.selected=copy.id;});
@@ -229,7 +246,9 @@ $('details').onchange=e=>{
     if(field==='torque')c.measurement.value=Number(el.value);
     if(field.startsWith('dep-')){const d=c.requires[Number(el.closest('[data-dep]').dataset.dep)];if(field==='dep-from')d.from=Array.from(el.selectedOptions).map(o=>o.value);else d.scope=el.value;}});
 };
-$('details').addEventListener('click',e=>{const rec=e.target.closest('[data-rec-action]');
+$('details').addEventListener('click',e=>{const tab=e.target.closest('[data-tab="check"]');
+  if(tab){state.selectedCheck=tab.dataset.tabId;renderDetails();renderFlow();return;}
+  const rec=e.target.closest('[data-rec-action]');
   if(rec){const c=checksOf(state.draft).find(c=>c.id===rec.closest('[data-check]').dataset.check);edit(()=>applyRecognitionAction(c,rec.dataset.recAction,Number(rec.dataset.i),ctx()));return;}
   const add=e.target.closest('[data-add-dep]'),del=e.target.closest('[data-delete-dep]'),remove=e.target.closest('[data-delete-check]');
   if(add){const c=checksOf(state.draft).find(c=>c.id===add.dataset.addDep);const other=checksOf(state.draft).find(a=>a.id!==c.id);if(other)edit(()=>c.requires.push({from:[other.id],scope:'all'}));}
@@ -242,7 +261,8 @@ $('scene').onchange=()=>{loadScene($('scene').value);state.classes={};state.run=
 $('reset').onclick=()=>{loadScene($('scene').value,{published:true});render();toast('已恢复为已发布版本（草稿仍保留，可放弃）。');};
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{state.view=b.dataset.view;renderFlow();});
 $('objects').onchange=e=>{const el=e.target;if(el.dataset.bind)edit(()=>applyBindingInput(el,ctx()));};
-$('objects').onclick=e=>{const b=e.target.closest('[data-bind-action]');if(!b)return;let message=null;edit(()=>{message=applyBindingAction(b.dataset.bindAction,b,ctx(),$('objects'));});if(message)toast(message);};
+$('objects').onclick=e=>{const t=e.target.closest('[data-tab="binding"]');if(t){state.bindingTab=t.dataset.tabId;renderObjects();return;}
+  const b=e.target.closest('[data-bind-action]');if(!b)return;let message=null;edit(()=>{message=applyBindingAction(b.dataset.bindAction,b,ctx(),$('objects'));});if(message)toast(message);};
 $('provider').onchange=renderReplay;
 $('start-run').onclick=async()=>{
   if(state.errors.length)return;

@@ -74,7 +74,7 @@ function Canvas(props) {
     if (!initialized || placedView.current) return;
     placedView.current = true;
     flow.fitView();
-    if (flow.getZoom() < READABLE_ZOOM) flow.setViewport({x: 24, y: 24, zoom: READABLE_ZOOM + 0.1});
+    if (flow.getZoom() < READABLE_ZOOM) flow.setViewport({x: 24, y: 72, zoom: READABLE_ZOOM + 0.1});   // below the toolbar panel
   }, [initialized, flow]);
   const targetNames = binding.targetNames || {};
   const placed = useMemo(() => graph.positions(recipe, layout), [recipe, layout]);

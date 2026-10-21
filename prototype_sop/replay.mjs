@@ -40,7 +40,7 @@ function build(){
         <div class="field-row"><label>开始（秒）<input id="rf-start" type="number" step="0.1" min="0" required></label>
           <label>结束（秒）<input id="rf-end" type="number" step="0.1" min="0" required></label></div>
         <label class="inline"><input id="rf-cycle" type="checkbox" checked> 本段从工序开始录起</label>
-        <fieldset id="rf-trust"><legend>开发信任（未验收，仅开发演示）</legend></fieldset>
+        <details class="fold" id="rf-trust-fold"><summary>开发信任<span class="fold-note" id="rf-trust-note">未选 · 未验收，仅开发演示</span></summary><div class="fold-body" id="rf-trust"></div></details>
         <button class="primary" type="submit">启动运行</button>
         <p id="rf-error" class="form-error" role="alert"></p>
       </form>
@@ -97,7 +97,8 @@ async function fillTrust(){
   const [id,version]=$('rf-recipe').value.split('@');
   const recipe=await api(`/api/configs/recipes/${id}/${version}`);
   const checks=recipe.cards.flatMap(card=>card.checks.filter(c=>c.recognition).map(c=>({c,card})));
-  $('rf-trust').innerHTML='<legend>开发信任（未验收，仅开发演示）</legend>'+checks.map(({c,card})=>
+  $('rf-trust').onchange=()=>{const n=$('rf-trust').querySelectorAll('input:checked').length;$('rf-trust-note').textContent=`${n?`已选 ${n} 项`:'未选'} · 未验收，仅开发演示`;};
+  $('rf-trust').innerHTML=checks.map(({c,card})=>
     `<label class="inline"><input type="checkbox" value="${esc(c.id)}"> ${esc(card.title.split(' · ')[0])} ${esc(c.title||c.id)}</label>`).join('');
 }
 
@@ -161,7 +162,7 @@ function renderView(){
   video.addEventListener('play',()=>{const tick=()=>{update();if(!video.paused)S.frame=requestAnimationFrame(tick);};tick();});
   document.querySelectorAll('[data-rview]').forEach(b=>b.onclick=()=>{S.view=b.dataset.rview;S.shown='';update(true);});
   if(flow&&flowEl&&!document.body.contains(flowEl)){flow.destroy();flow=null;flowEl=null;}
-  $('rv-nodes').onclick=e=>{const card=e.target.closest('[data-node]');if(card){S.node=Number(card.dataset.node);renderDetail();update(true);}};
+  $('rv-nodes').onclick=e=>{const card=e.target.closest('[data-node]');if(card){S.node=Number(card.dataset.node);S.detailTab='evidence';S.prefill=null;renderDetail();update(true);}};
   renderLanes();S.shown='';update(true);if(S.node!==null)renderDetail();
 }
 
@@ -213,7 +214,7 @@ async function renderFlowView(states){
   flowModule??=await import('./canvas.bundle.js');
   const props={recipe:run.recipe,binding:run.binding,layout:S.layout,readOnly:true,atomNames:S.atomNames,
     states:Object.fromEntries(J.nodes.map((n,i)=>[n.check,states[i]])),selectedCheck:S.node!==null?J.nodes[S.node].check:null,
-    onSelect:(cardId,checkId)=>{S.node=J.nodes.findIndex(n=>n.check===checkId);renderDetail();update(true);}};
+    onSelect:(cardId,checkId)=>{S.node=J.nodes.findIndex(n=>n.check===checkId);S.detailTab='evidence';S.prefill=null;renderDetail();update(true);}};
   if(flow&&flowEl===$('rv-flow'))flow.update(props);
   else{flow?.destroy();flowEl=$('rv-flow');flow=flowModule.mountCanvas(flowEl,props);}
 }
@@ -261,50 +262,58 @@ function renderDetail(){
   const confirms=J.confirmations.filter(c=>c.type==='confirm'&&c.check===node.check);
   const revoked=new Set(J.confirmations.filter(c=>c.type==='revoke').map(c=>c.revokes));
   const req=node.requirement.type==='count'?`至少 ${node.requirement.count} 次`:`覆盖 ${node.targets.map(tname).join('、')}`;
-  const start=Math.max(w.start_s,t-2),end=Math.min(w.end_s,t+2);
+  // A prefill (from “确认此段”) wins over the default window around the playback time.
+  const pre=S.prefill?.node===i?S.prefill:null;
+  const start=pre?pre.start:Math.max(w.start_s,t-2),end=pre?pre.end:Math.min(w.end_s,t+2);
+  const tab=S.detailTab||'evidence';
+  const tabBtn=(id,text)=>`<button type="button" role="tab" aria-selected="${id===tab}" class="tab ${id===tab?'active':''}" data-dtab="${id}">${text}</button>`;
+  const panes={
+    evidence:`<div class="evidence">${node.observations.map(id=>S.obs[id]).map(o=>`<div class="evidence-row">
+      <button class="small-button" data-seek="${o.start_s}">${fmt(o.start_s)}～${fmt(o.end_s)}</button>
+      <span>${esc(EVIDENCE[o.status]||o.status)} · ${esc(DECISION[o.decision]||o.decision||'—')}</span>
+      <span>${esc(o.target?tname(o.target):o.targetOptions?.length?`${o.targetOptions.map(tname).join('／')}之一`:'—')}</span>
+      ${o.status!=='manual'?`<button class="small-button" data-prefill="${esc(o.id)}">确认此段</button>`:''}</div>`).join('')||'<p class="secondary">本轮没有该工步的证据，可在“人工确认”中录入。</p>'}</div>`,
+    confirm:`<form id="cf-form" class="confirm-form">
+      <div class="field-row"><label>开始（秒）<input id="cf-start" type="number" step="0.1" value="${(+start).toFixed(1)}" required></label>
+        <label>结束（秒）<input id="cf-end" type="number" step="0.1" value="${(+end).toFixed(1)}" required></label></div>
+      ${node.targets.length>1?`<label>目标<select id="cf-target" required><option value="">请选择</option>${node.targets.map(x=>`<option value="${esc(x)}" ${(pre?.target||node.target)===x?'selected':''}>${esc(tname(x))}</option>`).join('')}</select></label>`
+        :`<p class="secondary">目标：${esc(tname(node.targets[0]))}</p>`}
+      <div class="radios"><label class="inline"><input type="radio" name="cf-done" value="yes" checked> 已完成</label><label class="inline"><input type="radio" name="cf-done" value="no"> 确认未做</label></div>
+      <div class="field-row"><label>确认人<input id="cf-by" value="${esc(remember.get('sop-confirm-by'))}" required></label>
+        <label>备注<input id="cf-note"></label></div>
+      <button class="primary" type="submit">提交确认</button><small>暂无账号，确认人为自填姓名；确认只追加，撤销另记一条。默认时间段为当前播放时间前后 2 秒。</small>
+      <p id="cf-error" class="form-error" role="alert"></p></form>`,
+    records:confirms.length?`<div class="field-row"><label>撤销人<input id="rv-by" value="${esc(remember.get('sop-confirm-by'))}"></label><label>撤销原因<input id="rv-reason"></label></div>
+      ${confirms.map(c=>`<div class="confirm-row ${revoked.has(c.n)?'revoked':''}">
+      <span>#${c.n} ${fmt(c.start_s)}～${fmt(c.end_s)} · ${c.completed?'已完成':'确认未做'}${c.target?` · ${esc(tname(c.target))}`:''} · ${esc(c.by)} · ${esc(c.at)}${c.note?` · ${esc(c.note)}`:''}</span>
+      ${revoked.has(c.n)?`<em>已撤销（${esc(J.confirmations.find(r=>r.type==='revoke'&&r.revokes===c.n).by)}）</em>`:`<button class="small-button" data-revoke="${c.n}">撤销</button>`}</div>`).join('')}
+      <p id="rv-error" class="form-error" role="alert"></p>`:'<p class="secondary">该工步还没有人工确认记录。</p>'};
   const el=$('rv-detail');el.hidden=false;
   el.innerHTML=`<div class="detail-head"><h3>${esc(node.name)}</h3><span class="state ${tone}">${esc(label)}（整轮结论）</span><button class="small-button" data-close>关闭</button></div>
     <p class="secondary">完成条件：${esc(req)}${node.evidenceSources.includes('manual')?' · 只认人工确认':''}</p>
     ${final.kernelStatus.reasons.length?`<ul class="reasons">${final.kernelStatus.reasons.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>`:''}
-    <h4>证据（${node.observations.length}）</h4>
-    <div class="evidence">${node.observations.map(id=>S.obs[id]).map(o=>`<div class="evidence-row">
-      <button class="small-button" data-seek="${o.start_s}">${fmt(o.start_s)}～${fmt(o.end_s)}</button>
-      <span>${esc(EVIDENCE[o.status]||o.status)} · ${esc(DECISION[o.decision]||o.decision||'—')}</span>
-      <span>${esc(o.target?tname(o.target):o.targetOptions?.length?`${o.targetOptions.map(tname).join('／')}之一`:'—')}</span>
-      ${o.status!=='manual'?`<button class="small-button" data-prefill="${esc(o.id)}">确认此段</button>`:''}</div>`).join('')||'<p class="secondary">本轮没有该工步的证据。</p>'}</div>
-    <h4>人工确认</h4>
-    <form id="cf-form" class="confirm-form">
-      <div class="field-row"><label>开始（秒）<input id="cf-start" type="number" step="0.1" value="${start.toFixed(1)}" required></label>
-        <label>结束（秒）<input id="cf-end" type="number" step="0.1" value="${end.toFixed(1)}" required></label></div>
-      ${node.targets.length>1?`<label>目标<select id="cf-target" required><option value="">请选择</option>${node.targets.map(x=>`<option value="${esc(x)}" ${node.target===x?'selected':''}>${esc(tname(x))}</option>`).join('')}</select></label>`
-        :`<p class="secondary">目标：${esc(tname(node.targets[0]))}</p>`}
-      <div class="radios"><label class="inline"><input type="radio" name="cf-done" value="yes" checked> 已完成</label><label class="inline"><input type="radio" name="cf-done" value="no"> 确认未做</label></div>
-      <label>确认人<input id="cf-by" value="${esc(remember.get('sop-confirm-by'))}" required></label>
-      <label>备注<input id="cf-note"></label>
-      <button class="primary" type="submit">提交确认</button><small>本平台暂无账号，确认人为自填姓名；确认只追加，撤销会另记一条。</small>
-      <p id="cf-error" class="form-error" role="alert"></p></form>
-    ${confirms.length?`<h4>确认记录</h4>${confirms.map(c=>`<div class="confirm-row ${revoked.has(c.n)?'revoked':''}">
-      <span>#${c.n} ${fmt(c.start_s)}～${fmt(c.end_s)} · ${c.completed?'已完成':'确认未做'}${c.target?` · ${esc(tname(c.target))}`:''} · ${esc(c.by)} · ${esc(c.at)}${c.note?` · ${esc(c.note)}`:''}</span>
-      ${revoked.has(c.n)?`<em>已撤销（${esc(J.confirmations.find(r=>r.type==='revoke'&&r.revokes===c.n).by)}）</em>`:`<button class="small-button" data-revoke="${c.n}">撤销</button>`}</div>`).join('')}`:''}`;
-  el.querySelector('[data-close]').onclick=()=>{S.node=null;el.hidden=true;update(true);};
+    <div class="tabs" role="tablist">${tabBtn('evidence',`证据 <span class="tab-n">${node.observations.length}</span>`)}${tabBtn('confirm','人工确认')}${tabBtn('records',`确认记录 <span class="tab-n">${confirms.length}</span>`)}</div>
+    <div class="tab-pane">${panes[tab]}</div>`;
+  el.querySelector('[data-close]').onclick=()=>{S.node=null;S.prefill=null;el.hidden=true;update(true);};
   el.onclick=async e=>{
+    const d=e.target.closest('[data-dtab]');if(d){S.detailTab=d.dataset.dtab;renderDetail();return;}
     const s=e.target.closest('[data-seek]');if(s){seek(Number(s.dataset.seek));return;}
     const p=e.target.closest('[data-prefill]');
-    if(p){const o=S.obs[p.dataset.prefill];$('cf-start').value=o.start_s;$('cf-end').value=o.end_s;
-      if(o.target&&$('cf-target'))$('cf-target').value=o.target;$('cf-by').focus();return;}
+    if(p){const o=S.obs[p.dataset.prefill];S.prefill={node:i,start:o.start_s,end:o.end_s,target:o.target};S.detailTab='confirm';renderDetail();$('cf-by')?.focus();return;}
     const r=e.target.closest('[data-revoke]');
-    if(r){const by=$('cf-by').value.trim();
-      if(!by){$('cf-error').textContent='请先在“确认人”里填写撤销人姓名';return;}
-      try{const result=await api(`/api/runs/${run.id}/confirmations/${r.dataset.revoke}/revoke`,{by,reason:$('cf-note').value});applyJudgment(result.judgment);}
-      catch(error){$('cf-error').textContent=error.message;}}
+    if(r){const by=$('rv-by').value.trim();
+      if(!by){$('rv-error').textContent='请填写撤销人姓名';return;}
+      remember.set('sop-confirm-by',by);
+      try{const result=await api(`/api/runs/${run.id}/confirmations/${r.dataset.revoke}/revoke`,{by,reason:$('rv-reason').value});applyJudgment(result.judgment);}
+      catch(error){$('rv-error').textContent=error.message;}}
   };
-  $('cf-form').onsubmit=async e=>{
+  if(tab==='confirm')$('cf-form').onsubmit=async e=>{
     e.preventDefault();
     const by=$('cf-by').value.trim();remember.set('sop-confirm-by',by);
     try{const result=await api(`/api/runs/${run.id}/confirmations`,{check:node.check,target:$('cf-target')?.value||null,
         start_s:Number($('cf-start').value),end_s:Number($('cf-end').value),completed:el.querySelector('[name=cf-done]:checked').value==='yes',
         by,note:$('cf-note').value});
-      applyJudgment(result.judgment);}
+      S.prefill=null;S.detailTab='records';applyJudgment(result.judgment);}
     catch(error){$('cf-error').textContent=error.message;}
   };
 }

@@ -69,3 +69,35 @@ table.objects input{width:100%}.add-row{display:flex;gap:6px;flex-wrap:wrap;marg
 .view-toggle button{border:0;border-radius:0;padding:6px 12px}.view-toggle button.active{background:var(--blue);color:#fff}
 @media(max-width:700px){.flow-host{height:520px}}
 .replay-side .view-toggle{margin-bottom:10px}.rv-flow{height:max(560px,calc(100vh - 260px))}
+
+/* 收起与分页：功能块只展示摘要，展开或切换才看细节（2026-10-21） */
+.fold{border:1px solid var(--border);border-radius:8px;margin-top:10px;background:#fff}
+.fold>summary{cursor:pointer;list-style:none;padding:8px 10px;display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;flex-wrap:wrap}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::before{content:'▸';color:var(--muted);font-size:11px;transition:transform .15s}
+.fold[open]>summary::before{transform:rotate(90deg)}
+.fold>summary:hover{background:#f7f9ff;border-radius:8px}
+.fold-note{font-weight:400;font-size:12px;color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fold-note em{color:var(--amber);font-style:normal}
+.fold-body{padding:0 10px 10px}.fold-inner{margin-top:8px;background:#fbfcfe}
+.card-fold>summary strong{font-weight:600}
+.tabs{display:flex;gap:2px;flex-wrap:wrap;border-bottom:1px solid var(--border);margin:12px 0 0}
+.tab{border:1px solid transparent;border-bottom:0;border-radius:7px 7px 0 0;background:transparent;padding:6px 10px;font-size:12px;color:var(--muted);display:inline-flex;gap:5px;align-items:center;margin-bottom:-1px}
+.tab:hover{background:#f7f9ff;color:inherit}.tab.active{background:#fff;border-color:var(--border);color:var(--blue);font-weight:600}
+.tab-n{font-size:11px;background:#eef1f6;border-radius:8px;padding:0 6px;color:var(--muted);font-weight:400}
+.tab-pane{padding-top:10px}
+.dot{display:inline-grid;place-items:center;min-width:17px;height:17px;border-radius:9px;font-size:10px;color:#fff;padding:0 4px;font-weight:600}
+.dot.err{background:#d9534f}.dot.warn{background:#d68c14}
+.check-editor .check-heading{align-items:flex-start}.check-editor .check-heading p{margin-top:0}
+/* 右侧配置面板与左侧动作库：固定在视口内、自身滚动 */
+@media(min-width:1101px){
+  .inspector,.library{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+}
+.atom-tile{margin-top:6px;padding:7px 10px}.atom-tile small{display:none}
+.library-footer p{font-size:11px}
+.binding-panel{display:grid;gap:4px}.binding-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}
+.field-row.three{grid-template-columns:repeat(3,1fr)}
+.map-row.fold{margin:0 0 6px;padding:0}.map-row.fold>summary{font-weight:400}
+.map-row.fold>summary strong{font-weight:600;min-width:7em}
+.node-detail .tabs{margin-top:4px}.node-detail .tab-pane{max-height:340px;overflow:auto}
+@media(max-width:700px){.field-row.three{grid-template-columns:1fr}}
