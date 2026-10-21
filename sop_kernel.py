@@ -141,6 +141,11 @@ def validate_plan(plan):
                     owners = [k for k in p.parents if target in lookup[k].coverage_targets]
                     if len(owners) != 1:
                         errors.append(f'{s.key} 的目标 {target} 必须唯一对应一个前置实例的必做目标')
+                # A parent covering none of the targets would be skipped at judgment time, silently
+                # dropping the prerequisite (e.g. a count step such as dipping); refuse it here.
+                for parent in p.parents:
+                    if not set(lookup[parent].coverage_targets) & set(s.targets):
+                        errors.append(f'{s.key} 的对应位置前置 {parent} 不覆盖本实例的任何目标，前置会被忽略；请改用全部完成在前')
     # One observation must map to at most one step: same action and object
     # type may only repeat across disjoint targets.
     groups = {}

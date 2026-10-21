@@ -171,5 +171,14 @@ class TargetOptionTests(unittest.TestCase):
         self.assertNotEqual(result['step_status']['indicator']['status'], 'complete')
 
 
+class SameTargetValidationTests(unittest.TestCase):
+    def test_same_target_parent_without_shared_targets_is_refused(self):
+        # A count step (no coverage targets) as a same-position parent would be skipped at judgment time.
+        steps = (Step('dip', '蘸漆', 'dip', required_units=1, requires_completion=True),
+                 Step('mark', '标记', 'mark', targets=('A', 'B'), coverage_targets=('A', 'B'), requires_completion=True,
+                      prerequisites=(Prerequisite(('dip',), 'same_target'),)))
+        errors = validate_plan(Plan(name='x', steps=steps))
+        self.assertTrue(any('前置会被忽略' in e for e in errors), errors)
+
 if __name__ == '__main__':
     unittest.main()
