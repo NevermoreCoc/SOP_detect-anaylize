@@ -232,6 +232,13 @@ class ApiTests(unittest.TestCase):
             time.sleep(.1)
         self.fail('运行超时')
 
+    def test_page_files_are_revalidated(self):
+        # An updated page must never run with a module the browser cached from the previous version.
+        for path in ('/', '/app.mjs', '/style.css'):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200, path)
+            self.assertEqual(response.headers['cache-control'], 'no-cache', path)
+
     def test_run_replay_and_confirm_over_http(self):
         self.assertIn('oil-tank', {r['id'] for r in self.client.get('/api/configs').json()['recipes']})
         self.assertEqual(self.client.get('/api/videos').json()[0]['sha256'], self.sha)

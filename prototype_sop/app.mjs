@@ -4,6 +4,7 @@ const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const statusNames={complete:'已完成',review:'待复核',partial:'部分完成',missing:'缺失',unknown:'无法观测',waiting:'未开始'};
 const runNames={PASS:'证据满足本配置',FAIL:'发现流程异常',INDETERMINATE:'证据不足，需要复核',RUNNING:'正在回放'};
+const remember={get(k){try{return localStorage.getItem(k)||'';}catch{return '';}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
 const pill=status=>`<span class="pill ${status}">${statusNames[status]||esc(status)}</span>`;
 async function api(path,body,method){
   const response=await fetch(path,body===undefined&&!method?{}:{method:method||'POST',headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
@@ -27,10 +28,12 @@ async function loadConfigs(scene){
 for(const scene of Object.keys(SCENES))await loadConfigs(scene);
 const state={draft:structuredClone(originals['oil-tank'].recipeDraft||originals['oil-tank'].recipe),binding:structuredClone(originals['oil-tank'].bindingDraft||originals['oil-tank'].binding),
   layout:structuredClone(originals['oil-tank'].layout),view:'flow',selectedCheck:null,folds:new Map(),bindingTab:'objects',
-  selected:'mark',mode:'editor',run:null,queue:[],cursor:0,errors:[],result:null,messages:{errors:[],warnings:[]},classes:{},classesLoading:false,publishing:false,discarding:false};
+  selected:null,mode:'home',help:false,run:null,queue:[],cursor:0,errors:[],result:null,messages:{errors:[],warnings:[]},classes:{},classesLoading:false,publishing:false,discarding:false};
 const ctx=()=>({recipe:state.draft,binding:state.binding,primitives:PRIMITIVES,messages:state.messages,classes:state.classes,classesLoading:state.classesLoading,folds:state.folds,bindingTab:state.bindingTab});
 // Open/closed state of collapsible sections, kept across re-renders (toggle does not bubble, so capture it).
 document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.fold)state.folds.set(d.dataset.fold,d.open);},true);
+const MODES=['home','editor','objects','runs','replay','reuse'];
+if(MODES.includes(location.hash.slice(1)))state.mode=location.hash.slice(1);
 const scene=()=>$('scene').value;
 const content=config=>{const {version,published,...rest}=config||{};return JSON.stringify(rest);};
 let drag=null,validation=0,evaluation=0;
@@ -41,7 +44,13 @@ const checkName=(recipe,id)=>{const card=recipe.cards.find(c=>c.checks.some(a=>a
 // Action messages stay until the next edit; validation errors use the same line and take precedence.
 let lastToast='';
 function edit(change){lastToast='';change();state.draft.version++;render();}
-function toast(message){lastToast=message;$('notice').textContent=message;}
+let noticeDismissed='',noticeTimer=0;
+function showNotice(text,kind=''){
+  const n=$('notice');$('notice-text').textContent=text||'';n.className=`toast ${kind}`;n.hidden=!text||text===noticeDismissed;
+  clearTimeout(noticeTimer);if(text&&!kind)noticeTimer=setTimeout(()=>{noticeDismissed=text;n.hidden=true;},10000);
+}
+$('notice-close').onclick=()=>{noticeDismissed=$('notice-text').textContent;$('notice').hidden=true;};
+function toast(message){lastToast=message;noticeDismissed='';showNotice(message);}
 function addAtom(atom,cardId=null){
   let created=null;
   edit(()=>{const id=`instance-${Date.now()}`;created=id;const check={id,title:labelOf(atom),atom,subject:ATOMS[atom].defaultSubject,targets:Object.keys(state.draft.roles)[0],requirement:{type:ATOMS[atom].defaultMode,...(ATOMS[atom].defaultMode==='count'?{count:1}:{})},requires:[]};
@@ -52,7 +61,12 @@ function addAtom(atom,cardId=null){
 }
 function moveCard(id,before){if(id===before)return;edit(()=>{const cards=state.draft.cards;const index=cards.findIndex(c=>c.id===id);if(index<0)return;const [card]=cards.splice(index,1);const dest=cards.findIndex(c=>c.id===before);cards.splice(dest<0?cards.length:dest,0,card);});}
 let runsModule=null;
-async function setMode(mode){state.mode=mode;render();if(mode==='runs'){runsModule??=await import('./replay.mjs');runsModule.open();}if(mode==='objects')loadClasses();}
+async function setMode(mode,options={}){
+  state.mode=mode;$('more-menu').open=false;history.replaceState(null,'',`#${mode}`);
+  render();renderHelp();
+  if(mode==='runs'){runsModule??=await import('./replay.mjs');await runsModule.open({recipe:scene(),...options});}
+  if(mode==='objects')loadClasses();
+}
 async function loadClasses(){
   // Class lists come from the published binding's model weights (models are not edited here).
   const published=originals[scene()].binding,models=Object.entries(published.models||{}).filter(([m,s])=>s.kind==='detector'&&!state.classes[m]);
@@ -68,20 +82,120 @@ async function validate(){
   catch(error){if(ticket!==validation)return;state.errors=[`校验失败：${error.message}`];}
   const changed=JSON.stringify([state.errors,warnings])!==JSON.stringify([state.messages.errors,state.messages.warnings]);
   state.messages={errors:state.errors,warnings};
-  $('notice').textContent=state.errors.length?`${state.errors.length} 个错误（发布前需修正）：${state.errors.join('；')}`:lastToast;$('start-run').disabled=state.errors.length>0;
+  if(state.errors.length&&['editor','objects'].includes(state.mode))showNotice(errorText(),'error');else showNotice(lastToast);
+  $('start-run').disabled=state.errors.length>0;
   if(changed){renderDetails();renderObjects();}
   renderDraftBar();
 }
+const errorText=()=>`${state.errors.length} 个错误（发布前需修正）：${state.errors.join('；')}`;
 function render(){
   const recipe=state.draft,checks=checksOf(recipe);
-  $('recipe-meta').textContent=`草稿 v${recipe.version} · ${recipe.cards.length}张卡片 · ${checks.length}个原子实例 · 绑定 ${state.binding.id} v${state.binding.version}`;
-  for(const mode of ['editor','objects','replay','runs','reuse'])$(mode).hidden=state.mode!==mode;
+  for(const mode of MODES)$(mode).hidden=state.mode!==mode;
+  const [title,intro]=INTRO[state.mode];$('view-intro').innerHTML=`<strong>${title}</strong>${intro}`;
+  if(state.mode==='home')renderHome();
   document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===state.mode));
   $('recipe-title').textContent=recipe.title;$('recipe-subtitle').textContent=recipe.subtitle;
   $('atoms').innerHTML=Object.entries(ATOMS).map(([id,a])=>`<button class="atom-tile" draggable="true" data-atom="${id}" title="${id}"><strong>＋ ${a.name}</strong><small>${id}</small></button>`).join('');
   $('cards').innerHTML=recipe.cards.map((card,index)=>`<article class="step-card ${card.id===state.selected?'selected':''}" data-card="${esc(card.id)}" draggable="true"><div class="step-head"><span class="handle" aria-hidden="true">⠿</span><span class="step-name">${esc(card.title)}</span><div class="card-tools"><button data-up="${esc(card.id)}" aria-label="上移 ${esc(card.title)}" ${index===0?'disabled':''}>↑</button><button data-down="${esc(card.id)}" aria-label="下移 ${esc(card.title)}" ${index===recipe.cards.length-1?'disabled':''}>↓</button></div></div><p>${esc(card.note)}</p><div class="atom-tags">${card.checks.map(c=>`<span class="tag">${labelOf(c.atom)}</span><span class="tag blue">${c.requirement.type==='count'?`${c.requirement.count}${ATOMS[c.atom]?.unit||'次'}`:`${targetsOf(c).length}处`}</span>`).join('')}</div></article>`).join('');
   renderDetails();renderObjects();renderReplay();renderReuse();renderDraftBar();renderFlow();validate();
 }
+// One-line purpose of each page, shown under the top bar.
+const INTRO={home:['开始','第一次使用？按“看懂工艺 → 运行录像 → 回放并确认”三步走一遍。'],
+  editor:['工序编排','虚线框是工序卡片，框里的节点是要核对的动作，连线表示先后。点节点，在右侧修改。'],
+  objects:['对象与工位','把工艺里提到的物体（扳手、接头……）对应到检测模型的类别，并设定 A／B 等身份规则。'],
+  runs:['运行与回放','用一段录像按工艺自动识别并判定；回放时查看每个工步的证据，证据不足时人工确认。'],
+  replay:['规则试算','用合成事件检验工艺规则（前置、计次、返工），不涉及视频识别。'],
+  reuse:['平台架构与复用','工艺、工位绑定、识别与判定如何分层，以及换工艺时哪些部分可以复用。']};
+// Step-by-step help for the current page (the “怎么用” drawer).
+const HELP={
+  home:{title:'快速上手',steps:['在顶部“当前工艺”选择要看的工艺（示例：油箱组件装配、端盖组件装配）。',
+      '打开“工序编排”，看看这道工艺要核对哪些动作，哪些必须先做。',
+      '打开“运行与回放”，点“＋ 新建运行”，选择录像和时间段后启动。首次处理一段录像需要几分钟。',
+      '点开运行记录回放：右侧每个工步节点随播放变色；证据不足的工步可以人工确认。'],
+    tips:['配置的修改先存为草稿，发布新版本后才会被新的运行使用。','标有“训练回看”的录像曾用于训练模型，结果只作开发诊断，不代表识别准确率。']},
+  editor:{title:'工序编排怎么用',steps:['中间是流程画布：虚线框是工序卡片，框里的方块是要核对的动作（检查项）。',
+      '点一个节点，右侧显示它的设置：基本设置（对象、目标位置、完成条件）、前置关系、识别配置。',
+      '从节点右侧的圆点拖线到另一个节点左侧，表示“先完成前者”。点选连线可切换“全部完成在前／对应位置完成在前”，或删除。',
+      '从左侧动作库把动作拖进某个卡片框，即在该卡片下新增检查项。',
+      '拖动节点只改变摆放位置，不改变执行顺序；“自动排布”可一键整理。',
+      '改完点顶部“保存草稿”；没有错误时点“发布新版本…”。'],
+    tips:['红色数字是错误，修正后才能发布；橙色是提示，不影响发布。','“恢复已发布版本”只重置编辑区；已保存的草稿要用“放弃草稿”删除。','节点位置单独保存，不产生新的工艺版本。']},
+  objects:{title:'对象与工位怎么用',steps:['“工艺对象”：识别配置里引用的逻辑物体，如扭力扳手、接头。可以改名称，删除未被引用的对象。',
+      '“对象 → 检测类别”：为每个对象选择检测模型和类别。未映射的对象会让引用它的识别配置报错。',
+      '“身份规则”：同类物体有多个时（如接头 A／B）怎样区分，例如“离参照物近的为 A”。',
+      '“默认参数与模型”：识别的默认参数，以及本工位使用的模型文件（只读）。'],
+    tips:['换相机或换模型时只改这里，工艺本身不用动。','这里的改动同样要保存草稿、发布新版本。']},
+  runs:{title:'运行与回放怎么用',steps:['点左上“＋ 新建运行”，选择录像、工艺版本、工位绑定和时间段，点“启动运行”。',
+      '列表显示处理进度。首次处理一段录像要生成预览、提取画面信息，需要几分钟；之后复用缓存。',
+      '完成后点运行记录：左边是视频和时间轴，右边是各工步节点。播放时节点变色：蓝＝进行中，绿＝已完成，橙＝需确认。',
+      '点节点看详情：“证据”列出识别到的片段，点时间可跳转；“确认此段”会把该段带入人工确认。',
+      '“人工确认”填写时间段和确认人后提交。确认只追加不修改，撤销会另记一条。'],
+    tips:['结论只代表按所选配置版本的判定。','“开发信任”把未验收的识别当作可信证据，只用于开发演示。','标有“训练回看”的录像训练过模型，结果不代表识别准确率。']},
+  replay:{title:'规则试算怎么用',steps:['选择证据来源；合成演示事件可以选不同情况（正常、缺少前置、提前标记、返工……）。',
+      '点“启动本轮”，再逐条或全部回放事件。','点“结束本轮并核对”，查看每张卡片的状态和每条事件的判定依据。'],
+    tips:['这里只检验规则逻辑，不看视频，也不代表识别效果。']},
+  reuse:{title:'平台架构与复用',steps:['本页是说明，不需要操作：展示工艺模板、工位绑定、证据适配、判定内核与运行实例如何分开，以及两个示例工艺共用了哪些动作。'],tips:[]}};
+const RESULT_NAMES={PASS:['证据满足本配置','good'],FAIL:['发现流程异常','bad'],INDETERMINATE:['证据不足，需复核','warn']};
+const GLOSSARY=[['工艺','一道装配工序要核对的全部内容，按版本发布。'],['工序卡片','工艺里的一个工步，如“紧固接头”，只用于分组。'],
+  ['检查项（节点）','一个要核对的动作，例如“扭力扳手紧固接头 A、B”，带目标位置和完成条件。'],
+  ['前置关系（连线）','后一个检查项开始前，前一个须已完成；“对应位置”只要求同一位置先完成。'],
+  ['识别配置','从画面判断动作发生的条件，例如“手握扳手且扳头接触接头”。'],
+  ['工位绑定','把工艺里的位置和物体对应到具体工位、相机和检测模型。'],
+  ['运行','用某个工艺版本处理一段录像，得到一次判定结果。'],
+  ['证据等级','已验收识别可直接算完成；候选需要确认；开发信任只用于演示。'],
+  ['人工确认','由人登记某段时间某工步已完成或未做；只追加，可撤销。'],
+  ['草稿与发布','修改先存为草稿；发布后成为只读的新版本，运行才能选用。']];
+function renderHelp(){
+  const panel=$('help');panel.hidden=!state.help;$('help-toggle').setAttribute('aria-expanded',String(state.help));
+  if(!state.help)return;
+  const h=HELP[state.mode];
+  panel.innerHTML=`<div class="help-head"><h2>${h.title}</h2><button id="help-close">关闭</button></div>
+    <h3>步骤</h3><ol>${h.steps.map(x=>`<li>${x}</li>`).join('')}</ol>${h.tips.length?`<h3>注意</h3><ul>${h.tips.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}
+    <h3>名词</h3><dl class="help-terms">${GLOSSARY.map(([t,d])=>`<dt>${t}</dt><dd>${d}</dd>`).join('')}</dl>`;
+  $('help-close').onclick=()=>{state.help=false;renderHelp();};
+}
+let homeTicket=0;
+async function renderHome(){
+  const ticket=++homeTicket,o=originals[scene()],{recipeChanged,bindingChanged,hasDraft}=draftStatus();
+  let runs=null;
+  try{runs=(await api('/api/runs')).filter(r=>r.recipe.id===o.recipe.id);}catch{}
+  if(ticket!==homeTicket||state.mode!=='home')return;
+  const last=runs?.find(r=>r.status==='done'),busy=runs?.filter(r=>['queued','running'].includes(r.status)).length||0;
+  const [resultName,tone]=RESULT_NAMES[last?.result?.status]||[last?.result?.status||'—',''];
+  const changed=recipeChanged||bindingChanged;
+  $('home').innerHTML=`<div class="home-main">
+    <section class="welcome"><h1>用录像核对装配是否按工艺完成</h1>
+      <p>平台按“工艺”逐项核对录像里的动作：哪些做了、先后对不对、哪里需要人来确认。第一次使用，按下面三步走一遍即可；每页右上角的“怎么用”有详细说明。</p></section>
+    <div class="steps">
+      <article class="step"><span class="step-no">1</span><h3>看懂工艺</h3><p>在流程画布上查看「${esc(o.recipe.title)}」要核对的 ${checksOf(o.recipe).length} 个动作，以及哪些必须先做。</p>
+        <div class="step-actions"><button class="primary" data-go="editor">打开工序编排</button></div></article>
+      <article class="step"><span class="step-no">2</span><h3>运行一段录像</h3><p>选择录像和时间段，平台自动识别动作，并按工艺逐项判定。首次处理一段录像需要几分钟。</p>
+        <div class="step-actions"><button class="primary" data-go="runs" data-action="new">新建运行</button></div></article>
+      <article class="step"><span class="step-no">3</span><h3>回放结果并确认</h3><p>边看视频边看每个工步的状态；视觉证据不足的工步，由人工确认补齐。</p>
+        <div class="step-actions"><button class="primary" data-go="runs" data-action="latest" ${last?'':'disabled title="还没有完成的运行"'}>查看最近一次运行</button></div></article>
+    </div>
+    <div class="status-row">
+      <div class="status"><span>已发布版本</span><strong>工艺 v${o.recipe.version}</strong><small>工位绑定 ${esc(o.binding.id)} v${o.binding.version}</small></div>
+      <div class="status ${changed?'warn':''}"><span>草稿</span><strong>${changed?'有未发布的改动':hasDraft?'已保存，与发布版一致':'无'}</strong><small>${changed?'发布后，新的运行才会用到':'修改先存草稿，再发布'}</small></div>
+      <div class="status"><span>本工艺的运行</span><strong>${runs?`${runs.length} 条`:'—'}</strong><small>${busy?`${busy} 条正在处理`:runs?'在“运行与回放”中查看':'未能读取运行记录'}</small></div>
+      <div class="status ${tone}"><span>最近一次结果</span><strong>${esc(resultName)}</strong><small>${last?`${last.result.done}/${last.result.nodes} 个工步已完成 · ${esc(last.id)}`:'还没有完成的运行'}</small></div>
+    </div>
+    <div class="advanced">进阶：<button data-go="objects">对象与工位绑定</button><button data-go="replay">规则试算（合成事件）</button><button data-go="reuse">平台架构与复用</button></div>
+  </div>
+  <aside class="glossary"><h2>名词速查</h2><dl>${GLOSSARY.map(([t,d])=>`<dt>${t}</dt><dd>${d}</dd>`).join('')}</dl></aside>`;
+}
+function inspectorGuide(recipe){
+  const n=state.errors.length,w=state.messages.warnings.length;
+  return `<div class="guide"><h2>怎么修改工艺</h2>
+    <ol><li>在画布上<b>点一个节点</b>，这里会显示它的设置：目标位置、完成条件、前置关系、识别方式。</li>
+      <li>从左侧动作库<b>拖一个动作</b>到某个卡片框里，新增检查项。</li>
+      <li>从节点右侧圆点<b>拖线</b>到另一个节点，表示“先完成前者”；点选连线可改关联方式或删除。</li>
+      <li>改完点顶部的<b>保存草稿</b>；没有错误时再<b>发布新版本</b>。</li></ol>
+    <div class="legend"><strong>图例</strong><span><i class="frame"></i>工序卡片（只分组，不影响判定）</span><span><i></i>全部完成在前</span><span><i class="dash"></i>对应位置完成在前</span>
+      <span><b class="ok">已配置识别</b>能从视频自动判断</span><span><b class="manual">只认人工确认</b>由人确认完成</span><span><b class="none">未配置识别</b>暂时只能人工确认</span></div>
+    <p class="micro">「${esc(recipe.title)}」：${recipe.cards.length} 张卡片、${checksOf(recipe).length} 个检查项${n?`，<span class="rec-error">${n} 个错误</span>`:''}${w?`，${w} 条提示`:''}。</p></div>`;
+}
+
 // The flow canvas (canvas.bundle.js, React Flow) is loaded on first use; it receives copies and returns edits.
 let flow=null,flowModule=null;
 async function renderFlow(){
@@ -115,18 +229,28 @@ function renderDraftBar(){
   const bar=$('draft-bar');bar.hidden=!['editor','objects'].includes(state.mode);if(bar.hidden)return;
   const {o,recipeChanged,bindingChanged,unsaved,hasDraft}=draftStatus();
   const changes=[recipeChanged&&'工艺',bindingChanged&&'工位绑定'].filter(Boolean);
-  bar.innerHTML=`<div class="draft-state"><strong>已发布：工艺 v${o.recipe.version} · 工位绑定 ${esc(o.binding.id)} v${o.binding.version}</strong>
-    <span>${changes.length?`执行关系／配置改动：${changes.join('、')}（需发布）`:'与已发布版本一致'}${layoutDirty()?' · 布局有改动（保存即可，不产生新版本）':''}${unsaved?' · <em>有未保存的修改</em>':hasDraft?' · 草稿已保存':''}</span></div>
+  const parts=[`已发布 <b>工艺 v${o.recipe.version}</b> · 绑定 v${o.binding.version}`,
+    changes.length?`<em>${changes.join('、')}有改动，发布后生效</em>`:'与已发布一致',
+    layoutDirty()&&'布局有改动（保存即可）',unsaved?'<em>未保存</em>':hasDraft&&'草稿已保存'].filter(Boolean);
+  if(state.errors.length)parts.unshift(`<button type="button" class="link err" id="show-errors">${state.errors.length} 个错误</button>`);
+  bar.innerHTML=`<span class="draft-state">${parts.join(' · ')}</span>
     <div class="draft-actions"><button id="save-draft" ${unsaved?'':'disabled'}>保存草稿</button>
-    <button id="discard-draft" ${changes.length||hasDraft?'':'disabled'}>${state.discarding?'确认放弃草稿？':'放弃草稿'}</button>
-    <button id="open-publish" class="primary" ${changes.length&&!state.errors.length?'':'disabled'} title="${state.errors.length?'有错误，不能发布':''}">发布新版本…</button></div>
-    ${state.publishing?`<form id="publish-form" class="publish-form"><label>发布人<input id="publish-by" required></label>
-      <span class="micro">将写入只读的新版本文件：${changes.join('、')}；发布后请用 git 提交。${state.messages.warnings.length?`另有 ${state.messages.warnings.length} 条提示，可在检查项旁查看。`:''}</span>
-      <button class="primary" type="submit">确认发布</button><button type="button" id="cancel-publish">取消</button></form>`:''}`;
+    <button id="discard-draft" ${changes.length||hasDraft?'':'disabled'}>${state.discarding?'确认放弃？':'放弃草稿'}</button>
+    <button id="open-publish" class="primary" ${changes.length&&!state.errors.length?'':'disabled'} title="${state.errors.length?'有错误，不能发布':changes.length?'':'没有需要发布的改动'}">发布新版本…</button></div>`;
   $('save-draft').onclick=saveDraft;
   $('discard-draft').onclick=discardDraft;
-  $('open-publish').onclick=()=>{state.publishing=true;renderDraftBar();$('publish-by')?.focus();};
-  if(state.publishing){$('cancel-publish').onclick=()=>{state.publishing=false;renderDraftBar();};$('publish-form').onsubmit=publishDrafts;}
+  $('open-publish').onclick=()=>openPublish(changes);
+  const show=$('show-errors');if(show)show.onclick=()=>{noticeDismissed='';showNotice(errorText(),'error');};
+}
+function openPublish(changes){
+  const d=$('publish-dialog'),warnings=state.messages.warnings.length;
+  d.innerHTML=`<form id="publish-form" class="publish-form"><h2>发布新版本</h2>
+    <p class="secondary">把${changes.join('、')}的改动写成只读的新版本文件。发布后，新建运行时就能选用；文件需要再用 git 提交。${warnings?`另有 ${warnings} 条提示（不影响发布），可在节点旁查看。`:''}</p>
+    <label>发布人<input id="publish-by" required value="${esc(remember.get('sop-confirm-by'))}"></label>
+    <p id="publish-error" class="form-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" id="cancel-publish">取消</button><button class="primary" type="submit">确认发布</button></div></form>`;
+  $('cancel-publish').onclick=()=>d.close();$('publish-form').onsubmit=publishDrafts;
+  d.showModal();$('publish-by').focus();
 }
 async function saveDraft(){
   const {o,recipeChanged,bindingChanged}=draftStatus();
@@ -149,14 +273,15 @@ async function discardDraft(){
 }
 async function publishDrafts(e){
   e.preventDefault();
-  const {recipeChanged,bindingChanged}=draftStatus(),by=$('publish-by').value.trim();
+  const {recipeChanged,bindingChanged}=draftStatus(),by=$('publish-by').value.trim();remember.set('sop-confirm-by',by);
   try{const result=await api('/api/configs/publish',{recipe:recipeChanged?state.draft:undefined,binding:bindingChanged?state.binding:undefined,by});
-    state.publishing=false;await loadConfigs(scene());loadScene(scene());render();
+    $('publish-dialog').close();await loadConfigs(scene());loadScene(scene());render();
     toast(`已发布：${result.written.map(w=>`${w.path}（v${w.version}）`).join('、')}。请用 git 提交这些文件。`);}
-  catch(error){toast(`未发布：${error.message}`);}
+  catch(error){$('publish-error').textContent=`未发布：${error.message}`;}
 }
 function renderDetails(){
-  const recipe=state.draft,card=recipe.cards.find(c=>c.id===state.selected)||recipe.cards[0];state.selected=card.id;
+  const recipe=state.draft,card=recipe.cards.find(c=>c.id===state.selected);
+  if(!card){state.selected=null;$('details').innerHTML=inspectorGuide(recipe);return;}
   // One check at a time (tabs), each split into collapsible sections with a one-line summary.
   const c=card.checks.find(x=>x.id===state.selectedCheck)||card.checks[0],folds=state.folds;
   const badge=x=>{const m=messagesFor(x.id,state.messages);return counts(m.errors.length,m.warnings.length);};
@@ -167,13 +292,14 @@ function renderDetails(){
   const depNames=(c.requires||[]).flatMap(g=>g.from.map(id=>findCheckTitle(recipe,id)+(g.scope==='same_target'?'（对应位置）':'')));
   const rs=recognitionSummary(c,ctx());
   const cardTools=`<label class="field">卡片名称<input id="card-title" value="${esc(card.title)}"></label><p class="micro">卡片标识：${esc(card.id)} · 名称和工步编号不会变成模型标签</p><div class="inspector-bottom"><select id="add-to-card" aria-label="选择组合卡片的动作">${Object.entries(ATOMS).map(([id,a])=>`<option value="${id}">${a.name}</option>`).join('')}</select><button id="compose">＋ 组合到此卡片</button><button id="duplicate">复制卡片</button><button id="delete-card">删除卡片</button></div>`;
-  $('details').innerHTML=`<h2>卡片配置</h2>${fold(`card:${card.id}`,`<strong>${esc(card.title)}</strong><span class="fold-note">${card.checks.length} 个检查项 · 名称、组合、复制、删除</span>`,cardTools,folds,false,'card-fold')}`+
+  $('details').innerHTML=`<div class="inspector-head"><h2>卡片配置</h2><button class="small-button" id="close-details" title="回到使用说明">关闭</button></div>${fold(`card:${card.id}`,`<strong>${esc(card.title)}</strong><span class="fold-note">${card.checks.length} 个检查项 · 名称、组合、复制、删除</span>`,cardTools,folds,false,'card-fold')}`+
     (card.checks.length>1?tabs('check',card.checks.map(x=>[x.id,esc(x.title||labelOf(x.atom)),badge(x)]),c.id):'')+
     `<section class="check-editor" data-check="${esc(c.id)}"><div class="check-heading"><div><strong>${esc(c.title||labelOf(c.atom))}</strong><p class="micro">${labelOf(c.atom)} · ${esc(c.atom)} · 实例 ${esc(c.id)}</p></div><button class="small-button" data-delete-check="${esc(c.id)}" ${card.checks.length===1?'disabled':''}>移除原子</button></div>`+
     fold(`basic:${c.id}`,`基本设置<span class="fold-note">${esc(SUBJECTS[c.subject]||c.subject)} · ${esc(roles.map(targetName).join('、')||'未绑定')} · ${esc(reqText)}</span>`,basic,folds,true)+
     fold(`deps:${c.id}`,`前置关系<span class="fold-note">${depNames.length?esc(depNames.join('、')):'无，可最先进行'}</span>`,deps,folds,false)+
     fold(`rec:${c.id}`,`识别配置<span class="fold-note">${esc(rs.text)}</span>${counts(rs.errors,rs.warnings)}`,recognitionSection(c,ctx()),folds,rs.errors>0)+
     `</section>`;
+  $('close-details').onclick=()=>{state.selected=null;state.selectedCheck=null;renderDetails();renderFlow();};
   $('card-title').onchange=e=>edit(()=>card.title=e.target.value);
   $('compose').onclick=()=>addAtom($('add-to-card').value,card.id);
   $('duplicate').onclick=()=>edit(()=>{const copy=structuredClone(card),suffix=`-${Date.now()}`;copy.id+=suffix;copy.title+=' · 副本';const mapping=new Map(copy.checks.map(c=>[c.id,c.id+suffix]));for(const c of copy.checks){c.id=mapping.get(c.id);for(const d of c.requires||[])d.from=d.from.map(id=>mapping.get(id)||id);}recipe.cards.splice(recipe.cards.indexOf(card)+1,0,copy);state.selected=copy.id;});
@@ -256,8 +382,12 @@ $('details').addEventListener('click',e=>{const tab=e.target.closest('[data-tab=
   if(remove){const id=remove.dataset.deleteCheck;edit(()=>{const card=state.draft.cards.find(c=>c.checks.some(a=>a.id===id));card.checks=card.checks.filter(c=>c.id!==id);for(const c of checksOf(state.draft))c.requires=(c.requires||[]).map(d=>({...d,from:d.from.filter(x=>x!==id)})).filter(d=>d.from.length);});}
 });
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
-function loadScene(id,{published=false}={}){const o=originals[id];state.draft=structuredClone(!published&&o.recipeDraft||o.recipe);state.binding=structuredClone(!published&&o.bindingDraft||o.binding);state.layout=structuredClone(o.layout);state.selectedCheck=null;state.selected=state.draft.cards.at(-1).id;state.publishing=false;state.discarding=false;}
-$('scene').onchange=()=>{loadScene($('scene').value);state.classes={};state.run=null;state.result=null;state.queue=[];state.cursor=0;render();if(state.mode==='objects')loadClasses();};
+document.addEventListener('click',e=>{if(!e.target.closest('#more-menu'))$('more-menu').open=false;});
+$('home').onclick=e=>{const go=e.target.closest('[data-go]');if(go)setMode(go.dataset.go,go.dataset.action?{action:go.dataset.action}:{});};
+$('help-toggle').onclick=()=>{state.help=!state.help;renderHelp();};
+function loadScene(id,{published=false}={}){const o=originals[id];state.draft=structuredClone(!published&&o.recipeDraft||o.recipe);state.binding=structuredClone(!published&&o.bindingDraft||o.binding);state.layout=structuredClone(o.layout);state.selectedCheck=null;state.selected=null;state.discarding=false;}
+$('scene').onchange=()=>{loadScene($('scene').value);state.classes={};state.run=null;state.result=null;state.queue=[];state.cursor=0;render();
+  if(state.mode==='objects')loadClasses();if(state.mode==='runs')runsModule?.open({recipe:scene()});};
 $('reset').onclick=()=>{loadScene($('scene').value,{published:true});render();toast('已恢复为已发布版本（草稿仍保留，可放弃）。');};
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{state.view=b.dataset.view;renderFlow();});
 $('objects').onchange=e=>{const el=e.target;if(el.dataset.bind)edit(()=>applyBindingInput(el,ctx()));};
@@ -277,6 +407,6 @@ $('start-run').onclick=async()=>{
 $('next-event').onclick=async()=>{if(!state.run||state.run.closed)return;state.run.observations.push(state.queue[state.cursor++]);await refreshReplay();};
 $('all-events').onclick=async()=>{if(!state.run||state.run.closed)return;state.run.observations.push(...state.queue.slice(state.cursor));state.cursor=state.queue.length;await refreshReplay();};
 $('close-run').onclick=async()=>{if(!state.run)return;state.run.closed=true;state.run.window.end_s=state.run.fullEnd;await refreshReplay();};
-$('export').onclick=()=>{const blob=new Blob([JSON.stringify(state.draft,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=`${state.draft.id}-v${state.draft.version}-demo.json`;link.click();URL.revokeObjectURL(url);};
+$('export').onclick=()=>{$('more-menu').open=false;const blob=new Blob([JSON.stringify(state.draft,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=`${state.draft.id}-v${state.draft.version}-demo.json`;link.click();URL.revokeObjectURL(url);};
 $('import').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const recipe=JSON.parse(await file.text()),{errors}=await api('/api/validate',{recipe,binding:state.binding});if(errors.length)throw new Error(errors.join('；'));state.draft=recipe;state.selected=recipe.cards[0].id;state.run=null;state.result=null;render();}catch(error){toast(`配置未导入：${error.message}`);}e.target.value='';};
-render();
+setMode(state.mode);

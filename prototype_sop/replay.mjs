@@ -19,38 +19,55 @@ const EVIDENCE={development:'开发信任 · 未验收',accepted:'已验收识�
 const fmt=t=>`${String(Math.floor(t/60)).padStart(2,'0')}:${(t%60).toFixed(1).padStart(4,'0')}`;
 const remember={get(k){try{return localStorage.getItem(k)||'';}catch{return '';}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
 
-const S={videos:[],catalog:null,runs:[],id:null,detail:null,overlays:[],node:null,poll:null,shown:'',frame:0,view:'cards',layout:null,atomNames:null};
+const S={videos:[],catalog:null,runs:[],id:null,recipe:null,onlyRecipe:true,detail:null,overlays:[],node:null,poll:null,shown:'',frame:0,view:'cards',layout:null,atomNames:null};
 // Read-only flow view uses the same canvas bundle as the editor; node colors come from the kernel snapshot.
 let flowModule=null,flow=null,flowEl=null;
 let built=false;
 
-export async function open(){
+// options.recipe: the recipe chosen in the top bar; options.action: 'new' opens the form, 'latest' the newest finished run.
+export async function open(options={}){
   if(!built){build();built=true;}
+  const switched=options.recipe&&options.recipe!==S.recipe;
+  if(options.recipe)S.recipe=options.recipe;
   await refresh();
+  const mineDone=S.runs.filter(r=>r.status==='done'&&r.recipe.id===S.recipe);
+  const current=S.runs.find(r=>r.id===S.id);
+  if(options.action==='latest'||!S.id||(switched&&current?.recipe.id!==S.recipe)){
+    S.id=mineDone[0]?.id||null;S.node=null;renderList();
+    if(S.id)await loadDetail();else renderEmpty();
+  }
+  if(options.action==='new')openForm();
 }
 
 function build(){
   $('runs').innerHTML=`<div class="runs-layout">
-  <aside class="runs-side">
-    <section class="panel"><h2>新建运行</h2>
-      <form id="run-form" class="run-form">
-        <label>录像<select id="rf-video" required></select></label>
-        <label>工艺<select id="rf-recipe"></select></label>
-        <label>工位绑定<select id="rf-binding"></select></label>
-        <div class="field-row"><label>开始（秒）<input id="rf-start" type="number" step="0.1" min="0" required></label>
-          <label>结束（秒）<input id="rf-end" type="number" step="0.1" min="0" required></label></div>
-        <label class="inline"><input id="rf-cycle" type="checkbox" checked> 本段从工序开始录起</label>
-        <details class="fold" id="rf-trust-fold"><summary>开发信任<span class="fold-note" id="rf-trust-note">未选 · 未验收，仅开发演示</span></summary><div class="fold-body" id="rf-trust"></div></details>
-        <button class="primary" type="submit">启动运行</button>
-        <p id="rf-error" class="form-error" role="alert"></p>
-      </form>
-    </section>
-    <section class="panel"><h2>运行记录</h2><div id="run-list"></div></section>
+  <aside class="runs-side panel">
+    <div class="side-head"><h2>运行记录</h2><button class="primary" id="rf-open">＋ 新建运行</button></div>
+    <label class="inline micro"><input type="checkbox" id="rl-mine" checked> 只看当前工艺</label>
+    <div id="run-list"></div>
   </aside>
-  <section id="run-view" class="run-view"><div class="empty">选择一条运行记录，或新建一轮。</div></section>
-</div>`;
-  $('rf-recipe').onchange=()=>{fillBindings();fillTrust();};
-  window.addEventListener('resize',()=>update());
+  <section id="run-view" class="run-view"></section>
+</div>
+<dialog id="run-dialog" class="dialog">
+  <form id="run-form" class="run-form"><h2>新建运行</h2>
+    <p class="secondary">选择一段已登记的录像，按指定版本的工艺和工位绑定自动识别并判定。处理在后台进行，可以关掉本窗口。</p>
+    <label>录像<select id="rf-video" required></select></label>
+    <div class="field-row"><label>工艺版本<select id="rf-recipe"></select></label><label>工位绑定<select id="rf-binding"></select></label></div>
+    <div class="field-row"><label>开始（秒）<input id="rf-start" type="number" step="0.1" min="0" required></label>
+      <label>结束（秒）<input id="rf-end" type="number" step="0.1" min="0" required></label></div>
+    <p class="micro" id="rf-hint"></p>
+    <label class="inline"><input id="rf-cycle" type="checkbox" checked> 本段从工序开始录起</label>
+    <details class="fold" id="rf-trust-fold"><summary>开发信任<span class="fold-note" id="rf-trust-note">未选 · 未验收，仅开发演示</span></summary><div class="fold-body" id="rf-trust"></div></details>
+    <p id="rf-error" class="form-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" id="rf-cancel">取消</button><button class="primary" type="submit">启动运行</button></div>
+  </form>
+</dialog>`;
+  $('rf-recipe').onchange=()=>{fillBindings();fillTrust();prefillWindow();};
+  $('rf-video').onchange=prefillWindow;
+  $('rf-open').onclick=openForm;
+  $('rf-cancel').onclick=()=>$('run-dialog').close();
+  $('rl-mine').onchange=e=>{S.onlyRecipe=e.target.checked;renderList();};
+  window.addEventListener('resize',()=>{fitPlayer();update();});
   $('run-form').onsubmit=async e=>{
     e.preventDefault();$('rf-error').textContent='';
     const [recipeId,recipeVersion]=$('rf-recipe').value.split('@'),[bindingId,bindingVersion]=$('rf-binding').value.split('@');
@@ -58,15 +75,37 @@ function build(){
       const {id}=await api('/api/runs',{recipeId,recipeVersion:Number(recipeVersion),bindingId,bindingVersion:Number(bindingVersion),
         videoSha256:$('rf-video').value,start_s:Number($('rf-start').value),end_s:Number($('rf-end').value),
         cycleStartObserved:$('rf-cycle').checked,developmentTrust:[...$('rf-trust').querySelectorAll('input:checked')].map(i=>i.value)});
-      S.id=id;await refresh();
+      $('run-dialog').close();S.id=id;S.node=null;await refresh();
     }catch(error){$('rf-error').textContent=`未能启动：${error.message}`;}
   };
+}
+
+function renderEmpty(){
+  $('run-view').innerHTML=`<div class="empty"><strong>${S.runs.some(r=>r.recipe.id===S.recipe)?'从左侧选一条运行记录查看回放':'当前工艺还没有运行记录'}</strong>
+    <span>运行＝用一段录像按工艺自动识别并判定。处理完成后可以回放视频、查看每个工步的证据，并人工确认。</span>
+    <button class="primary" data-new-run>＋ 新建运行</button></div>`;
+  $('run-view').querySelector('[data-new-run]').onclick=openForm;
+}
+
+function openForm(){
+  // Default to the newest published version of the recipe chosen in the top bar.
+  const entry=S.catalog.recipes.find(r=>r.id===S.recipe);
+  if(entry)$('rf-recipe').value=`${entry.id}@${Math.max(...entry.versions)}`;
+  fillBindings();fillTrust();prefillWindow();
+  $('rf-error').textContent='';$('run-dialog').showModal();
+}
+function prefillWindow(){
+  // Reuse the time window of the latest run on the same recording and recipe, if any.
+  const recipeId=$('rf-recipe').value.split('@')[0],video=$('rf-video').value;
+  const last=S.runs.find(r=>r.recipe.id===recipeId&&r.video.sha256===video);
+  if(last){$('rf-start').value=last.window.start_s;$('rf-end').value=last.window.end_s;}
+  $('rf-hint').textContent=last?`已沿用上次对这段录像的时间段（运行 ${last.id}），可修改。`:'填写要核对的时间段（秒）。不确定时，可先用播放器查看工序开始和结束的时间。';
 }
 
 async function refresh(){
   [S.videos,S.catalog,S.runs]=await Promise.all([api('/api/videos'),api('/api/configs'),api('/api/runs')]);
   fillForm();renderList();
-  if(S.id)await loadDetail();
+  if(S.id)await loadDetail();else renderEmpty();
   clearInterval(S.poll);
   if(S.runs.some(r=>['queued','running'].includes(r.status)))S.poll=setInterval(pollRuns,1500);
 }
@@ -103,15 +142,16 @@ async function fillTrust(){
 }
 
 function renderList(){
-  $('run-list').innerHTML=S.runs.length?S.runs.map(r=>{
+  const runs=S.onlyRecipe?S.runs.filter(r=>r.recipe.id===S.recipe):S.runs;
+  $('run-list').innerHTML=runs.length?runs.map(r=>{
     const state=r.status==='done'?`${esc(RESULT[r.result?.status]||r.result?.status)} · ${r.result?.done}/${r.result?.nodes} 已完成`
       :r.status==='failed'?`失败：${esc(r.error)}`:r.status==='running'?`${esc(STAGE[r.stage]||'准备')} ${Math.round((r.progress||0)*100)}%`:'排队中';
     return `<article class="run-item ${r.id===S.id?'selected':''} ${esc(r.status)}" data-run="${esc(r.id)}" tabindex="0">
-      <strong>${esc(r.recipe.title)} v${r.recipe.version}</strong>
+      <span class="dotline"><span class="run-dot ${esc(r.status==='done'?r.result?.status:r.status)}"></span><strong>${esc(r.recipe.title)} v${r.recipe.version}</strong></span>
       <small>${esc(r.video.path.split(/[\\/]/).pop())} · ${fmt(r.window.start_s)}～${fmt(r.window.end_s)}</small>
       <small>${state}</small>${r.trainingLineage?.length?'<span class="tag warn">训练回看</span>':''}
       ${r.status==='failed'?`<button class="small-button" data-retry="${esc(r.id)}">重试</button>`:''}</article>`;}).join('')
-    :'<div class="empty">还没有运行记录。</div>';
+    :`<div class="empty">${S.runs.length?'当前工艺还没有运行记录。':'还没有运行记录。'}<br>点上方“＋ 新建运行”开始。</div>`;
   $('run-list').onclick=async e=>{
     const retry=e.target.closest('[data-retry]');
     if(retry){e.stopPropagation();await api(`/api/runs/${retry.dataset.retry}/retry`,{});await refresh();return;}
@@ -145,19 +185,20 @@ function renderView(){
   const done=J.nodes.filter(n=>n.final.state==='done').length;
   $('run-view').innerHTML=`<header class="run-head">
       <div><h2>${esc(run.recipe.title)} v${run.recipe.version} · 工位绑定 ${esc(run.binding.id)} v${run.binding.version}</h2>
-        <small>${esc(run.video.path.split(/[\\/]/).pop())} · ${fmt(w.start_s)}～${fmt(w.end_s)} · 运行 ${esc(run.id)}${run.developmentTrust.length?` · 开发信任：${run.developmentTrust.map(esc).join('、')}`:''}</small></div>
-      <div class="result ${esc(J.status)}"><strong>${esc(RESULT[J.status]||J.status)}</strong><small>${done}/${J.nodes.length} 个节点已完成</small></div>
+        <small title="${esc(run.video.path)}">${esc(run.video.path.split(/[\\/]/).pop())} · ${fmt(w.start_s)}～${fmt(w.end_s)} · 运行 ${esc(run.id)}${run.developmentTrust.length?` · 开发信任 ${run.developmentTrust.length} 项`:''}</small></div>
+      ${run.trainingLineage.length?`<p class="lineage" title="模型 ${run.trainingLineage.map(esc).join('、')} 用这段录像训练过">训练回看 · 仅开发诊断<br><small>结果不代表识别准确率</small></p>`:''}
+      <div class="result ${esc(J.status)}"><strong>${esc(RESULT[J.status]||J.status)}</strong><small>${done}/${J.nodes.length} 个工步已完成</small></div>
     </header>
-    ${run.trainingLineage.length?`<p class="lineage">训练回看 · 仅开发诊断：模型 ${run.trainingLineage.map(esc).join('、')} 用这段录像训练过，结果不代表识别准确率。</p>`:''}
     <div class="replay-main">
       <div class="player"><div class="video-box" id="rv-box"><video id="rv-video" controls preload="metadata" src="/api/runs/${esc(run.id)}/video"></video>
         <canvas id="rv-canvas"></canvas><div id="rv-banner" class="banner"></div></div></div>
-      <div class="replay-side"><div class="view-toggle" role="group" aria-label="节点视图"><button data-rview="cards">节点卡片</button><button data-rview="flow">流程图</button></div>
-        <div class="node-grid" id="rv-nodes"></div><div id="rv-flow" class="flow-host rv-flow" hidden></div><div id="rv-detail" class="node-detail" hidden></div></div>
-    </div>
-    <div class="lanes" id="rv-lanes"></div>`;
+      <div class="replay-right">
+        <div class="replay-side"><div class="side-bar" id="rv-sidebar"><div class="view-toggle" role="group" aria-label="工步视图"><button data-rview="cards">节点卡片</button><button data-rview="flow">流程图</button></div><small>点工步查看证据、人工确认</small></div>
+          <div class="node-grid" id="rv-nodes"></div><div id="rv-flow" class="flow-host rv-flow" hidden></div><div id="rv-detail" class="node-detail" hidden></div></div>
+        <div class="lanes" id="rv-lanes"></div></div>
+    </div>`;
   const video=$('rv-video');
-  video.addEventListener('loadedmetadata',()=>{if(video.currentTime<w.start_s)video.currentTime=w.start_s;update();},{once:true});
+  video.addEventListener('loadedmetadata',()=>{if(video.currentTime<w.start_s)video.currentTime=w.start_s;fitPlayer();update();},{once:true});
   video.addEventListener('timeupdate',update);video.addEventListener('seeked',update);
   video.addEventListener('play',()=>{const tick=()=>{update();if(!video.paused)S.frame=requestAnimationFrame(tick);};tick();});
   document.querySelectorAll('[data-rview]').forEach(b=>b.onclick=()=>{S.view=b.dataset.rview;S.shown='';update(true);});
@@ -166,6 +207,12 @@ function renderView(){
   renderLanes();S.shown='';update(true);if(S.node!==null)renderDetail();
 }
 
+// The player is as wide as the video at full height (the reference recording is portrait), within 22–60% of the row.
+function fitPlayer(){
+  const v=$('rv-video'),main=document.querySelector('.replay-main');
+  if(!v||!v.videoWidth||!main)return;
+  main.style.setProperty('--video-w',`${Math.round(main.clientHeight*v.videoWidth/v.videoHeight)}px`);
+}
 const now=()=>{const v=$('rv-video');return v?v.currentTime:0;};
 function snapshotAt(t){let s=S.detail.judgment.timeline[0];for(const x of S.detail.judgment.timeline){if(x.t<=t+1e-6)s=x;else break;}return s;}
 function nodeState(i,t,snap){
@@ -197,7 +244,9 @@ function update(force){
 function renderNodes(states,thumbs,snap){
   const {judgment:J}=S.detail;
   document.querySelectorAll('[data-rview]').forEach(b=>b.classList.toggle('active',b.dataset.rview===S.view));
-  $('rv-nodes').hidden=S.view!=='cards';$('rv-flow').hidden=S.view!=='flow';
+  const detail=S.node!==null;
+  $('rv-sidebar').hidden=detail;$('rv-nodes').hidden=detail||S.view!=='cards';$('rv-flow').hidden=detail||S.view!=='flow';$('rv-detail').hidden=!detail;
+  if(detail)return;
   if(S.view==='flow'){renderFlowView(states);return;}
   $('rv-nodes').innerHTML=J.nodes.map((n,i)=>{
     const [label,tone]=STATE[states[i]]||[states[i],'gray'];
@@ -247,7 +296,7 @@ function drawOverlay(t,segment){
 function renderLanes(){
   const {judgment:J}=S.detail,w=J.window,span=w.end_s-w.start_s;
   const color=o=>o.status==='manual'?'manual':o.trusted?'trusted':'candidate';
-  $('rv-lanes').innerHTML=`<div class="lanes-head"><h3>时间轴</h3><small>绿：可信（含开发信任） · 橙：候选 · 蓝：人工确认 · 点击色块跳转</small></div>
+  $('rv-lanes').innerHTML=`<div class="lanes-head"><h3>时间轴</h3><small>绿＝可信（含开发信任） · 橙＝候选 · 蓝＝人工确认 · 点色块跳转</small></div>
     <div class="lanes-body"><div id="rv-playhead" class="playhead"></div>${J.nodes.map((n,i)=>`<div class="lane"><span class="lane-name">${esc(n.name)}</span><div class="lane-track">${
       n.observations.map(id=>S.obs[id]).map(o=>`<button class="bar ${color(o)}" data-seek="${o.start_s}" title="${esc(fmt(o.start_s))}～${esc(fmt(o.end_s))} · ${esc(DECISION[o.decision]||o.decision||'')}"
         style="left:${(o.start_s-w.start_s)/span*100}%;width:${Math.max((o.end_s-o.start_s)/span*100,.4)}%"></button>`).join('')}</div></div>`).join('')}</div>`;
@@ -289,7 +338,7 @@ function renderDetail(){
       ${revoked.has(c.n)?`<em>已撤销（${esc(J.confirmations.find(r=>r.type==='revoke'&&r.revokes===c.n).by)}）</em>`:`<button class="small-button" data-revoke="${c.n}">撤销</button>`}</div>`).join('')}
       <p id="rv-error" class="form-error" role="alert"></p>`:'<p class="secondary">该工步还没有人工确认记录。</p>'};
   const el=$('rv-detail');el.hidden=false;
-  el.innerHTML=`<div class="detail-head"><h3>${esc(node.name)}</h3><span class="state ${tone}">${esc(label)}（整轮结论）</span><button class="small-button" data-close>关闭</button></div>
+  el.innerHTML=`<div class="detail-head"><button class="small-button" data-close>← 全部工步</button><h3>${esc(node.name)}</h3><span class="state ${tone}" title="整轮结论">${esc(label)}</span></div>
     <p class="secondary">完成条件：${esc(req)}${node.evidenceSources.includes('manual')?' · 只认人工确认':''}</p>
     ${final.kernelStatus.reasons.length?`<ul class="reasons">${final.kernelStatus.reasons.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>`:''}
     <div class="tabs" role="tablist">${tabBtn('evidence',`证据 <span class="tab-n">${node.observations.length}</span>`)}${tabBtn('confirm','人工确认')}${tabBtn('records',`确认记录 <span class="tab-n">${confirms.length}</span>`)}</div>
@@ -324,6 +373,6 @@ async function applyJudgment(judgment){
   S.runs=await api('/api/runs');renderList();
   const status=document.querySelector('.run-head .result');
   if(status){const done=judgment.nodes.filter(n=>n.final.state==='done').length;
-    status.className=`result ${judgment.status}`;status.innerHTML=`<strong>${esc(RESULT[judgment.status]||judgment.status)}</strong><small>${done}/${judgment.nodes.length} 个节点已完成</small>`;}
+    status.className=`result ${judgment.status}`;status.innerHTML=`<strong>${esc(RESULT[judgment.status]||judgment.status)}</strong><small>${done}/${judgment.nodes.length} 个工步已完成</small>`;}
   renderLanes();renderDetail();seek(t);
 }

@@ -265,8 +265,17 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
         record, judgment = run_pipeline.revoke_confirmation(store, run_id, n, data.get('by', ''), data.get('reason', ''))
         return {'record': record, 'judgment': judgment}
 
-    app.mount('/', StaticFiles(directory=HERE, html=True), name='page')
+    app.mount('/', PageFiles(directory=HERE, html=True), name='page')
     return app
+
+
+class PageFiles(StaticFiles):
+    """Page files are revalidated on every load, so an updated page never runs with a stale cached module."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers['Cache-Control'] = 'no-cache'
+        return response
 
 
 def main():
