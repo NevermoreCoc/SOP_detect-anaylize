@@ -1,6 +1,7 @@
 // Runs and replay: start a run on a registered recording, play it back with the kernel's node states, confirm by hand.
 // Everything shown comes from the service (recognition_engine + sop_kernel); this module only displays and submits.
 import {SHORTCUTS,SPEEDS,alertsBetween,boundaries,findings,jumpTarget,keyAction,stepSpeed,summarize} from './replay_model.mjs';
+import {TRUTH_KEYS,createEditor,dragEdge,finishDrag,isDirty,laneOf,laneScore,markIn,markOut,payload as truthRows,redo as redoTruth,removeRow,truthKey,undo as undoTruth,updateRow} from './truth_model.mjs';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,body){
@@ -21,7 +22,7 @@ const fmt=t=>`${String(Math.floor(t/60)).padStart(2,'0')}:${(t%60).toFixed(1).pa
 const remember={get(k){try{return localStorage.getItem(k)||'';}catch{return '';}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
 
 const S={videos:[],catalog:null,runs:[],id:null,recipe:null,onlyRecipe:true,detail:null,overlays:[],node:null,poll:null,shown:'',frame:0,view:'cards',layout:null,atomNames:null,
-  findings:[],edges:[],lastT:null,alertTimer:0,speed:1};
+  findings:[],edges:[],lastT:null,alertTimer:0,speed:1,lmode:'recognized',truth:null,ed:null,savedRows:[],lane:null,truthError:''};
 // Read-only flow view uses the same canvas bundle as the editor; node colors come from the kernel snapshot.
 let flowModule=null,flow=null,flowEl=null;
 let built=false;
@@ -158,13 +159,15 @@ function renderList(){
   $('run-list').onclick=async e=>{
     const retry=e.target.closest('[data-retry]');
     if(retry){e.stopPropagation();await api(`/api/runs/${retry.dataset.retry}/retry`,{});await refresh();return;}
-    const item=e.target.closest('[data-run]');if(item){S.id=item.dataset.run;S.node=null;renderList();await loadDetail();}
+    const item=e.target.closest('[data-run]');if(item&&item.dataset.run!==S.id&&confirmDiscard()){S.id=item.dataset.run;S.node=null;renderList();await loadDetail();}
   };
   $('run-list').onkeydown=e=>{if(e.key==='Enter')e.target.closest('[data-run]')?.click();};
 }
 
 async function loadDetail(){
+  const other=S.detail?.run.id!==S.id;
   S.detail=await api(`/api/runs/${S.id}`);
+  if(other){S.lmode='recognized';S.ed=null;S.truth=null;S.lane=null;S.truthError='';}
   const run=S.detail.run;
   if(run.status!=='done'){renderProgress(run);return;}
   S.overlays=await api(`/api/runs/${S.id}/overlays`);
@@ -318,25 +321,155 @@ function drawOverlay(t,segment){
     ctx.arc(pen.tip[0]*scale+ox,pen.tip[1]*scale+oy,8,0,Math.PI*2);ctx.stroke();}
 }
 
+const LANE_HEAD=mode=>`<div class="lanes-head"><h3>时间轴</h3><div class="view-toggle" role="group" aria-label="时间轴内容">
+    <button type="button" data-lmode="recognized" class="${mode==='recognized'?'active':''}">识别结果</button>
+    <button type="button" data-lmode="truth" class="${mode==='truth'?'active':''}" title="人工核对每个工步实际发生的时间段，作为评测识别的真值">真值修正</button></div>`;
+
 function renderLanes(){
+  $('rv-lanes').classList.toggle('truth-mode',S.lmode==='truth');
+  if(S.lmode==='truth'&&S.ed)return renderTruthLanes();
   const {judgment:J}=S.detail,w=J.window,span=w.end_s-w.start_s;
   const color=o=>o.status==='manual'?'manual':o.trusted?'trusted':'candidate';
   const flag=o=>({wrong_order:' flag-error',review:' flag-warn',unbound_target:' flag-warn',rework:' flag-info'})[o.decision]||'';
   const place=(a,b)=>`left:${(a-w.start_s)/span*100}%;width:${Math.max((b-a)/span*100,.4)}%`;
   const gaps=(J.uncertain||[]).filter(u=>u.reason==='未覆盖的时间段');
-  $('rv-lanes').innerHTML=`<div class="lanes-head"><h3>时间轴</h3><small>绿＝可信（含开发信任） · 橙＝候选 · 蓝＝人工确认 · 红框＝顺序异常 · 灰斜纹＝无证据时段 · 点色块跳转、点工步名查看</small></div>
+  const root=$('rv-lanes');
+  root.innerHTML=`${LANE_HEAD('recognized')}<small>绿＝可信（含开发信任） · 橙＝候选 · 蓝＝人工确认 · 红框＝顺序异常 · 灰斜纹＝无证据时段 · 点色块跳转、点工步名查看</small></div>
     <div class="lanes-body"><div id="rv-playhead" class="playhead"></div>
     ${gaps.length?`<div class="lane gap-lane"><span class="lane-name">无证据时段</span><div class="lane-track">${gaps.map(u=>
       `<button class="bar gap" data-seek="${u.start_s}" title="${esc(fmt(u.start_s))}～${esc(fmt(u.end_s))} · 没有任何证据" style="${place(u.start_s,u.end_s)}"></button>`).join('')}</div></div>`:''}
     ${J.nodes.map((n,i)=>`<div class="lane"><button type="button" class="lane-name" data-lane="${i}" title="查看 ${esc(n.name)} 的证据">${esc(n.name)}</button><div class="lane-track">${
       n.observations.map(id=>S.obs[id]).map(o=>`<button class="bar ${color(o)}${flag(o)}" data-seek="${o.start_s}" title="${esc(fmt(o.start_s))}～${esc(fmt(o.end_s))} · ${esc(DECISION[o.decision]||o.decision||'')}${o.message?` · ${esc(o.message)}`:''}"
         style="${place(o.start_s,o.end_s)}"></button>`).join('')}</div></div>`).join('')}</div>`;
-  $('rv-lanes').onclick=e=>{
+  root.onclick=e=>{
+    const mode=e.target.closest('[data-lmode]');if(mode){setLaneMode(mode.dataset.lmode);return;}
     const lane=e.target.closest('[data-lane]');
     if(lane){S.node=Number(lane.dataset.lane);S.detailTab='evidence';S.prefill=null;renderDetail();update(true);return;}
     const bar=e.target.closest('[data-seek]');if(bar)seek(Number(bar.dataset.seek));
   };
+  root.onpointerdown=null;root.onchange=null;root.ondblclick=null;
+  if($('rv-video'))update(true);
 }
+
+// ── Truth: reviewed time spans of every step, drafted from this run and corrected by hand ──
+const truthDirty=()=>Boolean(S.ed)&&isDirty(S.ed,S.savedRows);
+function confirmDiscard(){return !truthDirty()||window.confirm('真值有未保存的修改，确定放弃吗？');}
+window.addEventListener('beforeunload',e=>{if(truthDirty()){e.preventDefault();e.returnValue='';}});
+
+async function setLaneMode(mode){
+  if(mode===S.lmode)return;
+  if(mode==='recognized'){if(!confirmDiscard())return;S.lmode=mode;S.ed=null;S.truthError='';renderLanes();return;}
+  try{loadTruth(await api(`/api/runs/${S.id}/truth`));S.lmode='truth';S.truthError='';}
+  catch(error){window.alert(`未能载入真值：${error.message}`);return;}
+  renderLanes();
+}
+function loadTruth(view){
+  const w=S.detail.judgment.window;
+  // Rows overlapping this run's window are edited here; rows outside it stay in the file untouched.
+  const inWindow=rows=>rows.filter(r=>r.end_s>w.start_s&&r.start_s<w.end_s)
+    .map(r=>({...r,start_s:Math.max(r.start_s,w.start_s),end_s:Math.min(r.end_s,w.end_s)}));
+  S.truth=view;
+  S.savedRows=view.truth?inWindow(view.truth.rows):[];
+  S.ed=createEditor(view.truth?S.savedRows:view.draft);
+  S.sameAsDraft=Boolean(view.truth)&&!isDirty(createEditor(view.draft),S.savedRows);
+  S.lane=null;
+}
+function laneTarget(i){const n=S.detail.judgment.nodes[i];return {check:n.check,target:n.target??null};}
+
+function renderTruthLanes(){
+  const {judgment:J}=S.detail,w=J.window,span=w.end_s-w.start_s,T=S.truth,ed=S.ed;
+  const place=(a,b)=>`left:${(a-w.start_s)/span*100}%;width:${Math.max((b-a)/span*100,.4)}%`;
+  const color=o=>o.status==='manual'?'manual':o.trusted?'trusted':'candidate';
+  const tname=x=>J.targetNames?.[x]||x;
+  const selected=ed.rows.find(r=>r.uid===ed.selected);
+  const activeLane=selected?laneOf(J.nodes,selected):S.lane;
+  const lanes=J.nodes.map(()=>[]);
+  for(const r of ed.rows){const i=laneOf(J.nodes,r);if(i>=0)lanes[i].push(r);}
+  const dirty=truthDirty(),next=(T.versions.at(-1)||0)+1;
+  const status=T.truth?`真值 v${T.truth.version} · ${esc(T.truth.by)} · ${esc(T.truth.at.replace('T',' '))}`:'草稿：从本轮识别（含候选）起草，需逐条核对';
+  const totals=T.compare?.totals,pct=x=>x==null?'—':`${Math.round(x*100)}%`;
+  const compare=totals?`对照本轮识别（含候选，按已保存的 v${T.truth.version}）：真值 ${totals.truth} 段${totals.truth>totals.truthVisible?`（看不清 ${totals.truth-totals.truthVisible}）`:''} · 识别 ${totals.detected} 段 · 命中 ${totals.matched} · 召回 ${pct(totals.recall)} · 精确 ${pct(totals.precision)}${T.trainingLineage.length?' · <span class="warn-text">训练回看录像，仅开发诊断</span>':''}${S.sameAsDraft?' · <span class="warn-text">真值与本轮识别起草的结果完全相同，还未修正，对照没有意义</span>':''}`
+    :'保存后显示与本轮识别的对照：命中、漏检、多出和时间误差。';
+  let editor;
+  if(selected){
+    const c=T.checks[selected.check]||{title:selected.check,targets:[]};
+    editor=`<strong>${esc(J.nodes[laneOf(J.nodes,selected)]?.name||c.title)}</strong>
+      <label>开始<input type="number" step="0.1" data-f="start_s" value="${selected.start_s}"></label>
+      <label>结束<input type="number" step="0.1" data-f="end_s" value="${selected.end_s}"></label>
+      ${c.targets.length?`<label>目标<select data-f="target"><option value="">未知</option>${c.targets.map(x=>`<option value="${esc(x)}" ${selected.target===x?'selected':''}>${esc(tname(x))}</option>`).join('')}</select></label>`:''}
+      <label class="inline"><input type="checkbox" data-f="occluded" ${selected.occluded?'checked':''}> 看不清</label>
+      <input data-f="note" class="note" placeholder="备注" value="${esc(selected.note||'')}">
+      <button type="button" class="small-button" data-tact="go">跳到开始</button><button type="button" class="small-button" data-tact="delete">删除</button>`;
+  }else if(activeLane!=null&&activeLane>=0){
+    const p=ed.pending&&ed.pending.check===J.nodes[activeLane].check?ed.pending:null;
+    editor=`<strong>${esc(J.nodes[activeLane].name)}</strong><span class="hint">${p?`已在 ${fmt(p.t)} 设开始，播放到结束处按 O`:'播放到动作开始处按 I，到结束处按 O，新增一条'}</span>`;
+  }else editor='<span class="hint">点工步名选中一行，再按 I／O 新增；点紫色条选中后可拖两端、改数值或删除；双击紫色条跳到它的开始。</span>';
+  const root=$('rv-lanes');
+  root.innerHTML=`${LANE_HEAD('truth')}<small>紫＝真值 · 斜纹＝看不清 · 下方细条＝本轮识别 · 快捷键见 ⌨</small></div>
+    <div class="truth-bar">
+      <span class="truth-status ${T.truth?'':'draft'}">${status}${dirty?' · <b>有未保存的修改</b>':''}</span>
+      <span class="truth-edit">${editor}</span>
+      <span class="truth-save"><button type="button" class="small-button" data-tact="undo" ${ed.undo.length?'':'disabled'} title="Ctrl+Z">撤销</button>
+        <span class="keys" tabindex="0" aria-label="真值快捷键" title="${esc(TRUTH_KEYS.map(([k,v])=>`${k}：${v}`).join('\n'))}">⌨</span>
+        <input id="tb-by" placeholder="保存人" value="${esc(remember.get('sop-confirm-by'))}">
+        <button type="button" class="primary small-button" data-tact="save" ${dirty?'':'disabled'}>保存为 v${next}</button></span>
+    </div>
+    <p class="truth-compare">${compare}</p>${S.truthError?`<p class="form-error" role="alert">${esc(S.truthError)}</p>`:''}
+    <div class="lanes-body"><div id="rv-playhead" class="playhead"></div>
+    ${J.nodes.map((n,i)=>{const sc=laneScore(T.compare,n);return `<div class="lane ${activeLane===i?'lane-on':''}">
+      <button type="button" class="lane-name" data-tlane="${i}" title="选中 ${esc(n.name)}，按 I／O 新增真值">${esc(n.name)}${sc?` <em title="命中/真值；漏 ${sc.missed}，看不清 ${sc.occluded}，多出 ${sc.extra}">${sc.matched}/${sc.truth}</em>`:''}</button>
+      <div class="lane-track">${n.observations.map(id=>S.obs[id]).map(o=>`<button class="ghost ${color(o)}" data-seek="${o.start_s}" title="识别 ${esc(fmt(o.start_s))}～${esc(fmt(o.end_s))}" style="${place(o.start_s,o.end_s)}"></button>`).join('')}
+        ${lanes[i].map(r=>`<div class="tbar ${r.uid===ed.selected?'sel':''} ${r.occluded?'occluded':''}" data-row="${r.uid}" title="真值 ${esc(fmt(r.start_s))}～${esc(fmt(r.end_s))}${r.target?` · ${esc(tname(r.target))}`:''}${r.occluded?' · 看不清':''}${r.note?` · ${esc(r.note)}`:''}" style="${place(r.start_s,r.end_s)}">${r.uid===ed.selected?'<span class="h" data-edge="start"></span><span class="h end" data-edge="end"></span>':''}</div>`).join('')}
+        ${ed.pending&&activeLane===i?`<div class="pending-mark" style="left:${(ed.pending.t-w.start_s)/span*100}%"></div>`:''}</div></div>`;}).join('')}</div>`;
+  root.onclick=async e=>{
+    const mode=e.target.closest('[data-lmode]');if(mode){setLaneMode(mode.dataset.lmode);return;}
+    const lane=e.target.closest('[data-tlane]');if(lane){S.lane=Number(lane.dataset.tlane);S.ed={...S.ed,selected:null,pending:null};renderLanes();return;}
+    const act=e.target.closest('[data-tact]');if(act){await truthAction(act.dataset.tact);return;}
+    const bar=e.target.closest('[data-seek]');if(bar)seek(Number(bar.dataset.seek));
+  };
+  root.ondblclick=e=>{const row=e.target.closest('[data-row]');const r=row&&S.ed.rows.find(x=>x.uid===row.dataset.row);if(r)seek(r.start_s);};
+  root.onchange=e=>{
+    const f=e.target.dataset.f;if(!f||!selected)return;
+    const value=e.target.type==='checkbox'?e.target.checked:(f==='start_s'||f==='end_s')?Number(e.target.value):(e.target.value||(f==='target'?null:''));
+    if((f==='start_s'||f==='end_s')&&!Number.isFinite(value)){renderLanes();return;}
+    S.ed=updateRow(S.ed,selected.uid,{[f]:value},w);renderLanes();
+  };
+  root.onpointerdown=e=>{
+    const bar=e.target.closest('[data-row]');if(!bar||e.button!==0)return;
+    const uid=bar.dataset.row,edge=e.target.dataset.edge;
+    if(S.ed.selected!==uid){S.ed={...S.ed,selected:uid,pending:null};S.lane=null;renderLanes();return;}
+    if(!edge)return;
+    e.preventDefault();
+    const track=bar.closest('.lane-track').getBoundingClientRect(),before=S.ed.rows;
+    const at=x=>w.start_s+Math.min(Math.max((x-track.left)/track.width,0),1)*span;
+    const move=ev=>{S.ed=dragEdge(S.ed,uid,edge,at(ev.clientX),w);const r=S.ed.rows.find(x=>x.uid===uid);bar.style.cssText=place(r.start_s,r.end_s);};
+    const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);S.ed=finishDrag(S.ed,before);renderLanes();};
+    window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);
+  };
+  if($('rv-video'))update(true);
+}
+
+async function truthAction(action){
+  const w=S.detail.judgment.window,t=now();
+  const lane=S.lane!=null&&S.lane>=0?laneTarget(S.lane):null;
+  if(action==='in')S.ed=markIn(S.ed,lane,t,w);
+  else if(action==='out')S.ed=markOut(S.ed,lane,t,w);
+  else if(action==='delete'){if(S.ed.selected)S.ed=removeRow(S.ed,S.ed.selected);}
+  else if(action==='escape')S.ed=S.ed.pending?{...S.ed,pending:null}:{...S.ed,selected:null};
+  else if(action==='undo')S.ed=undoTruth(S.ed);
+  else if(action==='redo')S.ed=redoTruth(S.ed);
+  else if(action==='go'){const r=S.ed.rows.find(x=>x.uid===S.ed.selected);if(r)seek(r.start_s);return;}
+  else if(action==='save'){
+    const by=$('tb-by').value.trim();
+    if(!by){S.truthError='请填写保存人姓名';renderLanes();$('tb-by')?.focus();return;}
+    remember.set('sop-confirm-by',by);
+    try{const view=await api(`/api/runs/${S.id}/truth`,{rows:truthRows(S.ed),by,basedOn:S.truth.versions.at(-1)??null});
+      const lane=S.lane;S.truthError='';loadTruth(view);S.lane=lane;}
+    catch(error){S.truthError=`未能保存：${error.message}`;}
+  }
+  renderLanes();
+}
+
 function seek(t){const v=$('rv-video');if(!v)return;const w=S.detail.judgment.window;v.currentTime=Math.min(Math.max(t,w.start_s),w.end_s);S.lastT=null;update(true);}
 
 // Why the run got its verdict: kernel issues, reviews, rework and unobserved time; a line opens the node at its evidence.
@@ -370,6 +503,10 @@ function jump(direction){const t=jumpTarget(S.edges,now(),direction);if(t!==null
 
 function onKey(e){
   if($('runs')?.hidden||!$('rv-video')||document.querySelector('dialog[open]'))return;
+  if(S.lmode==='truth'&&S.ed){
+    const t=truthKey(e);
+    if(t){e.preventDefault();truthAction({in:'in',out:'out',delete:'delete',escape:'escape',undo:'undo',redo:'redo'}[t]);return;}
+  }
   const action=keyAction(e);if(!action)return;
   e.preventDefault();
   if(action.type==='toggle')toggle();

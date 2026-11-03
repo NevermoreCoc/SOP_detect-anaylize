@@ -28,6 +28,8 @@ from prototype_sop import platform_api, run_pipeline  # noqa: E402
 from prototype_sop.config_publish import Drafts, publish  # noqa: E402
 from prototype_sop.platform_store import Store, read_jsonl  # noqa: E402
 from recognition_engine import load_primitives, recognition_errors  # noqa: E402
+import truth_timeline  # noqa: E402
+from truth_timeline import TruthStore  # noqa: E402
 
 
 class Worker:
@@ -65,8 +67,9 @@ def model_classes(binding, model):
 
 
 def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs.CONFIG_ROOT, extractor=extract,
-               start_worker=True, vocabulary=model_classes):
+               start_worker=True, vocabulary=model_classes, truth=None):
     store = store or Store()
+    truth = truth or TruthStore()
     worker = Worker(store, extractor)
     drafts = Drafts(store.root)
     vocab_cache = {}
@@ -265,6 +268,40 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
         record, judgment = run_pipeline.revoke_confirmation(store, run_id, n, data.get('by', ''), data.get('reason', ''))
         return {'record': record, 'judgment': judgment}
 
+    # reviewed step timelines (truth) -------------------------------------------
+    def truth_view(run_id):
+        run = store.read_run(run_id)
+        if run['status'] != 'done':
+            raise ValueError('运行完成后才能修正真值')
+        judgment = json.loads((store.run_dir(run_id) / 'judgment.json').read_text(encoding='utf-8'))
+        sha, window = run['video']['sha256'], run['window']
+        latest = truth.read(sha, run['recipe']['id'])
+        # Manual confirmations are people, not recognition: they seed the draft but are not scored.
+        recognized = [o for o in judgment['observations'] if o['status'] != 'manual']
+        return {'checks': truth_timeline.check_targets(run['recipe'], run['binding']), 'window': window,
+                'truth': latest, 'versions': truth.versions(sha, run['recipe']['id']),
+                'draft': truth_timeline.draft_from_observations(judgment['observations'], window),
+                'compare': truth_timeline.compare(latest['rows'], recognized, window) if latest else None,
+                'trainingLineage': run.get('trainingLineage', [])}
+
+    @app.get('/api/runs/{run_id}/truth')
+    def read_truth(run_id: str):
+        return truth_view(run_id)
+
+    @app.post('/api/runs/{run_id}/truth')
+    async def save_truth(run_id: str, request: Request):
+        data = await body(request)
+        run = store.read_run(run_id)
+        if run['status'] != 'done':
+            raise ValueError('运行完成后才能修正真值')
+        rows = data.get('rows')
+        if not isinstance(rows, list):
+            raise ValueError('rows 须是列表')
+        truth.save(run['video']['sha256'], run['recipe']['id'], run['recipe']['version'], run['window'], rows,
+                   truth_timeline.check_targets(run['recipe'], run['binding']), data.get('by'), data.get('basedOn'),
+                   data.get('note', ''), run_id)
+        return truth_view(run_id)
+
     app.mount('/', PageFiles(directory=HERE, html=True), name='page')
     return app
 
@@ -286,7 +323,8 @@ def main():
     parser.add_argument('--data', type=Path, help='平台数据目录（默认 platform_data/）')
     args = parser.parse_args()
     print(f'SOP 平台：http://127.0.0.1:{args.port}/', flush=True)
-    app = create_app(Store(args.data) if args.data else None, configs=args.configs or sop_configs.CONFIG_ROOT)
+    app = create_app(Store(args.data) if args.data else None, configs=args.configs or sop_configs.CONFIG_ROOT,
+                     truth=TruthStore(args.data / 'truth') if args.data else None)
     uvicorn.run(app, host='127.0.0.1', port=args.port, log_level='warning')
 
 

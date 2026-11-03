@@ -208,6 +208,27 @@ button.lane-name{border:0;background:none;padding:0;border-radius:0;text-align:l
 .gap-lane .lane-name{font-style:italic}.bar.gap{background:repeating-linear-gradient(45deg,#c3cad5 0 3px,#eef1f5 3px 6px)}
 .bar.flag-error{outline:2px solid #d9342b;outline-offset:1px;z-index:1}.bar.flag-warn{outline:2px dashed #d68c14;outline-offset:1px}.bar.flag-info{outline:2px dotted #3158bf;outline-offset:1px}
 
+/* 回放：时间轴的真值修正 */
+.lanes-head .view-toggle{margin-left:4px}.lanes-head .view-toggle button{padding:1px 10px;font-size:12px}
+.lanes.truth-mode{max-height:52%}
+.truth-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:6px;padding:5px 8px;background:#f6f4ff;border:1px solid #ddd5fb;border-radius:7px;font-size:12px}
+.truth-status{color:#4b3d8f}.truth-status.draft{color:var(--amber)}.truth-status b{color:var(--red);font-weight:600}
+.truth-edit{display:flex;flex-wrap:wrap;align-items:center;gap:6px;order:3;flex-basis:100%}
+.truth-edit label{display:flex;align-items:center;gap:4px;font-size:12px;color:#5d6b80}.truth-edit input[type=number]{width:76px;padding:2px 5px}
+.truth-edit select{padding:2px 5px}.truth-edit .note{width:110px;padding:2px 6px}.truth-edit .hint{color:var(--muted)}
+.truth-bar .small-button{padding:2px 8px}.truth-save{display:flex;align-items:center;gap:6px;margin-left:auto}.truth-save input{width:84px;padding:2px 6px}.truth-save .keys{font-size:15px;color:var(--muted);cursor:help}
+.truth-compare{font-size:12px;color:#5d6b80;margin:4px 0 0}.warn-text{color:var(--amber)}
+.truth-mode .lane{height:20px}.truth-mode .lane-track{height:14px;background:#f1f3f7}
+.lane-on .lane-name{color:#5b3fd6;font-weight:600}.lane-on .lane-track{box-shadow:0 0 0 1px #b9a8f5}
+.lane-name em{font-style:normal;font-size:10px;color:#5b3fd6;background:#eee9ff;border-radius:7px;padding:0 5px;margin-left:2px}
+.ghost{position:absolute;bottom:0;height:3px;padding:0;border:0;border-radius:1px;min-width:2px;opacity:.85}
+.ghost.trusted{background:#22a05a}.ghost.candidate{background:#e0a03c}.ghost.manual{background:#3158bf}
+.tbar{position:absolute;top:0;height:10px;background:#7b5ce6;border-radius:2px;min-width:3px;cursor:pointer}
+.tbar.occluded{background:repeating-linear-gradient(45deg,#7b5ce6 0 3px,#c9bcf6 3px 6px)}
+.tbar.sel{outline:2px solid #2b1a7a;outline-offset:1px;z-index:2;cursor:default}
+.tbar .h{position:absolute;top:-3px;bottom:-3px;width:8px;left:-5px;background:#2b1a7a;border-radius:3px;cursor:ew-resize}.tbar .h.end{left:auto;right:-5px}
+.pending-mark{position:absolute;top:-3px;bottom:-3px;width:0;border-left:2px dashed #7b5ce6;pointer-events:none}
+
 /* 回放：结论原因、播放条、异常弹出 */
 .findings{background:#fff;border:1px solid var(--border);border-radius:9px;padding:5px 14px;flex:none;max-height:26vh;overflow:auto}
 .findings>summary{display:flex;gap:10px;align-items:baseline;cursor:pointer;list-style:none;font-size:13px}.findings>summary::-webkit-details-marker{display:none}
