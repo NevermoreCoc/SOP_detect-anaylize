@@ -204,6 +204,31 @@ table.objects input{width:100%}.add-row{display:flex;gap:6px;flex-wrap:wrap;marg
 .lane-track{position:relative;flex:1;height:10px;background:#eef1f5;border-radius:3px}
 .bar{position:absolute;top:0;height:10px;padding:0;border:0;border-radius:2px;min-width:3px}.bar.trusted{background:#22a05a}.bar.candidate{background:#e0a03c}.bar.manual{background:#3158bf}
 .playhead{position:absolute;top:0;bottom:0;width:2px;background:#e03131;z-index:1;pointer-events:none}
+button.lane-name{border:0;background:none;padding:0;border-radius:0;text-align:left;line-height:17px}button.lane-name:hover{color:var(--blue);background:none;text-decoration:underline}
+.gap-lane .lane-name{font-style:italic}.bar.gap{background:repeating-linear-gradient(45deg,#c3cad5 0 3px,#eef1f5 3px 6px)}
+.bar.flag-error{outline:2px solid #d9342b;outline-offset:1px;z-index:1}.bar.flag-warn{outline:2px dashed #d68c14;outline-offset:1px}.bar.flag-info{outline:2px dotted #3158bf;outline-offset:1px}
+
+/* 回放：结论原因、播放条、异常弹出 */
+.findings{background:#fff;border:1px solid var(--border);border-radius:9px;padding:5px 14px;flex:none;max-height:26vh;overflow:auto}
+.findings>summary{display:flex;gap:10px;align-items:baseline;cursor:pointer;list-style:none;font-size:13px}.findings>summary::-webkit-details-marker{display:none}
+.findings>summary::before{content:'▸';color:var(--muted)}.findings[open]>summary::before{content:'▾'}
+.findings>summary span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.findings>summary small{flex:none}
+.finding-list{list-style:none;margin:6px 0 2px;padding:0;display:grid;gap:1px}
+.finding{display:grid;grid-template-columns:18px 56px minmax(110px,max-content) minmax(0,1fr) 56px;gap:8px;align-items:center;width:100%;text-align:left;border:0;border-radius:6px;padding:3px 6px;font-size:12px;background:transparent}
+.finding:hover{background:var(--soft)}.finding strong{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.finding .sev{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700;color:#fff;background:#3158bf}
+.finding.error .sev{background:#d9342b}.finding.warn .sev{background:#d68c14}
+.finding .tag{font-size:11px;color:#5d6b80;background:#eef1f5;border-radius:9px;padding:0 7px;text-align:center;white-space:nowrap}
+.finding.error .tag{background:#fdeceb;color:var(--red)}.finding.warn .tag{background:#fdf1e1;color:var(--amber)}
+.finding .why{color:#5d6b80;overflow-wrap:anywhere}.finding .when{color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+.player{flex-direction:column;gap:6px}
+.player-bar{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--border);border-radius:9px;padding:4px 8px;flex:none;flex-wrap:wrap}
+.player-bar>button{padding:1px 8px;font-size:13px;line-height:22px}
+.player-bar .clock{font-size:12px;color:#4b5a70;font-variant-numeric:tabular-nums;white-space:nowrap}
+.player-bar .speed{margin-left:auto;padding:1px 4px;font-size:12px}
+.player-bar .keys{font-size:15px;color:var(--muted);cursor:help;line-height:1}
+.video-alert{position:absolute;left:10px;right:10px;bottom:52px;padding:7px 12px;border-radius:8px;color:#fff;font-size:13px;background:rgba(49,88,191,.92);box-shadow:0 6px 18px rgba(0,0,0,.3);pointer-events:none;display:grid;gap:2px}
+.video-alert.error{background:rgba(196,40,32,.94)}.video-alert.warn{background:rgba(196,120,16,.94)}
 .empty{padding:28px 20px;text-align:center;color:var(--muted);border:1px dashed var(--border);border-radius:9px}
 
 /* ── 规则试算（合成事件） ── */

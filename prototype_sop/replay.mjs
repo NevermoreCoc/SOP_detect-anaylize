@@ -1,5 +1,6 @@
 // Runs and replay: start a run on a registered recording, play it back with the kernel's node states, confirm by hand.
 // Everything shown comes from the service (recognition_engine + sop_kernel); this module only displays and submits.
+import {SHORTCUTS,SPEEDS,alertsBetween,boundaries,findings,jumpTarget,keyAction,stepSpeed,summarize} from './replay_model.mjs';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,body){
@@ -19,7 +20,8 @@ const EVIDENCE={development:'开发信任 · 未验收',accepted:'已验收识�
 const fmt=t=>`${String(Math.floor(t/60)).padStart(2,'0')}:${(t%60).toFixed(1).padStart(4,'0')}`;
 const remember={get(k){try{return localStorage.getItem(k)||'';}catch{return '';}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
 
-const S={videos:[],catalog:null,runs:[],id:null,recipe:null,onlyRecipe:true,detail:null,overlays:[],node:null,poll:null,shown:'',frame:0,view:'cards',layout:null,atomNames:null};
+const S={videos:[],catalog:null,runs:[],id:null,recipe:null,onlyRecipe:true,detail:null,overlays:[],node:null,poll:null,shown:'',frame:0,view:'cards',layout:null,atomNames:null,
+  findings:[],edges:[],lastT:null,alertTimer:0,speed:1};
 // Read-only flow view uses the same canvas bundle as the editor; node colors come from the kernel snapshot.
 let flowModule=null,flow=null,flowEl=null;
 let built=false;
@@ -68,6 +70,7 @@ function build(){
   $('rf-cancel').onclick=()=>$('run-dialog').close();
   $('rl-mine').onchange=e=>{S.onlyRecipe=e.target.checked;renderList();};
   window.addEventListener('resize',()=>{fitPlayer();update();});
+  document.addEventListener('keydown',onKey);
   $('run-form').onsubmit=async e=>{
     e.preventDefault();$('rf-error').textContent='';
     const [recipeId,recipeVersion]=$('rf-recipe').value.split('@'),[bindingId,bindingVersion]=$('rf-binding').value.split('@');
@@ -183,24 +186,42 @@ function renderProgress(run){
 function renderView(){
   const {run,judgment:J}=S.detail,w=run.window;
   const done=J.nodes.filter(n=>n.final.state==='done').length;
+  S.findings=findings(J);S.edges=boundaries(J.observations,J.window);S.lastT=null;
   $('run-view').innerHTML=`<header class="run-head">
       <div><h2>${esc(run.recipe.title)} v${run.recipe.version} · 工位绑定 ${esc(run.binding.id)} v${run.binding.version}</h2>
         <small title="${esc(run.video.path)}">${esc(run.video.path.split(/[\\/]/).pop())} · ${fmt(w.start_s)}～${fmt(w.end_s)} · 运行 ${esc(run.id)}${run.developmentTrust.length?` · 开发信任 ${run.developmentTrust.length} 项`:''}</small></div>
       ${run.trainingLineage.length?`<p class="lineage" title="模型 ${run.trainingLineage.map(esc).join('、')} 用这段录像训练过">训练回看 · 仅开发诊断<br><small>结果不代表识别准确率</small></p>`:''}
       <div class="result ${esc(J.status)}"><strong>${esc(RESULT[J.status]||J.status)}</strong><small>${done}/${J.nodes.length} 个工步已完成</small></div>
     </header>
+    <details class="findings" id="rv-findings"${remember.get('sop-findings-open')==='1'?' open':''}></details>
     <div class="replay-main">
       <div class="player"><div class="video-box" id="rv-box"><video id="rv-video" controls preload="metadata" src="/api/runs/${esc(run.id)}/video"></video>
-        <canvas id="rv-canvas"></canvas><div id="rv-banner" class="banner"></div></div></div>
+        <canvas id="rv-canvas"></canvas><div id="rv-banner" class="banner"></div><div id="rv-alert" class="video-alert" role="status" hidden></div></div>
+        <div class="player-bar" id="rv-bar">
+          <button type="button" data-act="prev" title="上一个证据边界（[）">⏮</button>
+          <button type="button" data-act="toggle" id="rv-toggle" title="播放／暂停（空格）">▶</button>
+          <button type="button" data-act="next" title="下一个证据边界（]）">⏭</button>
+          <span class="clock" id="rv-clock"></span>
+          <select id="rv-speed" class="speed" title="播放速度（- / +）" aria-label="播放速度">${SPEEDS.map(s=>`<option value="${s}">${s}×</option>`).join('')}</select>
+          <span class="keys" tabindex="0" aria-label="快捷键" title="快捷键&#10;${esc(SHORTCUTS.map(([k,v])=>`${k}：${v}`).join('\n'))}">⌨</span>
+        </div></div>
       <div class="replay-right">
         <div class="replay-side"><div class="side-bar" id="rv-sidebar"><div class="view-toggle" role="group" aria-label="工步视图"><button data-rview="cards">节点卡片</button><button data-rview="flow">流程图</button></div><small>点工步查看证据、人工确认</small></div>
           <div class="node-grid" id="rv-nodes"></div><div id="rv-flow" class="flow-host rv-flow" hidden></div><div id="rv-detail" class="node-detail" hidden></div></div>
         <div class="lanes" id="rv-lanes"></div></div>
     </div>`;
   const video=$('rv-video');
-  video.addEventListener('loadedmetadata',()=>{if(video.currentTime<w.start_s)video.currentTime=w.start_s;fitPlayer();update();},{once:true});
-  video.addEventListener('timeupdate',update);video.addEventListener('seeked',update);
+  video.addEventListener('loadedmetadata',()=>{if(video.currentTime<w.start_s)video.currentTime=w.start_s;video.playbackRate=S.speed;fitPlayer();update();},{once:true});
+  video.addEventListener('timeupdate',update);video.addEventListener('seeking',()=>{S.lastT=null;});video.addEventListener('seeked',()=>{S.lastT=null;update();});
   video.addEventListener('play',()=>{const tick=()=>{update();if(!video.paused)S.frame=requestAnimationFrame(tick);};tick();});
+  video.addEventListener('play',renderBar);video.addEventListener('pause',renderBar);video.addEventListener('ratechange',renderBar);
+  $('rv-bar').onclick=e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.act==='toggle')toggle();
+    else jump(b.dataset.act==='next'?1:-1);
+  };
+  $('rv-speed').onchange=e=>{setSpeed(Number(e.target.value));e.target.blur();};
+  renderFindings();renderBar();
   document.querySelectorAll('[data-rview]').forEach(b=>b.onclick=()=>{S.view=b.dataset.rview;S.shown='';update(true);});
   if(flow&&flowEl&&!document.body.contains(flowEl)){flow.destroy();flow=null;flowEl=null;}
   $('rv-nodes').onclick=e=>{const card=e.target.closest('[data-node]');if(card){S.node=Number(card.dataset.node);S.detailTab='evidence';S.prefill=null;renderDetail();update(true);}};
@@ -237,6 +258,10 @@ function update(force){
   const segment=segmentAt(t);
   $('rv-banner').innerHTML=segment?`<strong>${esc(segment.text)}</strong><span class="badge ${esc(segment.evidence)}">${esc(EVIDENCE[segment.evidence]||segment.evidence)}</span>`:`<strong class="idle">—</strong>`;
   drawOverlay(t,segment);
+  // Seeks clear lastT, so only time that played through can raise a pop-up.
+  if(S.lastT!==null)showAlerts(alertsBetween(J.observations,S.lastT,t));
+  S.lastT=t;
+  $('rv-clock').textContent=fmt(t);
   const head=$('rv-playhead');
   if(head)head.style.left=`${Math.min(Math.max((t-J.window.start_s)/(J.window.end_s-J.window.start_s),0),1)*100}%`;
 }
@@ -296,13 +321,72 @@ function drawOverlay(t,segment){
 function renderLanes(){
   const {judgment:J}=S.detail,w=J.window,span=w.end_s-w.start_s;
   const color=o=>o.status==='manual'?'manual':o.trusted?'trusted':'candidate';
-  $('rv-lanes').innerHTML=`<div class="lanes-head"><h3>时间轴</h3><small>绿＝可信（含开发信任） · 橙＝候选 · 蓝＝人工确认 · 点色块跳转</small></div>
-    <div class="lanes-body"><div id="rv-playhead" class="playhead"></div>${J.nodes.map((n,i)=>`<div class="lane"><span class="lane-name">${esc(n.name)}</span><div class="lane-track">${
-      n.observations.map(id=>S.obs[id]).map(o=>`<button class="bar ${color(o)}" data-seek="${o.start_s}" title="${esc(fmt(o.start_s))}～${esc(fmt(o.end_s))} · ${esc(DECISION[o.decision]||o.decision||'')}"
-        style="left:${(o.start_s-w.start_s)/span*100}%;width:${Math.max((o.end_s-o.start_s)/span*100,.4)}%"></button>`).join('')}</div></div>`).join('')}</div>`;
-  $('rv-lanes').onclick=e=>{const bar=e.target.closest('[data-seek]');if(bar)seek(Number(bar.dataset.seek));};
+  const flag=o=>({wrong_order:' flag-error',review:' flag-warn',unbound_target:' flag-warn',rework:' flag-info'})[o.decision]||'';
+  const place=(a,b)=>`left:${(a-w.start_s)/span*100}%;width:${Math.max((b-a)/span*100,.4)}%`;
+  const gaps=(J.uncertain||[]).filter(u=>u.reason==='未覆盖的时间段');
+  $('rv-lanes').innerHTML=`<div class="lanes-head"><h3>时间轴</h3><small>绿＝可信（含开发信任） · 橙＝候选 · 蓝＝人工确认 · 红框＝顺序异常 · 灰斜纹＝无证据时段 · 点色块跳转、点工步名查看</small></div>
+    <div class="lanes-body"><div id="rv-playhead" class="playhead"></div>
+    ${gaps.length?`<div class="lane gap-lane"><span class="lane-name">无证据时段</span><div class="lane-track">${gaps.map(u=>
+      `<button class="bar gap" data-seek="${u.start_s}" title="${esc(fmt(u.start_s))}～${esc(fmt(u.end_s))} · 没有任何证据" style="${place(u.start_s,u.end_s)}"></button>`).join('')}</div></div>`:''}
+    ${J.nodes.map((n,i)=>`<div class="lane"><button type="button" class="lane-name" data-lane="${i}" title="查看 ${esc(n.name)} 的证据">${esc(n.name)}</button><div class="lane-track">${
+      n.observations.map(id=>S.obs[id]).map(o=>`<button class="bar ${color(o)}${flag(o)}" data-seek="${o.start_s}" title="${esc(fmt(o.start_s))}～${esc(fmt(o.end_s))} · ${esc(DECISION[o.decision]||o.decision||'')}${o.message?` · ${esc(o.message)}`:''}"
+        style="${place(o.start_s,o.end_s)}"></button>`).join('')}</div></div>`).join('')}</div>`;
+  $('rv-lanes').onclick=e=>{
+    const lane=e.target.closest('[data-lane]');
+    if(lane){S.node=Number(lane.dataset.lane);S.detailTab='evidence';S.prefill=null;renderDetail();update(true);return;}
+    const bar=e.target.closest('[data-seek]');if(bar)seek(Number(bar.dataset.seek));
+  };
 }
-function seek(t){const v=$('rv-video');if(v){v.currentTime=t;update(true);}}
+function seek(t){const v=$('rv-video');if(!v)return;const w=S.detail.judgment.window;v.currentTime=Math.min(Math.max(t,w.start_s),w.end_s);S.lastT=null;update(true);}
+
+// Why the run got its verdict: kernel issues, reviews, rework and unobserved time; a line opens the node at its evidence.
+function renderFindings(){
+  const el=$('rv-findings');if(!el)return;
+  const list=S.findings,J=S.detail.judgment;
+  const icon={error:'✖',warn:'!',info:'i'};
+  el.hidden=!list.length&&J.status==='PASS';
+  el.innerHTML=`<summary><strong>结论原因</strong><span>${esc(list.length?summarize(list):'没有发现问题')}</span><small>${el.open?'收起':'展开查看，点一条跳到对应工步'}</small></summary>
+    <ol class="finding-list">${list.map((f,k)=>`<li><button type="button" class="finding ${esc(f.severity)}" data-finding="${k}">
+      <span class="sev" aria-hidden="true">${icon[f.severity]}</span><span class="tag">${esc(f.tag)}</span><strong>${esc(f.title)}</strong>
+      <span class="why">${esc(f.text)}</span><span class="when">${f.t!=null?fmt(f.t):'—'}</span></button></li>`).join('')}</ol>`;
+  el.ontoggle=()=>{remember.set('sop-findings-open',el.open?'1':'0');el.querySelector('summary small').textContent=el.open?'收起':'展开查看，点一条跳到对应工步';};
+  el.onclick=e=>{
+    const b=e.target.closest('[data-finding]');if(!b)return;
+    const f=list[Number(b.dataset.finding)];
+    if(f.node!==null){S.node=f.node;S.detailTab='evidence';S.prefill=null;}
+    if(f.t!=null)seek(f.t);
+    if(f.node!==null){renderDetail();update(true);}
+  };
+}
+
+function renderBar(){
+  const v=$('rv-video');if(!v||!$('rv-bar'))return;
+  $('rv-toggle').textContent=v.paused?'▶':'⏸';
+  const speed=$('rv-speed');if(speed&&Number(speed.value)!==v.playbackRate&&SPEEDS.includes(v.playbackRate))speed.value=String(v.playbackRate);
+}
+function toggle(){const v=$('rv-video');if(v)v.paused?v.play():v.pause();}
+function setSpeed(rate){S.speed=rate;const v=$('rv-video');if(v)v.playbackRate=rate;renderBar();}
+function jump(direction){const t=jumpTarget(S.edges,now(),direction);if(t!==null)seek(t);}
+
+function onKey(e){
+  if($('runs')?.hidden||!$('rv-video')||document.querySelector('dialog[open]'))return;
+  const action=keyAction(e);if(!action)return;
+  e.preventDefault();
+  if(action.type==='toggle')toggle();
+  else if(action.type==='seek')seek(now()+action.by);
+  else if(action.type==='jump')jump(action.direction);
+  else if(action.type==='speed')setSpeed(stepSpeed($('rv-video').playbackRate,action.direction));
+}
+
+// A short pop-up when playback runs into evidence the kernel flagged (wrong order, review, rework).
+function showAlerts(alerts){
+  const el=$('rv-alert');if(!el||!alerts.length)return;
+  const worst=alerts.find(a=>a.severity==='error')||alerts.find(a=>a.severity==='warn')||alerts[0];
+  el.className=`video-alert ${worst.severity}`;
+  const nodeName=id=>S.detail.judgment.nodes.find(n=>n.observations.includes(id))?.name;
+  el.innerHTML=alerts.map(a=>`<div><strong>${esc(a.tag)}</strong>${nodeName(a.id)?` · ${esc(nodeName(a.id))}`:''}：${esc(a.text)}</div>`).join('');
+  el.hidden=false;clearTimeout(S.alertTimer);S.alertTimer=setTimeout(()=>{el.hidden=true;},4000);
+}
 
 function renderDetail(){
   const {judgment:J,run}=S.detail,i=S.node,node=J.nodes[i],t=now(),w=J.window;
@@ -370,6 +454,7 @@ function renderDetail(){
 async function applyJudgment(judgment){
   const t=now();
   S.detail.judgment=judgment;S.obs=Object.fromEntries(judgment.observations.map(o=>[o.id,o]));
+  S.findings=findings(judgment);S.edges=boundaries(judgment.observations,judgment.window);renderFindings();
   S.runs=await api('/api/runs');renderList();
   const status=document.querySelector('.run-head .result');
   if(status){const done=judgment.nodes.filter(n=>n.final.state==='done').length;
