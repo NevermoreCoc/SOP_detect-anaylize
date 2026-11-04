@@ -1,54 +1,102 @@
-// Editing reviewed step timelines (truth) on the replay page: pure state changes with undo, no DOM.
-// A row is one occurrence of a check's action: {check, target, start_s, end_s, occluded, note}.
+// Editing a truth timeline on the replay page: pure state changes with undo, no DOM.
+// A truth timeline is one track of contiguous rows {check, target, start_s, end_s, occluded, note} covering the
+// run's window. A step's row runs from the previous completion to its own; check may also be 'idle' or 'off_sop'.
+// The row operations (normalize, splitAt, setBoundary, setStep, removeRow, problem) follow EricPomerantz/SOP
+// web/src/timelineEdit.ts at commit 3f004fd, adapted to rows with targets and repeated steps.
 
-export const MIN_LEN = 0.1;
+export const RESERVED = {idle: '空闲（无人操作）', off_sop: '非SOP动作'};
+const MIN_LEN = 0.05;
+const JOIN = 0.01;
 const r2 = t => Math.round(t * 100) / 100;
 let uidSeq = 0;
 const withUid = row => ({...row, uid: row.uid ?? `t${++uidSeq}`});
 const strip = ({uid, ...row}) => row;
+const blank = row => ({target: null, occluded: false, note: '', ...row});
 
-export function createEditor(rows = []) {
-  return {rows: rows.map(r => withUid({target: null, occluded: false, note: '', ...r})), selected: null, pending: null, undo: [], redo: []};
+// Contiguous rows from the window start to its end: zero-length rows go, back-to-back idle (or off-SOP) rows
+// without notes become one, each row starts where the previous one ends. Repeated steps stay separate rows.
+export function normalize(rows, window) {
+  const out = [];
+  for (const row of [...rows].sort((a, b) => a.start_s - b.start_s || a.end_s - b.end_s)) {
+    if (row.end_s - row.start_s <= 0.005) continue;
+    const last = out.at(-1);
+    if (last && last.check === row.check && RESERVED[row.check] && !last.note && !row.note) { last.end_s = row.end_s; continue; }
+    const clean = {...row, start_s: r2(row.start_s), end_s: r2(row.end_s)};
+    if (RESERVED[clean.check]) Object.assign(clean, {target: null, occluded: false});
+    out.push(clean);
+  }
+  if (!out.length) return out;
+  out[0].start_s = r2(window.start_s);
+  for (let i = 1; i < out.length; i++) out[i].start_s = out[i - 1].end_s;
+  out.at(-1).end_s = r2(window.end_s);
+  return out;
 }
 
-// Every change goes through here so it can be undone; selection and the pending mark are not history.
+export function createEditor(rows = [], window = null) {
+  const list = rows.map(r => withUid(blank(r)));
+  return {rows: window ? normalize(list, window) : list, selected: null, undo: [], redo: []};
+}
+
 function commit(state, rows, extra = {}) {
-  return {...state, ...extra, rows, undo: [...state.undo, state.rows].slice(-200), redo: []};
+  const selected = extra.selected !== undefined ? extra.selected : state.selected;
+  return {...state, ...extra, rows, selected: rows.some(r => r.uid === selected) ? selected : null,
+    undo: [...state.undo, state.rows].slice(-200), redo: []};
 }
 
-export function clampRow(row, window) {
-  let start = Math.max(window.start_s, Math.min(row.start_s, window.end_s - MIN_LEN));
-  let end = Math.min(window.end_s, Math.max(row.end_s, start + MIN_LEN));
-  return {...row, start_s: r2(start), end_s: r2(end)};
+export function rowIndexAt(rows, t) {
+  const i = rows.findIndex(r => t >= r.start_s && t < r.end_s);
+  return i >= 0 ? i : rows.length - 1;
 }
 
-// Move one edge without crossing the other one.
-export function setEdge(row, edge, t, window) {
-  if (edge === 'start') return {...row, start_s: r2(Math.max(window.start_s, Math.min(t, row.end_s - MIN_LEN)))};
-  return {...row, end_s: r2(Math.min(window.end_s, Math.max(t, row.start_s + MIN_LEN)))};
+// From t on, until the end of the row under it, the work is `label` (a step starts, or idle, or off-SOP).
+export function startHere(state, label, t, window) {
+  if (!state.rows.length) return state;
+  const i = rowIndexAt(state.rows, t), row = state.rows[i];
+  const at = r2(Math.min(Math.max(t, row.start_s), row.end_s));
+  const added = withUid(blank({check: label.check, target: label.target ?? null, start_s: at, end_s: row.end_s}));
+  const parts = at - row.start_s > MIN_LEN ? [{...row, end_s: at}, added] : [{...added, start_s: row.start_s}];
+  const rows = normalize([...state.rows.slice(0, i), ...parts, ...state.rows.slice(i + 1)], window);
+  const kept = rows.find(r => r.uid === added.uid) ? added.uid : rows[rowIndexAt(rows, at)]?.uid;
+  return commit(state, rows, {selected: kept});
 }
 
-export function addRow(state, row, window) {
-  const added = withUid(clampRow({target: null, occluded: false, note: '', ...row}, window));
-  return commit(state, [...state.rows, added], {selected: added.uid, pending: null});
+// Move the boundary between row i and row i + 1 (both keep at least MIN_LEN).
+function withBoundary(rows, i, t) {
+  if (i < 0 || i >= rows.length - 1) return rows;
+  const at = r2(Math.min(Math.max(t, rows[i].start_s + MIN_LEN), rows[i + 1].end_s - MIN_LEN));
+  return rows.map((r, j) => (j === i ? {...r, end_s: at} : j === i + 1 ? {...r, start_s: at} : r));
 }
+// A row's start is the previous row's completion; its end is its own completion.
+const boundaryOf = (rows, uid, edge) => rows.findIndex(r => r.uid === uid) - (edge === 'start' ? 1 : 0);
 
-export function updateRow(state, uid, changes, window) {
-  const rows = state.rows.map(r => (r.uid === uid ? clampRow({...r, ...changes}, window) : r));
-  return commit(state, rows);
+export function moveEdge(state, uid, edge, t) {
+  const rows = withBoundary(state.rows, boundaryOf(state.rows, uid, edge), t);
+  return rows === state.rows ? state : commit(state, rows);
 }
-
 // Live drag: replace without history; `finishDrag` records the whole drag as one step.
-export function dragEdge(state, uid, edge, t, window) {
-  return {...state, rows: state.rows.map(r => (r.uid === uid ? setEdge(r, edge, t, window) : r))};
+export function dragEdge(state, uid, edge, t) {
+  return {...state, rows: withBoundary(state.rows, boundaryOf(state.rows, uid, edge), t)};
 }
 export function finishDrag(state, before) {
   return before === state.rows ? state : {...state, undo: [...state.undo, before].slice(-200), redo: []};
 }
 
-export function removeRow(state, uid) {
-  if (!state.rows.some(r => r.uid === uid)) return state;
-  return commit(state, state.rows.filter(r => r.uid !== uid), {selected: state.selected === uid ? null : state.selected});
+export function setLabel(state, uid, label, window) {
+  const rows = normalize(state.rows.map(r => (r.uid === uid ? {...r, check: label.check, target: label.target ?? null} : r)), window);
+  return commit(state, rows);
+}
+export function setFields(state, uid, fields) {
+  return commit(state, state.rows.map(r => (r.uid === uid ? {...r, ...fields} : r)));
+}
+
+// Row goes; the row before takes its time (the row after, for the first).
+export function removeRow(state, uid, window) {
+  const i = state.rows.findIndex(r => r.uid === uid);
+  if (i < 0 || state.rows.length <= 1) return state;
+  const rows = state.rows.map(r => ({...r}));
+  if (i > 0) rows[i - 1].end_s = rows[i].end_s; else rows[1].start_s = rows[0].start_s;
+  rows.splice(i, 1);
+  return commit(state, normalize(rows, window), {selected: null});
 }
 
 export function undo(state) {
@@ -64,22 +112,33 @@ export function redo(state) {
     selected: rows.some(r => r.uid === state.selected) ? state.selected : null};
 }
 
-// "I" at the playhead: move the selected row's start there, or start a new row on the lane.
-export function markIn(state, lane, t, window) {
-  const row = state.rows.find(r => r.uid === state.selected);
-  if (row) return updateRow(state, row.uid, {start_s: Math.min(t, row.end_s - MIN_LEN)}, window);
-  if (!lane) return state;
-  return {...state, pending: {check: lane.check, target: lane.target ?? null, t: r2(t)}};
+// Saved rows of this window, with stretches nobody has reviewed yet filled from the draft.
+export function fillGaps(rows, draft, window) {
+  const sorted = [...rows].sort((a, b) => a.start_s - b.start_s);
+  const out = [];
+  let at = window.start_s;
+  const fill = (a, b) => {
+    for (const d of draft) {
+      const s = Math.max(d.start_s, a), e = Math.min(d.end_s, b);
+      if (e - s > 0.005) out.push({...d, start_s: s, end_s: e});
+    }
+  };
+  for (const r of sorted) {
+    if (r.start_s > at + JOIN) fill(at, r.start_s);
+    out.push(r);
+    at = Math.max(at, r.end_s);
+  }
+  if (window.end_s > at + JOIN) fill(at, window.end_s);
+  return out;
 }
 
-// "O" at the playhead: move the selected row's end there, or finish the row started with "I".
-export function markOut(state, lane, t, window) {
-  const row = state.rows.find(r => r.uid === state.selected);
-  if (row) return updateRow(state, row.uid, {end_s: Math.max(t, row.start_s + MIN_LEN)}, window);
-  const p = state.pending;
-  if (!p || !lane || p.check !== lane.check || (p.target ?? null) !== (lane.target ?? null)) return state;
-  const [a, b] = p.t <= t ? [p.t, t] : [t, p.t];
-  return addRow(state, {check: p.check, target: p.target, start_s: a, end_s: Math.max(b, a + MIN_LEN)}, window);
+// What a save will refuse, or null.
+export function problem(rows, window) {
+  if (!rows.length) return '时间线是空的';
+  if (Math.abs(rows[0].start_s - window.start_s) > JOIN) return `第一段须从 ${window.start_s} 秒开始`;
+  for (let i = 1; i < rows.length; i++) if (Math.abs(rows[i].start_s - rows[i - 1].end_s) > JOIN) return `第 ${i + 1} 段前有空档`;
+  if (Math.abs(rows.at(-1).end_s - window.end_s) > JOIN) return `最后一段须到 ${window.end_s} 秒结束`;
+  return null;
 }
 
 export const payload = state => state.rows.map(strip);
@@ -90,8 +149,9 @@ export function isDirty(state, saved) {
   return a.length !== b.length || a.some((x, i) => x !== b[i]);
 }
 
-// Which lane a row belongs to: the node of the same check and target, else the check's first node.
+// Lane of a row: 'idle' / 'off_sop', else the node of the same check and target (or the check's first node).
 export function laneOf(nodes, row) {
+  if (RESERVED[row.check]) return row.check;
   const exact = nodes.findIndex(n => n.check === row.check && (n.target ?? null) === (row.target ?? null));
   if (exact >= 0) return exact;
   return nodes.findIndex(n => n.check === row.check && (n.target ?? null) === null);
@@ -107,19 +167,21 @@ export function truthKey(e) {
     return null;
   }
   if (e.altKey) return null;
-  if (k === 'i') return 'in';
-  if (k === 'o') return 'out';
+  if (k === 'i') return 'start';
+  if (k === 'n') return 'idle';
+  if (k === 'x') return 'off_sop';
   if (e.key === 'Delete' || e.key === 'Backspace') return 'delete';
   if (e.key === 'Escape') return 'escape';
   return null;
 }
 
-export const TRUTH_KEYS = [['I', '在播放位置设开始（选中条时改开始）'], ['O', '在播放位置设结束，与 I 配对新增一条'],
-  ['Delete', '删除选中的真值条'], ['Esc', '取消选中或未完成的开始'], ['Ctrl+Z / Ctrl+Y', '撤销／重做']];
+export const TRUTH_KEYS = [['I', '选中的工步从播放位置开始（上一段在此完成）'], ['N', '空闲从播放位置开始'], ['X', '非SOP动作从播放位置开始'],
+  ['Delete', '删除选中段，时间并入前一段'], ['Esc', '取消选中'], ['Ctrl+Z / Ctrl+Y', '撤销／重做']];
 
 // "命中/真值" per lane from the server's comparison.
 export function laneScore(compare, node) {
   const c = compare?.perCheck?.[node.check];
   if (!c) return null;
-  return {matched: c.matched, truth: c.truth, missed: c.missed.length, occluded: c.missedOccluded.length, extra: c.extra.length};
+  return {matched: c.matched, truth: c.truth, missed: c.missed.length, occluded: c.missedOccluded.length, extra: c.extra.length,
+    median: c.medianError_s};
 }

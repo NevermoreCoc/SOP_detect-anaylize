@@ -1,7 +1,7 @@
 // Runs and replay: start a run on a registered recording, play it back with the kernel's node states, confirm by hand.
 // Everything shown comes from the service (recognition_engine + sop_kernel); this module only displays and submits.
 import {SHORTCUTS,SPEEDS,alertsBetween,boundaries,findings,jumpTarget,keyAction,stepSpeed,summarize} from './replay_model.mjs';
-import {TRUTH_KEYS,createEditor,dragEdge,finishDrag,isDirty,laneOf,laneScore,markIn,markOut,payload as truthRows,redo as redoTruth,removeRow,truthKey,undo as undoTruth,updateRow} from './truth_model.mjs';
+import {RESERVED,TRUTH_KEYS,createEditor,dragEdge,fillGaps,finishDrag,isDirty,laneOf,laneScore,moveEdge,payload as truthRows,problem,redo as redoTruth,removeRow,setFields,setLabel,startHere,truthKey,undo as undoTruth} from './truth_model.mjs';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,body){
@@ -351,7 +351,7 @@ function renderLanes(){
   if($('rv-video'))update(true);
 }
 
-// ── Truth: reviewed time spans of every step, drafted from this run and corrected by hand ──
+// ── Truth: one contiguous timeline, each step from the previous completion to its own (drafted from this run) ──
 const truthDirty=()=>Boolean(S.ed)&&isDirty(S.ed,S.savedRows);
 function confirmDiscard(){return !truthDirty()||window.confirm('真值有未保存的修改，确定放弃吗？');}
 window.addEventListener('beforeunload',e=>{if(truthDirty()){e.preventDefault();e.returnValue='';}});
@@ -365,84 +365,109 @@ async function setLaneMode(mode){
 }
 function loadTruth(view){
   const w=S.detail.judgment.window;
-  // Rows overlapping this run's window are edited here; rows outside it stay in the file untouched.
-  const inWindow=rows=>rows.filter(r=>r.end_s>w.start_s&&r.start_s<w.end_s)
-    .map(r=>({...r,start_s:Math.max(r.start_s,w.start_s),end_s:Math.min(r.end_s,w.end_s)}));
+  // This run's window is edited here (stretches never reviewed are filled from the draft); the rest stays in the file.
+  const saved=view.truth?view.truth.rows.filter(r=>r.end_s>w.start_s&&r.start_s<w.end_s)
+    .map(r=>({...r,start_s:Math.max(r.start_s,w.start_s),end_s:Math.min(r.end_s,w.end_s)})):[];
   S.truth=view;
-  S.savedRows=view.truth?inWindow(view.truth.rows):[];
-  S.ed=createEditor(view.truth?S.savedRows:view.draft);
-  S.sameAsDraft=Boolean(view.truth)&&!isDirty(createEditor(view.draft),S.savedRows);
+  S.savedRows=saved;
+  S.ed=createEditor(view.truth?fillGaps(saved,view.draft,w):view.draft,w);
+  S.sameAsDraft=Boolean(view.truth)&&!isDirty(createEditor(view.draft,w),saved);
   S.lane=null;
 }
-function laneTarget(i){const n=S.detail.judgment.nodes[i];return {check:n.check,target:n.target??null};}
+const LANES=['idle','off_sop'];
+function laneLabel(key){
+  if(RESERVED[key])return {check:key,target:null};
+  const n=S.detail.judgment.nodes[key];return n?{check:n.check,target:n.target??null}:null;
+}
+function labelName(check,target){
+  const J=S.detail.judgment;
+  if(RESERVED[check])return RESERVED[check];
+  const node=J.nodes[laneOf(J.nodes,{check,target})];
+  return (node?.name||S.truth.checks[check]?.title||check)+(target&&!node?.target?` · ${J.targetNames?.[target]||target}`:'');
+}
 
 function renderTruthLanes(){
   const {judgment:J}=S.detail,w=J.window,span=w.end_s-w.start_s,T=S.truth,ed=S.ed;
-  const place=(a,b)=>`left:${(a-w.start_s)/span*100}%;width:${Math.max((b-a)/span*100,.4)}%`;
+  const place=(a,b)=>`left:${(a-w.start_s)/span*100}%;width:${Math.max((b-a)/span*100,.25)}%`;
   const color=o=>o.status==='manual'?'manual':o.trusted?'trusted':'candidate';
   const tname=x=>J.targetNames?.[x]||x;
-  const selected=ed.rows.find(r=>r.uid===ed.selected);
+  const sel=ed.rows.findIndex(r=>r.uid===ed.selected),selected=ed.rows[sel];
   const activeLane=selected?laneOf(J.nodes,selected):S.lane;
-  const lanes=J.nodes.map(()=>[]);
-  for(const r of ed.rows){const i=laneOf(J.nodes,r);if(i>=0)lanes[i].push(r);}
-  const dirty=truthDirty(),next=(T.versions.at(-1)||0)+1;
-  const status=T.truth?`真值 v${T.truth.version} · ${esc(T.truth.by)} · ${esc(T.truth.at.replace('T',' '))}`:'草稿：从本轮识别（含候选）起草，需逐条核对';
-  const totals=T.compare?.totals,pct=x=>x==null?'—':`${Math.round(x*100)}%`;
-  const compare=totals?`对照本轮识别（含候选，按已保存的 v${T.truth.version}）：真值 ${totals.truth} 段${totals.truth>totals.truthVisible?`（看不清 ${totals.truth-totals.truthVisible}）`:''} · 识别 ${totals.detected} 段 · 命中 ${totals.matched} · 召回 ${pct(totals.recall)} · 精确 ${pct(totals.precision)}${T.trainingLineage.length?' · <span class="warn-text">训练回看录像，仅开发诊断</span>':''}${S.sameAsDraft?' · <span class="warn-text">真值与本轮识别起草的结果完全相同，还未修正，对照没有意义</span>':''}`
-    :'保存后显示与本轮识别的对照：命中、漏检、多出和时间误差。';
+  const lanes=new Map([...LANES.map(k=>[k,[]]),...J.nodes.map((_,i)=>[i,[]])]);
+  for(const r of ed.rows)lanes.get(laneOf(J.nodes,r))?.push(r);
+  const dirty=truthDirty(),next=(T.versions.at(-1)||0)+1,issue=problem(ed.rows,w);
+  const status=T.truth?`真值 v${T.truth.version} · ${esc(T.truth.by)} · ${esc(T.truth.at.replace('T',' '))}`:'草稿：按本轮识别的完成时刻切分（含候选），需逐段核对';
+  const totals=T.compare?.totals,pct=x=>x==null?'—':`${Math.round(x*100)}%`,sec=x=>x==null?'—':`${x.toFixed(1)} 秒`;
+  const compare=totals?`对照本轮识别（含候选，按已保存的 v${T.truth.version}）：真值完成 ${totals.truth} 次${totals.truth>totals.truthVisible?`（看不清 ${totals.truth-totals.truthVisible}）`:''} · 识别 ${totals.detected} 次 · 命中 ${totals.matched} · 召回 ${pct(totals.recall)} · 精确 ${pct(totals.precision)} · 完成时刻误差中位 ${sec(totals.medianError_s)}、最大 ${sec(totals.maxError_s)}${T.trainingLineage.length?' · <span class="warn-text">训练回看录像，仅开发诊断</span>':''}${S.sameAsDraft?' · <span class="warn-text">真值与本轮识别起草的结果完全相同，还未修正，对照没有意义</span>':''}`
+    :'保存后显示与本轮识别的对照：识别出的完成时刻落在真值这一段内（或晚不超过 1 秒）算命中。';
   let editor;
   if(selected){
-    const c=T.checks[selected.check]||{title:selected.check,targets:[]};
-    editor=`<strong>${esc(J.nodes[laneOf(J.nodes,selected)]?.name||c.title)}</strong>
-      <label>开始<input type="number" step="0.1" data-f="start_s" value="${selected.start_s}"></label>
-      <label>结束<input type="number" step="0.1" data-f="end_s" value="${selected.end_s}"></label>
+    const c=T.checks[selected.check]||{targets:[]};
+    const options=[...LANES.map(k=>[k,RESERVED[k]]),...Object.entries(T.checks).map(([id,v])=>[id,v.title])];
+    editor=`<strong>第 ${sel+1} 段</strong>
+      <label>工步<select data-f="check">${options.map(([id,title])=>`<option value="${esc(id)}" ${id===selected.check?'selected':''}>${esc(title)}</option>`).join('')}</select></label>
       ${c.targets.length?`<label>目标<select data-f="target"><option value="">未知</option>${c.targets.map(x=>`<option value="${esc(x)}" ${selected.target===x?'selected':''}>${esc(tname(x))}</option>`).join('')}</select></label>`:''}
-      <label class="inline"><input type="checkbox" data-f="occluded" ${selected.occluded?'checked':''}> 看不清</label>
+      <label title="上一段的完成时刻">开始<input type="number" step="0.1" data-f="start_s" value="${selected.start_s}" ${sel===0?'disabled':''}></label>
+      <label title="本段工步的完成时刻">完成<input type="number" step="0.1" data-f="end_s" value="${selected.end_s}" ${sel===ed.rows.length-1?'disabled':''}></label>
+      ${RESERVED[selected.check]?'':`<label class="inline" title="确实做了，但画面看不到完成"><input type="checkbox" data-f="occluded" ${selected.occluded?'checked':''}> 看不清</label>`}
       <input data-f="note" class="note" placeholder="备注" value="${esc(selected.note||'')}">
-      <button type="button" class="small-button" data-tact="go">跳到开始</button><button type="button" class="small-button" data-tact="delete">删除</button>`;
-  }else if(activeLane!=null&&activeLane>=0){
-    const p=ed.pending&&ed.pending.check===J.nodes[activeLane].check?ed.pending:null;
-    editor=`<strong>${esc(J.nodes[activeLane].name)}</strong><span class="hint">${p?`已在 ${fmt(p.t)} 设开始，播放到结束处按 O`:'播放到动作开始处按 I，到结束处按 O，新增一条'}</span>`;
-  }else editor='<span class="hint">点工步名选中一行，再按 I／O 新增；点紫色条选中后可拖两端、改数值或删除；双击紫色条跳到它的开始。</span>';
+      <button type="button" class="small-button" data-tact="go-end">跳到完成</button><button type="button" class="small-button" data-tact="delete" ${ed.rows.length>1?'':'disabled'}>删除</button>`;
+  }else{
+    const lane=activeLane!=null&&activeLane!==-1?activeLane:null;
+    editor=`<span class="hint">从播放位置开始：</span>
+      <button type="button" class="small-button" data-tact="start" ${lane===null||RESERVED[lane]?'disabled':''} title="I">${lane===null||RESERVED[lane]?'选中的工步':esc(J.nodes[lane].name)}（I）</button>
+      <button type="button" class="small-button" data-tact="idle" title="N">空闲（N）</button><button type="button" class="small-button" data-tact="off_sop" title="X">非SOP动作（X）</button>
+      <span class="hint">${lane===null||RESERVED[lane]?'先点工步名选中一行；':''}点色条可改工步、拖两端或删除</span>`;
+  }
+  const laneRow=(key,name,title,score,ghosts)=>`<div class="lane ${activeLane===key?'lane-on':''} ${RESERVED[key]?`lane-${key}`:''}">
+      <button type="button" class="lane-name" data-tlane="${key}" title="${esc(title)}">${esc(name)}${score?` <em title="命中/真值；漏 ${score.missed}，看不清 ${score.occluded}，多出 ${score.extra}${score.median!=null?`；完成时刻误差中位 ${score.median.toFixed(1)} 秒`:''}">${score.matched}/${score.truth}</em>`:''}</button>
+      <div class="lane-track">${ghosts}
+        ${lanes.get(key).map(r=>`<div class="tbar ${RESERVED[r.check]?`r-${r.check}`:'step'} ${r.uid===ed.selected?'sel':''} ${r.occluded?'occluded':''}" data-row="${r.uid}"
+          title="${esc(labelName(r.check,r.target))} ${esc(fmt(r.start_s))}～${esc(fmt(r.end_s))}${RESERVED[r.check]?'':` · ${esc(fmt(r.end_s))} 完成`}${r.occluded?' · 看不清':''}${r.note?` · ${esc(r.note)}`:''}" style="${place(r.start_s,r.end_s)}">${r.uid===ed.selected?'<span class="h" data-edge="start"></span><span class="h end" data-edge="end"></span>':''}</div>`).join('')}</div></div>`;
   const root=$('rv-lanes');
-  root.innerHTML=`${LANE_HEAD('truth')}<small>紫＝真值 · 斜纹＝看不清 · 下方细条＝本轮识别 · 快捷键见 ⌨</small></div>
+  root.innerHTML=`${LANE_HEAD('truth')}<small>色条＝真值，每段的右端是完成时刻 · 斜纹＝看不清 · 细条＝本轮识别 · 快捷键见 ⌨</small></div>
     <div class="truth-bar">
-      <span class="truth-status ${T.truth?'':'draft'}">${status}${dirty?' · <b>有未保存的修改</b>':''}</span>
+      <span class="truth-status ${T.truth?'':'draft'}">${status}${dirty?' · <b>有未保存的修改</b>':''}${issue?` · <b>${esc(issue)}</b>`:''}</span>
       <span class="truth-edit">${editor}</span>
       <span class="truth-save"><button type="button" class="small-button" data-tact="undo" ${ed.undo.length?'':'disabled'} title="Ctrl+Z">撤销</button>
         <span class="keys" tabindex="0" aria-label="真值快捷键" title="${esc(TRUTH_KEYS.map(([k,v])=>`${k}：${v}`).join('\n'))}">⌨</span>
         <input id="tb-by" placeholder="保存人" value="${esc(remember.get('sop-confirm-by'))}">
-        <button type="button" class="primary small-button" data-tact="save" ${dirty?'':'disabled'}>保存为 v${next}</button></span>
+        <button type="button" class="primary small-button" data-tact="save" ${dirty&&!issue?'':'disabled'}>保存为 v${next}</button></span>
     </div>
     <p class="truth-compare">${compare}</p>${S.truthError?`<p class="form-error" role="alert">${esc(S.truthError)}</p>`:''}
     <div class="lanes-body"><div id="rv-playhead" class="playhead"></div>
-    ${J.nodes.map((n,i)=>{const sc=laneScore(T.compare,n);return `<div class="lane ${activeLane===i?'lane-on':''}">
-      <button type="button" class="lane-name" data-tlane="${i}" title="选中 ${esc(n.name)}，按 I／O 新增真值">${esc(n.name)}${sc?` <em title="命中/真值；漏 ${sc.missed}，看不清 ${sc.occluded}，多出 ${sc.extra}">${sc.matched}/${sc.truth}</em>`:''}</button>
-      <div class="lane-track">${n.observations.map(id=>S.obs[id]).map(o=>`<button class="ghost ${color(o)}" data-seek="${o.start_s}" title="识别 ${esc(fmt(o.start_s))}～${esc(fmt(o.end_s))}" style="${place(o.start_s,o.end_s)}"></button>`).join('')}
-        ${lanes[i].map(r=>`<div class="tbar ${r.uid===ed.selected?'sel':''} ${r.occluded?'occluded':''}" data-row="${r.uid}" title="真值 ${esc(fmt(r.start_s))}～${esc(fmt(r.end_s))}${r.target?` · ${esc(tname(r.target))}`:''}${r.occluded?' · 看不清':''}${r.note?` · ${esc(r.note)}`:''}" style="${place(r.start_s,r.end_s)}">${r.uid===ed.selected?'<span class="h" data-edge="start"></span><span class="h end" data-edge="end"></span>':''}</div>`).join('')}
-        ${ed.pending&&activeLane===i?`<div class="pending-mark" style="left:${(ed.pending.t-w.start_s)/span*100}%"></div>`:''}</div></div>`;}).join('')}</div>`;
+    ${LANES.map(k=>laneRow(k,RESERVED[k],`选中“${RESERVED[k]}”`,null,'')).join('')}
+    ${J.nodes.map((n,i)=>laneRow(i,n.name,`选中 ${n.name}，按 I 让它从播放位置开始`,laneScore(T.compare,n),
+      n.observations.map(id=>S.obs[id]).map(o=>`<button class="ghost ${color(o)}" data-seek="${o.end_s}" title="识别 ${esc(fmt(o.start_s))}～${esc(fmt(o.end_s))}，点击跳到其结束" style="${place(o.start_s,o.end_s)}"></button>`).join(''))).join('')}</div>`;
   root.onclick=async e=>{
     const mode=e.target.closest('[data-lmode]');if(mode){setLaneMode(mode.dataset.lmode);return;}
-    const lane=e.target.closest('[data-tlane]');if(lane){S.lane=Number(lane.dataset.tlane);S.ed={...S.ed,selected:null,pending:null};renderLanes();return;}
+    const lane=e.target.closest('[data-tlane]');
+    if(lane){const k=lane.dataset.tlane;S.lane=RESERVED[k]?k:Number(k);S.ed={...S.ed,selected:null};renderLanes();return;}
     const act=e.target.closest('[data-tact]');if(act){await truthAction(act.dataset.tact);return;}
     const bar=e.target.closest('[data-seek]');if(bar)seek(Number(bar.dataset.seek));
   };
-  root.ondblclick=e=>{const row=e.target.closest('[data-row]');const r=row&&S.ed.rows.find(x=>x.uid===row.dataset.row);if(r)seek(r.start_s);};
+  root.ondblclick=e=>{const row=e.target.closest('[data-row]');const r=row&&S.ed.rows.find(x=>x.uid===row.dataset.row);if(r)seek(r.end_s);};
   root.onchange=e=>{
     const f=e.target.dataset.f;if(!f||!selected)return;
-    const value=e.target.type==='checkbox'?e.target.checked:(f==='start_s'||f==='end_s')?Number(e.target.value):(e.target.value||(f==='target'?null:''));
-    if((f==='start_s'||f==='end_s')&&!Number.isFinite(value)){renderLanes();return;}
-    S.ed=updateRow(S.ed,selected.uid,{[f]:value},w);renderLanes();
+    const v=e.target.type==='checkbox'?e.target.checked:e.target.value;
+    if(f==='check')S.ed=setLabel(S.ed,selected.uid,{check:v,target:null},w);
+    else if(f==='start_s'||f==='end_s'){if(Number.isFinite(Number(v))&&v!=='')S.ed=moveEdge(S.ed,selected.uid,f==='start_s'?'start':'end',Number(v));}
+    else S.ed=setFields(S.ed,selected.uid,{[f]:f==='target'?(v||null):v});
+    renderLanes();
   };
   root.onpointerdown=e=>{
     const bar=e.target.closest('[data-row]');if(!bar||e.button!==0)return;
     const uid=bar.dataset.row,edge=e.target.dataset.edge;
-    if(S.ed.selected!==uid){S.ed={...S.ed,selected:uid,pending:null};S.lane=null;renderLanes();return;}
+    if(S.ed.selected!==uid){S.ed={...S.ed,selected:uid};S.lane=null;renderLanes();return;}
     if(!edge)return;
     e.preventDefault();
     const track=bar.closest('.lane-track').getBoundingClientRect(),before=S.ed.rows;
     const at=x=>w.start_s+Math.min(Math.max((x-track.left)/track.width,0),1)*span;
-    const move=ev=>{S.ed=dragEdge(S.ed,uid,edge,at(ev.clientX),w);const r=S.ed.rows.find(x=>x.uid===uid);bar.style.cssText=place(r.start_s,r.end_s);};
+    const move=ev=>{
+      S.ed=dragEdge(S.ed,uid,edge,at(ev.clientX));
+      // The neighbour shares the moved completion: restyle both without re-rendering under the pointer.
+      for(const r of S.ed.rows){const el=root.querySelector(`[data-row="${r.uid}"]`);if(el)el.style.cssText=place(r.start_s,r.end_s);}
+    };
     const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);S.ed=finishDrag(S.ed,before);renderLanes();};
     window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);
   };
@@ -450,21 +475,26 @@ function renderTruthLanes(){
 }
 
 async function truthAction(action){
-  const w=S.detail.judgment.window,t=now();
-  const lane=S.lane!=null&&S.lane>=0?laneTarget(S.lane):null;
-  if(action==='in')S.ed=markIn(S.ed,lane,t,w);
-  else if(action==='out')S.ed=markOut(S.ed,lane,t,w);
-  else if(action==='delete'){if(S.ed.selected)S.ed=removeRow(S.ed,S.ed.selected);}
-  else if(action==='escape')S.ed=S.ed.pending?{...S.ed,pending:null}:{...S.ed,selected:null};
-  else if(action==='undo')S.ed=undoTruth(S.ed);
-  else if(action==='redo')S.ed=redoTruth(S.ed);
-  else if(action==='go'){const r=S.ed.rows.find(x=>x.uid===S.ed.selected);if(r)seek(r.start_s);return;}
+  const w=S.detail.judgment.window,t=now(),ed=S.ed;
+  const selected=ed.rows.find(r=>r.uid===ed.selected);
+  if(action==='start'){
+    const label=S.lane!=null&&!RESERVED[S.lane]?laneLabel(S.lane):selected&&!RESERVED[selected.check]?{check:selected.check,target:selected.target}:null;
+    if(!label){S.truthError='先点左侧工步名选中一行，再按 I';renderLanes();return;}
+    S.truthError='';S.ed=startHere(ed,label,t,w);S.lane=null;
+  }
+  else if(action==='idle'||action==='off_sop'){S.truthError='';S.ed=startHere(ed,{check:action},t,w);S.lane=null;}
+  else if(action==='delete'){if(selected)S.ed=removeRow(ed,selected.uid,w);}
+  else if(action==='escape')S.ed={...ed,selected:null};
+  else if(action==='undo')S.ed=undoTruth(ed);
+  else if(action==='redo')S.ed=redoTruth(ed);
+  else if(action==='go-end'){if(selected)seek(selected.end_s);return;}
   else if(action==='save'){
+    const issue=problem(ed.rows,w);if(issue){S.truthError=issue;renderLanes();return;}
     const by=$('tb-by').value.trim();
     if(!by){S.truthError='请填写保存人姓名';renderLanes();$('tb-by')?.focus();return;}
     remember.set('sop-confirm-by',by);
-    try{const view=await api(`/api/runs/${S.id}/truth`,{rows:truthRows(S.ed),by,basedOn:S.truth.versions.at(-1)??null});
-      const lane=S.lane;S.truthError='';loadTruth(view);S.lane=lane;}
+    try{const view=await api(`/api/runs/${S.id}/truth`,{rows:truthRows(ed),by,basedOn:S.truth.versions.at(-1)??null});
+      S.truthError='';loadTruth(view);}
     catch(error){S.truthError=`未能保存：${error.message}`;}
   }
   renderLanes();
@@ -505,7 +535,7 @@ function onKey(e){
   if($('runs')?.hidden||!$('rv-video')||document.querySelector('dialog[open]'))return;
   if(S.lmode==='truth'&&S.ed){
     const t=truthKey(e);
-    if(t){e.preventDefault();truthAction({in:'in',out:'out',delete:'delete',escape:'escape',undo:'undo',redo:'redo'}[t]);return;}
+    if(t){e.preventDefault();truthAction(t);return;}
   }
   const action=keyAction(e);if(!action)return;
   e.preventDefault();

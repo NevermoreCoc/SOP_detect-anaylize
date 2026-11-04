@@ -1,92 +1,106 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {addRow, createEditor, dragEdge, finishDrag, isDirty, laneOf, laneScore, markIn, markOut, payload, redo, removeRow,
-  setEdge, truthKey, undo, updateRow} from '../truth_model.mjs';
+import {createEditor, dragEdge, fillGaps, finishDrag, isDirty, laneOf, laneScore, moveEdge, normalize, payload, problem,
+  redo, removeRow, setFields, setLabel, startHere, truthKey, undo} from '../truth_model.mjs';
 
 const W = {start_s: 100, end_s: 200};
-const lane = {check: 'dip', target: null};
+const row = (check, start_s, end_s, extra = {}) => ({check, target: null, start_s, end_s, occluded: false, note: '', ...extra});
+const shape = s => s.rows.map(r => [r.check, r.start_s, r.end_s]);
 
-test('I then O on a lane adds a row, in either order', () => {
-  let s = createEditor();
-  s = markIn(s, lane, 120.333, W);
-  assert.deepEqual(s.pending, {check: 'dip', target: null, t: 120.33});
-  assert.equal(s.rows.length, 0, 'a pending start is not a row yet');
-  s = markOut(s, lane, 118, W);
-  assert.deepEqual(payload(s), [{check: 'dip', target: null, occluded: false, note: '', start_s: 118, end_s: 120.33}]);
-  assert.equal(s.selected, s.rows[0].uid);
-  assert.equal(s.pending, null);
+test('normalize keeps the track contiguous and joins idle, never repeated steps', () => {
+  const rows = normalize([row('dip', 100, 110), row('dip', 110, 120), row('idle', 120, 130), row('idle', 130, 150),
+    row('x', 150, 150.001), row('mark', 151, 190)], W);
+  assert.deepEqual(rows.map(r => [r.check, r.start_s, r.end_s]),
+    [['dip', 100, 110], ['dip', 110, 120], ['idle', 120, 150], ['mark', 150, 200]]);
 });
 
-test('O without a start, or on another lane, does nothing', () => {
-  const s = createEditor();
-  assert.equal(markOut(s, lane, 120, W), s);
-  const started = markIn(s, lane, 120, W);
-  assert.equal(markOut(started, {check: 'mark', target: 'A'}, 125, W), started);
+test('a step starts at the playhead: the row under it is split there', () => {
+  let s = createEditor([row('idle', 100, 200)], W);
+  s = startHere(s, {check: 'dip'}, 130.333, W);
+  assert.deepEqual(shape(s), [['idle', 100, 130.33], ['dip', 130.33, 200]]);
+  assert.equal(s.rows.find(r => r.uid === s.selected).check, 'dip');
+  s = startHere(s, {check: 'mark', target: 'A'}, 150, W);
+  assert.deepEqual(shape(s), [['idle', 100, 130.33], ['dip', 130.33, 150], ['mark', 150, 200]]);
+  assert.equal(s.rows[2].target, 'A');
+  s = startHere(s, {check: 'idle'}, 150.02, W);
+  assert.deepEqual(shape(s).at(-1), ['idle', 150, 200], 'at the very start of a row it is relabelled');
 });
 
-test('I and O move the edges of the selected row and keep it valid', () => {
-  let s = addRow(createEditor(), {check: 'dip', start_s: 110, end_s: 120}, W);
-  s = markIn(s, lane, 125, W);
-  assert.equal(s.rows[0].start_s, 119.9, 'start never passes the end');
-  s = markOut(s, lane, 250, W);
-  assert.equal(s.rows[0].end_s, 200, 'clamped to the window');
-  assert.deepEqual(setEdge({start_s: 110, end_s: 120}, 'end', 105, W), {start_s: 110, end_s: 110.1});
+test('edges move the shared completion and stay inside both rows', () => {
+  let s = createEditor([row('dip', 100, 120), row('mark', 120, 150), row('idle', 150, 200)], W);
+  const mark = s.rows[1].uid;
+  s = moveEdge(s, mark, 'start', 110);
+  assert.deepEqual(shape(s).slice(0, 2), [['dip', 100, 110], ['mark', 110, 150]], 'start = the previous completion');
+  s = moveEdge(s, mark, 'end', 500);
+  assert.deepEqual(shape(s).slice(1), [['mark', 110, 199.95], ['idle', 199.95, 200]]);
+  assert.equal(moveEdge(s, s.rows[0].uid, 'start', 105), s, 'the window start does not move');
+});
+
+test('remove gives the time to the row before; relabel can join idle rows', () => {
+  let s = createEditor([row('idle', 100, 120), row('dip', 120, 150), row('idle', 150, 200)], W);
+  s = setLabel(s, s.rows[1].uid, {check: 'idle'}, W);
+  assert.deepEqual(shape(s), [['idle', 100, 200]]);
+  s = undo(s);
+  s = removeRow(s, s.rows[1].uid, W);
+  assert.deepEqual(shape(s), [['idle', 100, 200]]);
+  s = createEditor([row('dip', 100, 120), row('mark', 120, 200)], W);
+  s = removeRow(s, s.rows[0].uid, W);
+  assert.deepEqual(shape(s), [['mark', 100, 200]], 'the first row gives its time to the next');
+  assert.equal(removeRow(s, s.rows[0].uid, W), s, 'the last row stays');
 });
 
 test('undo and redo walk the history; a drag is one step', () => {
-  let s = addRow(createEditor(), {check: 'dip', start_s: 110, end_s: 120}, W);
-  const uid = s.rows[0].uid;
-  const before = s.rows;
-  s = dragEdge(s, uid, 'end', 130, W);
-  s = dragEdge(s, uid, 'end', 140, W);
+  let s = createEditor([row('dip', 100, 120), row('idle', 120, 200)], W);
+  const uid = s.rows[0].uid, before = s.rows;
+  s = dragEdge(s, uid, 'end', 130);
+  s = dragEdge(s, uid, 'end', 140);
   s = finishDrag(s, before);
   assert.equal(s.rows[0].end_s, 140);
   s = undo(s);
   assert.equal(s.rows[0].end_s, 120, 'the whole drag is undone at once');
   s = redo(s);
   assert.equal(s.rows[0].end_s, 140);
-  s = removeRow(s, uid);
-  assert.equal(s.rows.length, 0);
-  assert.equal(s.selected, null);
-  s = undo(s);
-  assert.equal(s.rows[0].end_s, 140, 'the removal is undone first');
-  s = undo(undo(s));
-  assert.equal(s.rows.length, 0, 'then the drag, then the added row');
-  assert.equal(undo(createEditor()).rows.length, 0);
+  s = setFields(s, uid, {occluded: true, note: '被头挡住'});
+  assert.equal(s.rows[0].occluded, true);
+  assert.equal(undo(s).rows[0].occluded, false);
   assert.equal(finishDrag(s, s.rows), s, 'a click without moving adds no history');
 });
 
-test('dirty compares content, not order or ids', () => {
-  const saved = [{check: 'dip', target: null, start_s: 110, end_s: 120, occluded: false, note: ''}];
-  let s = createEditor(saved);
-  assert.equal(isDirty(s, saved), false);
-  s = updateRow(s, s.rows[0].uid, {occluded: true}, W);
-  assert.equal(isDirty(s, saved), true);
-  assert.equal(isDirty(createEditor(), []), false);
+test('unreviewed stretches are filled from the draft', () => {
+  const draft = [row('idle', 100, 140), row('dip', 140, 200)];
+  const rows = fillGaps([row('mark', 120, 160)], draft, W);
+  assert.deepEqual(rows.map(r => [r.check, r.start_s, r.end_s]), [['idle', 100, 120], ['mark', 120, 160], ['dip', 160, 200]]);
+  assert.equal(problem(rows, W), null);
 });
 
-test('rows go to the lane of their check and target', () => {
+test('problems a save would refuse', () => {
+  assert.equal(problem([], W), '时间线是空的');
+  assert.match(problem([row('dip', 101, 200)], W), /第一段/);
+  assert.match(problem([row('dip', 100, 150), row('idle', 151, 200)], W), /第 2 段前有空档/);
+  assert.match(problem([row('dip', 100, 150)], W), /最后一段/);
+});
+
+test('dirty compares content, not ids; payload drops ids', () => {
+  const saved = [row('dip', 100, 200)];
+  const s = createEditor(saved, W);
+  assert.equal(isDirty(s, saved), false);
+  assert.equal(isDirty(setFields(s, s.rows[0].uid, {note: 'x'}), saved), true);
+  assert.deepEqual(payload(s), saved);
+});
+
+test('lanes and keys', () => {
   const nodes = [{check: 'dip', target: null}, {check: 'mark', target: null}, {check: 'mark', target: 'B'}];
   assert.equal(laneOf(nodes, {check: 'mark', target: 'B'}), 2);
   assert.equal(laneOf(nodes, {check: 'mark', target: 'A'}), 1);
-  assert.equal(laneOf(nodes, {check: 'x', target: null}), -1);
-});
-
-test('keys', () => {
+  assert.equal(laneOf(nodes, {check: 'idle'}), 'idle');
+  assert.equal(laneOf(nodes, {check: 'x'}), -1);
   const k = (key, extra = {}) => truthKey({key, target: {tagName: 'BODY'}, ...extra});
-  assert.equal(k('i'), 'in');
-  assert.equal(k('O'), 'out');
-  assert.equal(k('Delete'), 'delete');
+  assert.deepEqual(['i', 'N', 'x', 'Delete', 'Escape'].map(x => k(x)), ['start', 'idle', 'off_sop', 'delete', 'escape']);
   assert.equal(k('z', {ctrlKey: true}), 'undo');
   assert.equal(k('Z', {ctrlKey: true, shiftKey: true}), 'redo');
-  assert.equal(k('y', {ctrlKey: true}), 'redo');
   assert.equal(k('i', {target: {tagName: 'INPUT'}}), null);
   assert.equal(k(' '), null, 'playback keys are left to the player');
-});
-
-test('lane score from the comparison', () => {
-  const compare = {perCheck: {dip: {matched: 2, truth: 3, missed: [{}], missedOccluded: [], extra: [{}, {}]}}};
-  assert.deepEqual(laneScore(compare, {check: 'dip'}), {matched: 2, truth: 3, missed: 1, occluded: 0, extra: 2});
-  assert.equal(laneScore(compare, {check: 'mark'}), null);
+  const compare = {perCheck: {dip: {matched: 2, truth: 3, missed: [{}], missedOccluded: [], extra: [{}, {}], medianError_s: 0.4}}};
+  assert.deepEqual(laneScore(compare, {check: 'dip'}), {matched: 2, truth: 3, missed: 1, occluded: 0, extra: 2, median: 0.4});
   assert.equal(laneScore(null, {check: 'dip'}), null);
 });

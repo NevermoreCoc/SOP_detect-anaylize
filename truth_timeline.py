@@ -1,13 +1,19 @@
 """Reviewed step timelines ("truth") of a recording, drafted from a run and corrected by a person.
 
-A truth row is one occurrence of a recipe check's action: the same meaning as a
-recognition observation (start and end of the action, and the physical target
-when the check has several). It is ground truth for evaluation, never evidence
-for a run's judgment. ``occluded`` marks an occurrence the person knows happened
-but the camera cannot show; it is kept apart when scoring recognition.
+A truth timeline is one track of contiguous segments covering the reviewed
+window, following EricPomerantz/SOP (src/sopvision/builder/timelines.py,
+commit 3f004fd): a step's segment runs from the previous completion to its
+own completion, so fetching the next part counts as working on it. The end
+of a segment is the moment the step was completed. Besides recipe checks a
+segment can be ``idle`` (nobody working) or ``off_sop`` (work that is not
+in the SOP). The same check done again is a new segment, never merged.
+``occluded`` marks a completion the person knows happened but the camera
+cannot show; scoring keeps those apart.
 
-Files are versioned and never rewritten (git tracks them like published configs):
-  <root>/<video sha256[:16]>/<recipe id>/v<n>.json   schema sop.truth.v1
+Truth is ground truth for evaluating recognition, never evidence for a
+run's judgment. Files are versioned and never rewritten (git tracks them
+like published configs):
+  <root>/<video sha256[:16]>/<recipe id>/v<n>.json   schema sop.truth.v2
 A save names the version it was based on, so two people cannot silently
 overwrite each other. No computer-vision dependencies.
 """
@@ -17,11 +23,14 @@ from pathlib import Path
 
 from project_config import ROOT
 
-SCHEMA = 'sop.truth.v1'
+SCHEMA = 'sop.truth.v2'
 TRUTH_ROOT = ROOT / 'data' / 'truth'
 EPS = 1e-6
-MIN_IOU = 0.3
-DRAFT_GAP_S = 0.3
+JOIN = 0.01            # rows must meet within this (seconds)
+MIN_LEN = 0.05
+DRAFT_GAP_S = 0.3      # recognized pieces of one action closer than this are one completion
+GRACE_S = 1.0          # a recognized completion this long after the true one still matches it
+RESERVED = {'idle': '空闲（无人操作）', 'off_sop': '非SOP动作'}
 # Observation decisions that say nothing about what happened in this recording.
 NOT_OCCURRENCES = {'rejected', 'outside', 'unmatched', 'observed'}
 
@@ -33,6 +42,8 @@ def check_targets(recipe, binding):
     for card in recipe['cards']:
         number = card['title'].split(' · ')[0]
         for c in card['checks']:
+            if c['id'] in RESERVED:
+                raise ValueError(f'检查项编号 {c["id"]} 与真值保留标签冲突')
             out[c['id']] = {'title': f"{number} {c.get('title', c['id'])}", 'targets': list(roles.get(c.get('targets'), []))}
     return out
 
@@ -42,78 +53,104 @@ def _r(t):
 
 
 def normalize(rows):
-    """Rounded, complete rows sorted by time; unknown keys dropped."""
+    """Rounded rows sorted by time, unknown keys dropped; back-to-back idle (or off-SOP) rows become one."""
     out = []
-    for row in rows:
-        out.append({'check': row['check'], 'target': row.get('target') or None,
-                    'start_s': _r(row['start_s']), 'end_s': _r(row['end_s']),
-                    'occluded': bool(row.get('occluded')), 'note': str(row.get('note') or '').strip()})
-    return sorted(out, key=lambda r: (r['start_s'], r['end_s'], r['check'], r['target'] or ''))
+    for row in sorted(rows, key=lambda r: (float(r['start_s']), float(r['end_s']))):
+        clean = {'check': row['check'], 'target': None if row['check'] in RESERVED else (row.get('target') or None),
+                 'start_s': _r(row['start_s']), 'end_s': _r(row['end_s']),
+                 'occluded': bool(row.get('occluded')) and row['check'] not in RESERVED,
+                 'note': str(row.get('note') or '').strip()}
+        last = out[-1] if out else None
+        if last and last['check'] == clean['check'] in RESERVED and abs(last['end_s'] - clean['start_s']) <= JOIN \
+                and not last['note'] and not clean['note']:
+            last['end_s'] = clean['end_s']
+            continue
+        out.append(clean)
+    return out
 
 
 def row_errors(rows, checks, window):
-    """Problems that make rows unusable as truth, as messages with 1-based row numbers."""
-    errors = []
+    """Problems that make rows unusable as a truth timeline of the window, as messages with 1-based row numbers."""
+    errors, previous = [], None
+    title = lambda c: checks[c]['title'] if c in checks else RESERVED.get(c, c)
     for n, row in enumerate(rows, 1):
         if not isinstance(row, dict):
             errors.append(f'第{n}行不是对象')
+            previous = None
             continue
         check = row.get('check')
-        if check not in checks:
+        if check not in checks and check not in RESERVED:
             errors.append(f'第{n}行：工艺里没有检查项 {check!r}')
-            continue
         try:
             start, end = float(row['start_s']), float(row['end_s'])
         except (KeyError, TypeError, ValueError):
             errors.append(f'第{n}行：开始和结束须是秒数')
+            previous = None
             continue
-        if end - start < 0.05:
-            errors.append(f'第{n}行（{checks[check]["title"]}）：结束须晚于开始')
-        if start < window['start_s'] - EPS or end > window['end_s'] + EPS:
-            errors.append(f'第{n}行（{checks[check]["title"]}）：超出时间段 {window["start_s"]:g}～{window["end_s"]:g} 秒')
+        if end - start < MIN_LEN - 1e-6:
+            errors.append(f'第{n}行（{title(check)}）：结束须晚于开始')
+        if previous is None and n == 1 and abs(start - window['start_s']) > JOIN:
+            errors.append(f'第1行须从 {window["start_s"]:g} 秒开始，现在是 {start:g} 秒')
+        if previous is not None and abs(start - previous) > JOIN:
+            errors.append(f'第{n}行（{title(check)}）从 {start:g} 秒开始，但上一行在 {previous:g} 秒结束')
         target = row.get('target') or None
-        if target is not None and target not in checks[check]['targets']:
-            errors.append(f'第{n}行（{checks[check]["title"]}）：目标 {target!r} 不属于该检查项')
+        if target is not None and check in checks and target not in checks[check]['targets']:
+            errors.append(f'第{n}行（{title(check)}）：目标 {target!r} 不属于该检查项')
+        previous = end
+    if not rows:
+        errors.append('时间线是空的')
+    elif previous is not None and abs(previous - window['end_s']) > JOIN:
+        errors.append(f'最后一行须到 {window["end_s"]:g} 秒结束，现在是 {previous:g} 秒')
     return errors
 
 
-def draft_from_observations(observations, window):
-    """Rows a person starts from: every occurrence the run attributed to a check, merged per check and target."""
-    rows = []
+def completions(observations, window):
+    """Recognized completions: attributed observations merged per check and target, ending inside the window."""
+    pieces = []
     for o in observations:
         if not o.get('check') or o.get('decision') in NOT_OCCURRENCES:
             continue
-        start, end = max(o['start_s'], window['start_s']), min(o['end_s'], window['end_s'])
-        if end - start < EPS:
-            continue
         options = o.get('targetOptions') or []
         target = o.get('target') or (options[0] if len(options) == 1 else None)
-        rows.append({'check': o['check'], 'target': target, 'start_s': start, 'end_s': end})
-    rows.sort(key=lambda r: (r['check'], r['target'] or '', r['start_s']))
+        pieces.append({'check': o['check'], 'target': target, 'options': list(options), 'start_s': o['start_s'],
+                       'end_s': o['end_s'], 'ids': [o.get('id')], 'status': o.get('status')})
+    pieces.sort(key=lambda p: (p['check'], p['target'] or '', p['start_s']))
     merged = []
-    for row in rows:
+    for p in pieces:
         last = merged[-1] if merged else None
-        if last and (last['check'], last['target']) == (row['check'], row['target']) \
-                and row['start_s'] <= last['end_s'] + DRAFT_GAP_S:
-            last['end_s'] = max(last['end_s'], row['end_s'])
+        if last and (last['check'], last['target']) == (p['check'], p['target']) \
+                and p['start_s'] <= last['end_s'] + DRAFT_GAP_S:
+            last['end_s'] = max(last['end_s'], p['end_s'])
+            last['ids'] += p['ids']
         else:
-            merged.append(dict(row))
-    return normalize(merged)
+            merged.append(p)
+    inside = [m for m in merged if window['start_s'] + EPS < m['end_s'] <= window['end_s'] + EPS]
+    return sorted(inside, key=lambda m: (m['end_s'], m['start_s']))
 
 
-def _iou(a, b):
-    inter = min(a['end_s'], b['end_s']) - max(a['start_s'], b['start_s'])
-    if inter <= 0:
-        return 0.0
-    return inter / (max(a['end_s'], b['end_s']) - min(a['start_s'], b['start_s']))
+def draft_from_observations(observations, window):
+    """A timeline to start from: recognized completions cut the window, after the last one it is idle.
+
+    Like EricPomerantz/SOP's cut(): each step runs from the previous
+    completion to its own. Nearly simultaneous completions keep the first.
+    """
+    rows, start = [], window['start_s']
+    for c in completions(observations, window):
+        end = min(c['end_s'], window['end_s'])
+        if end - start >= MIN_LEN:
+            rows.append({'check': c['check'], 'target': c['target'], 'start_s': start, 'end_s': end})
+            start = end
+    if window['end_s'] - start >= MIN_LEN or not rows:
+        rows.append({'check': 'idle', 'target': None, 'start_s': start, 'end_s': window['end_s']})
+    else:
+        rows[-1]['end_s'] = window['end_s']
+    return normalize(rows)
 
 
-def _compatible(row, o):
-    target = o.get('target')
-    options = o.get('targetOptions') or []
-    if row['target'] is None or (target is None and not options):
+def _compatible(row, c):
+    if row['target'] is None or (c['target'] is None and not c['options']):
         return True
-    return row['target'] == target or (target is None and row['target'] in options)
+    return row['target'] == c['target'] or (c['target'] is None and row['target'] in c['options'])
 
 
 def _median(values):
@@ -124,47 +161,82 @@ def _median(values):
     return values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
 
 
-def compare(rows, observations, window, min_iou=MIN_IOU):
-    """Recognition against truth inside a window, per check: matches, misses, extras and timing errors.
+def compare(rows, observations, window, grace=GRACE_S):
+    """Recognized completions against the truth timeline inside a window.
 
-    Every attributed observation counts as a detection, candidates included:
-    this scores recognition, not the kernel's verdict. Occluded truth rows that
-    nothing detected are reported apart from misses.
+    A recognized completion matches a true step segment of the same check
+    (and a compatible target) when it ends inside that segment, or at most
+    ``grace`` seconds after the true completion. The error is recognized
+    minus true completion time. Every attributed observation counts,
+    candidates included: this scores recognition, not the kernel's verdict.
+    True completions marked occluded that nothing matched are reported
+    apart from misses.
     """
-    inside = lambda x: x['end_s'] > window['start_s'] + EPS and x['start_s'] < window['end_s'] - EPS
-    truth = [r for r in rows if inside(r)]
-    detected = [o for o in observations if o.get('check') and o.get('decision') not in NOT_OCCURRENCES and inside(o)]
-    pairs = sorted(((_iou(r, o), i, j) for i, r in enumerate(truth) for j, o in enumerate(detected)
-                    if r['check'] == o['check'] and _compatible(r, o)), reverse=True)
-    used_t, used_o, matches = set(), set(), []
-    for iou, i, j in pairs:
-        if iou < min_iou or i in used_t or j in used_o:
+    steps = [r for r in rows if r['check'] not in RESERVED
+             and window['start_s'] + EPS < r['end_s'] <= window['end_s'] + EPS]
+    detected = completions(observations, window)
+    pairs = sorted((abs(c['end_s'] - r['end_s']), i, j) for i, r in enumerate(steps) for j, c in enumerate(detected)
+                   if r['check'] == c['check'] and _compatible(r, c)
+                   and r['start_s'] - EPS <= c['end_s'] <= r['end_s'] + grace + EPS)
+    used_t, used_c, matches = set(), set(), []
+    for _, i, j in pairs:
+        if i in used_t or j in used_c:
             continue
-        used_t.add(i), used_o.add(j)
-        matches.append((truth[i], detected[j], iou))
-    checks = sorted({r['check'] for r in truth} | {o['check'] for o in detected})
+        used_t.add(i), used_c.add(j)
+        matches.append((steps[i], detected[j], round(detected[j]['end_s'] - steps[i]['end_s'], 3)))
+
+    def during(t):
+        row = next((r for r in rows if r['start_s'] - EPS <= t <= r['end_s'] + EPS), None)
+        return row['check'] if row else None
+
     per_check = {}
-    for check in checks:
-        mine = [(t, o, iou) for t, o, iou in matches if t['check'] == check]
-        missed = [r for i, r in enumerate(truth) if r['check'] == check and i not in used_t]
+    for check in sorted({r['check'] for r in steps} | {c['check'] for c in detected}):
+        mine = [(r, c, e) for r, c, e in matches if r['check'] == check]
+        missed = [r for i, r in enumerate(steps) if r['check'] == check and i not in used_t]
+        errors = [abs(e) for _, _, e in mine]
         per_check[check] = {
-            'truth': sum(r['check'] == check for r in truth),
-            'detected': sum(o['check'] == check for o in detected),
+            'truth': sum(r['check'] == check for r in steps),
+            'detected': sum(c['check'] == check for c in detected),
             'matched': len(mine),
             'missed': [r for r in missed if not r['occluded']],
             'missedOccluded': [r for r in missed if r['occluded']],
-            'extra': [{k: o.get(k) for k in ('id', 'start_s', 'end_s', 'target', 'status')}
-                      for j, o in enumerate(detected) if o['check'] == check and j not in used_o],
-            'startError_s': _median([abs(o['start_s'] - t['start_s']) for t, o, _ in mine]),
-            'endError_s': _median([abs(o['end_s'] - t['end_s']) for t, o, _ in mine]),
+            'extra': [{'ids': c['ids'], 'start_s': c['start_s'], 'end_s': c['end_s'], 'target': c['target'],
+                       'status': c['status'], 'during': during(c['end_s'])}
+                      for j, c in enumerate(detected) if c['check'] == check and j not in used_c],
+            'errors_s': [e for _, _, e in mine],
+            'medianError_s': _median(errors),
+            'maxError_s': max(errors, default=None),
         }
-    visible = [r for r in truth if not r['occluded']]
-    matched_visible = sum(1 for t, _, _ in matches if not t['occluded'])
-    return {'window': window, 'minIou': min_iou, 'perCheck': per_check,
-            'totals': {'truth': len(truth), 'truthVisible': len(visible), 'detected': len(detected),
+    visible = [r for r in steps if not r['occluded']]
+    matched_visible = sum(1 for r, _, _ in matches if not r['occluded'])
+    errors = [abs(e) for _, _, e in matches]
+    return {'window': window, 'graceS': grace, 'perCheck': per_check,
+            'totals': {'truth': len(steps), 'truthVisible': len(visible), 'detected': len(detected),
                        'matched': len(matches), 'matchedVisible': matched_visible,
                        'recall': matched_visible / len(visible) if visible else None,
-                       'precision': len(matches) / len(detected) if detected else None}}
+                       'precision': len(matches) / len(detected) if detected else None,
+                       'medianError_s': _median(errors), 'maxError_s': max(errors, default=None)}}
+
+
+def _outside(rows, window):
+    """The parts of rows outside a window (a row across its edge is cut there)."""
+    kept = []
+    for r in rows:
+        if r['start_s'] < window['start_s'] - EPS:
+            kept.append({**r, 'end_s': min(r['end_s'], window['start_s'])})
+        if r['end_s'] > window['end_s'] + EPS:
+            kept.append({**r, 'start_s': max(r['start_s'], window['end_s'])})
+    return [r for r in kept if r['end_s'] - r['start_s'] >= MIN_LEN]
+
+
+def _union(windows):
+    merged = []
+    for w in sorted(windows, key=lambda w: w['start_s']):
+        if merged and w['start_s'] <= merged[-1]['end_s'] + EPS:
+            merged[-1]['end_s'] = max(merged[-1]['end_s'], w['end_s'])
+        else:
+            merged.append(dict(w))
+    return merged
 
 
 class TruthStore:
@@ -180,11 +252,7 @@ class TruthStore:
 
     def versions(self, video_sha, recipe_id):
         folder = self.folder(video_sha, recipe_id)
-        found = []
-        for path in folder.glob('v*.json'):
-            if path.stem[1:].isdigit():
-                found.append(int(path.stem[1:]))
-        return sorted(found)
+        return sorted(int(p.stem[1:]) for p in folder.glob('v*.json') if p.stem[1:].isdigit())
 
     def read(self, video_sha, recipe_id, version=None):
         versions = self.versions(video_sha, recipe_id)
@@ -196,10 +264,12 @@ class TruthStore:
         return json.loads((self.folder(video_sha, recipe_id) / f'v{version}.json').read_text(encoding='utf-8'))
 
     def save(self, video_sha, recipe_id, recipe_version, window, rows, checks, by, based_on, note='', run_id=None):
-        """Write the next version. Rows of the previous version outside this window are kept."""
+        """Write the next version: this window's timeline replaces what was there, the rest is kept."""
         by = str(by or '').strip()
         if not by:
             raise ValueError('请填写保存人姓名')
+        rows = normalize(rows) if all(isinstance(r, dict) and 'check' in r and 'start_s' in r and 'end_s' in r
+                                      for r in rows) else rows
         errors = row_errors(rows, checks, window)
         if errors:
             raise ValueError('；'.join(errors))
@@ -209,19 +279,16 @@ class TruthStore:
             raise ValueError(f'真值已有更新的版本 v{latest}，请重新载入后再改' if latest
                              else '还没有已保存的真值，不能基于旧版本保存')
         previous = self.read(video_sha, recipe_id) if latest else None
-        kept, span = [], dict(window)
-        if previous:
-            old = previous['window']
-            kept = [r for r in previous['rows'] if r['end_s'] <= window['start_s'] + EPS or r['start_s'] >= window['end_s'] - EPS]
-            span = {'start_s': min(old['start_s'], window['start_s']), 'end_s': max(old['end_s'], window['end_s'])}
+        reviewed = _union((previous['reviewed'] if previous else []) + [dict(window)])
+        kept = _outside(previous['rows'], window) if previous else []
         version = (latest or 0) + 1
         doc = {'schemaVersion': SCHEMA, 'videoSha256': video_sha, 'recipeId': recipe_id, 'recipeVersion': recipe_version,
-               'version': version, 'basedOn': latest, 'window': span, 'rows': normalize(kept + list(rows)),
+               'version': version, 'basedOn': latest, 'reviewed': reviewed,
+               'rows': sorted(kept + rows, key=lambda r: (r['start_s'], r['end_s'])),
                'by': by, 'at': datetime.datetime.now().isoformat(timespec='seconds'), 'note': str(note or '').strip(),
                'fromRun': run_id}
         folder = self.folder(video_sha, recipe_id)
         folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f'v{version}.json'
-        with path.open('x', encoding='utf-8', newline='\n') as handle:  # never overwrite a version
+        with (folder / f'v{version}.json').open('x', encoding='utf-8', newline='\n') as handle:  # never overwrite
             handle.write(json.dumps(doc, ensure_ascii=False, indent=2) + '\n')
         return doc

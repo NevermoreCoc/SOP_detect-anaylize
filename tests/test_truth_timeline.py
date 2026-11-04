@@ -1,4 +1,4 @@
-"""Reviewed step timelines: drafting from a run, validation, versioned saves and scoring recognition against them."""
+"""Truth timelines: contiguous step segments ending at each completion, drafted from a run, saved by version, scored."""
 import json
 import shutil
 import tempfile
@@ -8,7 +8,8 @@ from pathlib import Path
 
 import sop_configs
 import video_registry
-from truth_timeline import TruthStore, check_targets, compare, draft_from_observations, normalize, row_errors
+from truth_timeline import (TruthStore, check_targets, compare, completions, draft_from_observations, normalize,
+                            row_errors)
 
 WINDOW = {'start_s': 0.0, 'end_s': 100.0}
 CHECKS = {'dip': {'title': '6 蘸漆', 'targets': []},
@@ -21,28 +22,31 @@ def obs(id, check, start, end, target=None, options=(), decision='candidate', st
             'decision': decision, 'status': status}
 
 
-class RowTests(unittest.TestCase):
-    def test_errors_name_the_row_and_the_problem(self):
-        rows = [{'check': 'dip', 'start_s': 1, 'end_s': 2},
-                {'check': 'nope', 'start_s': 1, 'end_s': 2},
-                {'check': 'dip', 'start_s': 5, 'end_s': 5},
-                {'check': 'mark', 'start_s': 90, 'end_s': 101, 'target': 'coupling_A'},
-                {'check': 'mark', 'start_s': 3, 'end_s': 4, 'target': 'indicator'},
-                {'check': 'dip', 'start_s': 'x', 'end_s': 2}]
-        errors = row_errors(rows, CHECKS, WINDOW)
-        self.assertEqual(len(errors), 5)
-        self.assertIn('第2行', errors[0])
-        self.assertIn('结束须晚于开始', errors[1])
-        self.assertIn('超出时间段', errors[2])
-        self.assertIn('不属于该检查项', errors[3])
-        self.assertIn('秒数', errors[4])
+def seg(check, start, end, target=None, occluded=False):
+    return {'check': check, 'target': target, 'start_s': start, 'end_s': end, 'occluded': occluded}
 
-    def test_normalize_rounds_sorts_and_drops_extra_keys(self):
-        rows = normalize([{'check': 'mark', 'target': '', 'start_s': 3.14159, 'end_s': 4, 'x': 1},
-                          {'check': 'dip', 'start_s': 1, 'end_s': 2, 'occluded': 1, 'note': ' 看不清 '}])
-        self.assertEqual(rows[0], {'check': 'dip', 'target': None, 'start_s': 1, 'end_s': 2, 'occluded': True, 'note': '看不清'})
-        self.assertEqual(rows[1]['start_s'], 3.14)
-        self.assertIsNone(rows[1]['target'])
+
+class RowTests(unittest.TestCase):
+    def test_a_timeline_covers_the_window_without_gaps(self):
+        good = [seg('dip', 0, 12), seg('mark', 12, 31, 'coupling_A'), seg('idle', 31, 99.95), seg('dip', 99.95, 100)]
+        self.assertEqual(row_errors(good, CHECKS, WINDOW), [], 'the shortest row the page allows (0.05 s) is valid')
+        errors = row_errors([seg('dip', 1, 12), seg('nope', 12, 20), seg('mark', 21, 30, 'indicator'),
+                             seg('dip', 30, 30), seg('off_sop', 30, 90)], CHECKS, WINDOW)
+        self.assertEqual(len(errors), 6, errors)
+        self.assertIn('第1行须从 0 秒开始', errors[0])
+        self.assertIn("没有检查项 'nope'", errors[1])
+        self.assertIn('上一行在 20 秒结束', errors[2])
+        self.assertIn('不属于该检查项', errors[3])
+        self.assertIn('结束须晚于开始', errors[4])
+        self.assertIn('最后一行须到 100 秒结束', errors[5])
+        self.assertEqual(row_errors([], CHECKS, WINDOW), ['时间线是空的'])
+
+    def test_normalize_joins_idle_but_never_repeated_steps(self):
+        rows = normalize([seg('idle', 10, 20), seg('dip', 0, 5), seg('dip', 5, 10), seg('idle', 20, 30),
+                          {'check': 'off_sop', 'target': 'x', 'start_s': 30, 'end_s': 40, 'occluded': True, 'x': 1}])
+        self.assertEqual([(r['check'], r['start_s'], r['end_s']) for r in rows],
+                         [('dip', 0, 5), ('dip', 5, 10), ('idle', 10, 30), ('off_sop', 30, 40)])
+        self.assertEqual((rows[-1]['target'], rows[-1]['occluded']), (None, False), 'idle and off-SOP have no target')
 
     def test_check_targets_from_recipe_and_binding(self):
         recipe, binding = sop_configs.load('recipes', 'oil-tank'), sop_configs.load('bindings', 'oil-tank-station40-reference')
@@ -52,47 +56,59 @@ class RowTests(unittest.TestCase):
 
 
 class DraftTests(unittest.TestCase):
-    def test_draft_merges_close_occurrences_and_skips_non_occurrences(self):
+    def test_completions_cut_the_window_and_the_rest_is_idle(self):
         rows = draft_from_observations([
-            obs('d1', 'dip', 10, 11), obs('d2', 'dip', 11.2, 12),           # 0.2 s apart: one dip
-            obs('d3', 'dip', 20, 21),
-            obs('m1', 'mark', 30, 31, options=['coupling_B']),              # a single option is the target
-            obs('m2', 'mark', 30.5, 32, target='coupling_A'),               # another target is another row
+            obs('d1', 'dip', 10, 11), obs('d2', 'dip', 11.2, 12),           # 0.2 s apart: one dip, done at 12
+            obs('d3', 'dip', 20, 21),                                         # the same step again is a new segment
+            obs('m1', 'mark', 30, 31, options=['coupling_B']),               # a single option is the target
+            obs('m2', 'mark', 30.5, 31.02, target='coupling_A'),             # done at nearly the same time: dropped
             obs('x', 'dip', 40, 41, decision='rejected'),
-            obs('y', None, 50, 51),
-            obs('z', 'dip', -5, 2)], WINDOW)                                 # clipped to the window
+            obs('y', None, 50, 51)], WINDOW)
         self.assertEqual([(r['check'], r['target'], r['start_s'], r['end_s']) for r in rows],
-                         [('dip', None, 0.0, 2.0), ('dip', None, 10, 12), ('dip', None, 20, 21),
-                          ('mark', 'coupling_B', 30, 31), ('mark', 'coupling_A', 30.5, 32)])
+                         [('dip', None, 0, 12), ('dip', None, 12, 21), ('mark', 'coupling_B', 21, 31),
+                          ('idle', None, 31, 100)])
+        self.assertEqual(row_errors(rows, CHECKS, WINDOW), [])
+
+    def test_no_recognition_is_one_idle_row_and_a_last_completion_at_the_end_closes_it(self):
+        self.assertEqual([(r['check'], r['start_s'], r['end_s']) for r in draft_from_observations([], WINDOW)],
+                         [('idle', 0, 100)])
+        rows = draft_from_observations([obs('d', 'dip', 90, 99.98)], WINDOW)
+        self.assertEqual([(r['check'], r['start_s'], r['end_s']) for r in rows], [('dip', 0, 100)])
+
+    def test_completions_outside_the_window_are_left_out(self):
+        self.assertEqual([c['ids'] for c in completions([obs('a', 'dip', 95, 105), obs('b', 'dip', 1, 2)], WINDOW)],
+                         [['b']])
 
 
 class CompareTests(unittest.TestCase):
-    def test_matches_misses_extras_and_occluded(self):
-        truth = normalize([{'check': 'dip', 'start_s': 10, 'end_s': 12},
-                           {'check': 'dip', 'start_s': 20, 'end_s': 22},
-                           {'check': 'mark', 'target': 'coupling_A', 'start_s': 30, 'end_s': 32},
-                           {'check': 'mark', 'target': 'coupling_B', 'start_s': 40, 'end_s': 42, 'occluded': True},
-                           {'check': 'dip', 'start_s': 200, 'end_s': 201}])          # outside the window
-        result = compare(truth, [obs('a', 'dip', 10.5, 12.5), obs('b', 'dip', 50, 51),
-                                 obs('c', 'mark', 30, 31.8, options=['coupling_A', 'coupling_B']),
+    def test_completion_times_match_inside_the_segment_or_just_after(self):
+        truth = normalize([seg('dip', 0, 12), seg('dip', 12, 22), seg('mark', 22, 32, 'coupling_A'),
+                           seg('mark', 32, 42, 'coupling_B', occluded=True), seg('off_sop', 42, 60), seg('idle', 60, 100)])
+        result = compare(truth, [obs('a', 'dip', 10, 12.5),                       # 0.5 s late: matches the first dip
+                                 obs('b', 'dip', 50, 51),                         # during off-SOP work: extra
+                                 obs('c', 'mark', 30, 31.5, options=['coupling_A', 'coupling_B']),
                                  obs('d', 'mark', 33, 34, decision='outside')], WINDOW)
         dip, mark = result['perCheck']['dip'], result['perCheck']['mark']
         self.assertEqual((dip['truth'], dip['detected'], dip['matched']), (2, 2, 1))
-        self.assertEqual([r['start_s'] for r in dip['missed']], [20])
-        self.assertEqual([e['id'] for e in dip['extra']], ['b'])
-        self.assertEqual((dip['startError_s'], dip['endError_s']), (0.5, 0.5))
-        self.assertEqual(mark['matched'], 1, 'a target option compatible with the truth row matches')
+        self.assertEqual([r['end_s'] for r in dip['missed']], [22])
+        self.assertEqual([(e['ids'], e['during']) for e in dip['extra']], [(['b'], 'off_sop')])
+        self.assertEqual(dip['errors_s'], [0.5])
+        self.assertEqual(mark['errors_s'], [-0.5], 'a target option compatible with the truth matches')
         self.assertEqual([r['target'] for r in mark['missedOccluded']], ['coupling_B'])
         self.assertEqual(mark['missed'], [])
         totals = result['totals']
         self.assertEqual((totals['truth'], totals['truthVisible'], totals['matchedVisible']), (4, 3, 2))
         self.assertAlmostEqual(totals['recall'], 2 / 3)
         self.assertAlmostEqual(totals['precision'], 2 / 3)
+        self.assertEqual((totals['medianError_s'], totals['maxError_s']), (0.5, 0.5))
 
-    def test_low_overlap_is_not_a_match(self):
-        result = compare(normalize([{'check': 'dip', 'start_s': 10, 'end_s': 20}]), [obs('a', 'dip', 19, 25)], WINDOW)
-        self.assertEqual(result['perCheck']['dip']['matched'], 0)
-        self.assertIsNone(result['perCheck']['dip']['startError_s'])
+    def test_too_late_or_before_the_segment_is_not_a_match(self):
+        truth = normalize([seg('idle', 0, 10), seg('dip', 10, 20), seg('idle', 20, 100)])
+        late = compare(truth, [obs('a', 'dip', 19, 21.5)], WINDOW)['perCheck']['dip']
+        early = compare(truth, [obs('a', 'dip', 5, 9)], WINDOW)['perCheck']['dip']
+        self.assertEqual((late['matched'], early['matched']), (0, 0))
+        self.assertEqual(early['extra'][0]['during'], 'idle')
+        self.assertIsNone(late['medianError_s'])
 
 
 class StoreTests(unittest.TestCase):
@@ -104,26 +120,28 @@ class StoreTests(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_versions_are_appended_and_based_on_the_latest(self):
-        rows = [{'check': 'dip', 'start_s': 10, 'end_s': 12}]
+        first_window = {'start_s': 0, 'end_s': 50}
+        rows = [seg('dip', 0, 12), seg('idle', 12, 50)]
         with self.assertRaisesRegex(ValueError, '姓名'):
-            self.store.save(SHA, 'oil-tank', 4, {'start_s': 0, 'end_s': 50}, rows, CHECKS, '', None)
+            self.store.save(SHA, 'oil-tank', 4, first_window, rows, CHECKS, '', None)
         with self.assertRaisesRegex(ValueError, '不能基于旧版本'):
-            self.store.save(SHA, 'oil-tank', 4, {'start_s': 0, 'end_s': 50}, rows, CHECKS, '张三', 1)
-        first = self.store.save(SHA, 'oil-tank', 4, {'start_s': 0, 'end_s': 50}, rows, CHECKS, '张三', None, run_id='r1')
-        self.assertEqual((first['version'], first['basedOn'], first['fromRun']), (1, None, 'r1'))
+            self.store.save(SHA, 'oil-tank', 4, first_window, rows, CHECKS, '张三', 1)
+        with self.assertRaisesRegex(ValueError, '最后一行须到 50 秒'):
+            self.store.save(SHA, 'oil-tank', 4, first_window, rows[:1], CHECKS, '张三', None)
+        first = self.store.save(SHA, 'oil-tank', 4, first_window, rows, CHECKS, '张三', None, run_id='r1')
+        self.assertEqual((first['version'], first['basedOn'], first['fromRun'], first['schemaVersion']),
+                         (1, None, 'r1', 'sop.truth.v2'))
         with self.assertRaisesRegex(ValueError, '更新的版本 v1'):
-            self.store.save(SHA, 'oil-tank', 4, {'start_s': 0, 'end_s': 50}, rows, CHECKS, '李四', None)
-        # A later review of another window keeps the rows outside it.
+            self.store.save(SHA, 'oil-tank', 4, first_window, rows, CHECKS, '李四', None)
+        # A later review of an overlapping window replaces it there and keeps the earlier part, cut at its edge.
         second = self.store.save(SHA, 'oil-tank', 4, {'start_s': 40, 'end_s': 100},
-                                 [{'check': 'dip', 'start_s': 60, 'end_s': 61}], CHECKS, '李四', 1)
-        self.assertEqual(second['window'], {'start_s': 0, 'end_s': 100})
-        self.assertEqual([r['start_s'] for r in second['rows']], [10, 60])
+                                 [seg('dip', 40, 61), seg('idle', 61, 100)], CHECKS, '李四', 1)
+        self.assertEqual(second['reviewed'], [{'start_s': 0, 'end_s': 100}])
+        self.assertEqual([(r['check'], r['start_s'], r['end_s']) for r in second['rows']],
+                         [('dip', 0, 12), ('idle', 12, 40), ('dip', 40, 61), ('idle', 61, 100)])
         self.assertEqual(self.store.versions(SHA, 'oil-tank'), [1, 2])
-        self.assertEqual(self.store.read(SHA, 'oil-tank', 1)['rows'][0]['start_s'], 10, 'old versions stay as written')
+        self.assertEqual(self.store.read(SHA, 'oil-tank', 1)['rows'][-1]['end_s'], 50, 'old versions stay as written')
         self.assertTrue((self.tmp / SHA[:16] / 'oil-tank' / 'v2.json').read_bytes().endswith(b'}\n'))
-        with self.assertRaisesRegex(ValueError, '超出时间段'):
-            self.store.save(SHA, 'oil-tank', 4, {'start_s': 40, 'end_s': 100},
-                            [{'check': 'dip', 'start_s': 10, 'end_s': 11}], CHECKS, '李四', 2)
 
     def test_rejects_unsafe_names(self):
         with self.assertRaises(ValueError):
@@ -163,17 +181,17 @@ class TruthApiTests(unittest.TestCase):
         view = self.client.get(f'/api/runs/{run_id}/truth').json()
         self.assertIsNone(view['truth'])
         self.assertEqual(view['versions'], [])
-        self.assertIn('dip', [r['check'] for r in view['draft']], 'the synthetic dip seeds the draft')
-        bad = self.client.post(f'/api/runs/{run_id}/truth', json={'rows': [{'check': 'dip', 'start_s': 1, 'end_s': 9}],
-                                                                  'by': '张三', 'basedOn': None})
+        self.assertEqual(view['draft'][0]['check'], 'dip', 'the synthetic dip ends the first segment')
+        self.assertEqual((view['draft'][0]['start_s'], view['draft'][-1]['end_s']), (0, 3))
+        bad = self.client.post(f'/api/runs/{run_id}/truth', json={'rows': view['draft'][:1], 'by': '张三', 'basedOn': None})
         self.assertEqual(bad.status_code, 400)
-        self.assertIn('超出时间段', bad.json()['error'])
+        self.assertIn('最后一行', bad.json()['error'])
         saved = self.client.post(f'/api/runs/{run_id}/truth', json={'rows': view['draft'], 'by': '张三', 'basedOn': None}).json()
         self.assertEqual(saved['versions'], [1])
         self.assertEqual(saved['truth']['by'], '张三')
-        self.assertEqual(saved['compare']['perCheck']['dip']['matched'], saved['compare']['perCheck']['dip']['truth'])
+        self.assertEqual(saved['compare']['perCheck']['dip']['matched'], 1)
         self.assertTrue((self.tmp / 'truth' / self.sha[:16] / 'oil-tank' / 'v1.json').exists())
-        stale = self.client.post(f'/api/runs/{run_id}/truth', json={'rows': [], 'by': '张三', 'basedOn': None})
+        stale = self.client.post(f'/api/runs/{run_id}/truth', json={'rows': view['draft'], 'by': '张三', 'basedOn': None})
         self.assertEqual(stale.status_code, 400)
 
 
