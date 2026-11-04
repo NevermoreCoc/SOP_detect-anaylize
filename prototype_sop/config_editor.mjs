@@ -6,6 +6,24 @@ const VALUE_NAMES={box:'检测框',tip:'笔头点',hiddenTip:'笔头没入',unkn
   upperHalf:'上半部',role:'只知是目标角色之一',contact:'由被碰到的对象解析',largestContact:'接触面积大者成立',
   single:'单个（取最可信的框）',multiple:'多个（使用全部框）',nearer_to:'离参照物近者',candidate:'候选',accepted:'已验收'};
 const named=v=>VALUE_NAMES[v]||v;
+// What each parameter does and which way to turn it, shown as a "?" next to the field.
+const HELP={
+  point:'检测框：用整个物体框判断；笔头点：用关键点模型给出的笔头位置；笔头没入：笔头被遮住（如没入罐中）时也按关键点模型推断的位置判断。',
+  absentTarget:'被碰的目标在这一帧没检测到时怎么算。记为未知：不下结论（目标常被手挡住时更稳妥）；记为未接触：当作没碰到。',
+  regionPart:'整个框：对象的整个检测框；上半部：只用框的上半部分（如罐口）。',
+  rimMargin:'把区域上边再往上扩，扩多少按对象整体高度的比例算（0～0.5）。笔头停在罐口边缘时调大一点；调太大会把罐外的动作也算进来。',
+  debounceFrames:'连续这么多帧成立才算进入，连续这么多帧不成立才算离开。调大更稳、不易来回跳，但起止时刻会滞后，太短的动作可能被漏掉。留空用工位默认值。',
+  maxUnknownFrames:'进入后如果连续这么多帧都看不清（未知），就在最后一次看清的地方结束这一段，并记为“没看到离开”。留空表示不限。',
+  target:'只知是目标角色之一：只能确定是这类位置中的某一个，具体哪个需人工补；由被碰到的对象解析：按碰到的对象和身份规则确定是哪个位置（如接头A／B）。',
+  exclusiveGroup:'同组的检查项在同一帧最多只能成立一个，用来区分画面上相似、容易混淆的动作。',
+  claimsCompletion:'看到完整的“进入→离开”才报告该次动作完成；不勾选时只报告动作发生，不声称完成。',
+  countUnits:'每一次完整的进出算一次，用于“至少 N 次”的要求，例如蘸漆次数。',
+  instances:'单个：每帧只取最可信的一个框；多个：工位上同类物体不止一个（如两个接头）时使用全部框。',
+  maxGripDistanceRatio:'手的握持点到物体框的距离不超过“框对角线 × 这个比例”就算拿着。调大更容易判为拿着，但手边相邻的物体也可能被误判。',
+  defaultDebounce:'识别配置没有单独设置去抖帧数时使用这个值。',
+  factsClock:'以哪个检测模型的采样时刻作为逐帧判断的时间轴（其他模型的结果对齐到这些时刻）。',
+};
+const q=key=>`<span class="q" tabindex="0" title="${esc(HELP[key])}" aria-label="${esc(HELP[key])}">?</span>`;
 
 // Messages from the server start with the check id ("dip 的…" / "dip：…").
 export function messagesFor(id,messages){
@@ -47,15 +65,15 @@ function conditionEditor(ctx,cond,i,count){
     body=objectPicks(ctx,i,'objects',p.objects||[]);
   }else if(kind==='contact'){
     body=`<span class="micro">从</span>${objectPicks(ctx,i,'from',p.from||[])}<span class="micro">碰到其中任一</span>${objectPicks(ctx,i,'to',p.to||[])}
-      <div class="field-row"><label class="field">判断用${enumSelect(ctx,i,'param','point','contact',p.point||'box')}</label>
-      <label class="field">目标都没检测到时${enumSelect(ctx,i,'param','absentTarget','contact',p.absentTarget||'unknown')}</label></div>`;
+      <div class="field-row"><label class="field"><span>判断用${q('point')}</span>${enumSelect(ctx,i,'param','point','contact',p.point||'box')}</label>
+      <label class="field"><span>目标都没检测到时${q('absentTarget')}</span>${enumSelect(ctx,i,'param','absentTarget','contact',p.absentTarget||'unknown')}</label></div>`;
   }else{
     const r=p.region||{};
     body=`<div class="field-row"><label class="field">对象${objectSelect(ctx,i,'param','subject',p.subject)}</label>
-      <label class="field">判断用${enumSelect(ctx,i,'param','point','inRegion',p.point||'box')}</label></div>
+      <label class="field"><span>判断用${q('point')}</span>${enumSelect(ctx,i,'param','point','inRegion',p.point||'box')}</label></div>
       <div class="field-row"><label class="field">区域所在对象${objectSelect(ctx,i,'region','of',r.of)}</label>
-      <label class="field">区域<select data-rec="region" data-i="${i}" data-param="part"><option value="box" ${r.part!=='upperHalf'?'selected':''}>整个框</option><option value="upperHalf" ${r.part==='upperHalf'?'selected':''}>上半部</option></select></label></div>
-      <label class="field">上沿放宽（占对象高度，0～0.5）<input type="number" step="0.01" min="0" max="0.5" data-rec="region" data-i="${i}" data-param="rimMargin" value="${r.rimMargin??0}"></label>`;
+      <label class="field"><span>区域${q('regionPart')}</span><select data-rec="region" data-i="${i}" data-param="part"><option value="box" ${r.part!=='upperHalf'?'selected':''}>整个框</option><option value="upperHalf" ${r.part==='upperHalf'?'selected':''}>上半部</option></select></label></div>
+      <label class="field"><span>上沿放宽（占对象高度，0～0.5）${q('rimMargin')}</span><input type="number" step="0.01" min="0" max="0.5" data-rec="region" data-i="${i}" data-param="rimMargin" value="${r.rimMargin??0}"></label>`;
   }
   return `<li class="cond"><div class="cond-head"><span class="cond-no">${i+1}</span><select data-rec="kind" data-i="${i}" aria-label="条件类型">${Object.keys(ctx.primitives.frame).map(k=>`<option value="${k}" ${k===kind?'selected':''}>${esc(KIND_NAMES[k]||k)}</option>`).join('')}</select>
     <button type="button" class="small-button" data-rec-action="up" data-i="${i}" ${i===0?'disabled':''} aria-label="上移条件">↑</button><button type="button" class="small-button" data-rec-action="down" data-i="${i}" ${i===count-1?'disabled':''} aria-label="下移条件">↓</button><button type="button" class="small-button" data-rec-action="remove" data-i="${i}">删除</button></div>${body}</li>`;
@@ -78,12 +96,12 @@ export function recognitionSection(check,ctx){
     <ol class="conds">${(r.frame||[]).map((cond,i)=>conditionEditor(ctx,cond,i,r.frame.length)).join('')}</ol>
     <button type="button" class="small-button" data-rec-action="add">＋ 添加条件</button>
     ${fold(`rec-timing:${check.id}`,'时序与目标',`
-    <div class="field-row"><label class="field">去抖帧数<input type="number" min="1" step="1" data-rec="opt" data-param="debounceFrames" value="${r.debounceFrames??''}" placeholder="默认 ${esc(defaults.debounceFrames??'')}"></label>
-      <label class="field">最多容忍连续未知帧<input type="number" min="0" step="1" data-rec="opt" data-param="maxUnknownFrames" value="${r.maxUnknownFrames??''}" placeholder="不限"></label></div>
-    <div class="field-row"><label class="field">目标<select data-rec="enum" data-param="target">${['role','contact'].map(v=>`<option value="${v}" ${(r.target||'role')===v?'selected':''}>${esc(named(v))}</option>`).join('')}</select></label>
-      <label class="field">互斥组<select data-rec="enum" data-param="exclusiveGroup"><option value="">无</option>${groups.map(g=>`<option value="${esc(g)}" ${r.exclusiveGroup===g?'selected':''}>${esc(g)}</option>`).join('')}</select></label></div>
-    <label class="inline"><input type="checkbox" data-rec="flag" data-param="claimsCompletion" ${r.claimsCompletion!==false?'checked':''}> 完整进出的一段报告完成</label>
-    <label class="inline"><input type="checkbox" data-rec="flag" data-param="countUnits" ${r.countUnits?'checked':''}> 按完整操作累计计数</label>`,ctx.folds,false,'fold-inner')}
+    <div class="field-row"><label class="field"><span>去抖帧数${q('debounceFrames')}</span><input type="number" min="1" step="1" data-rec="opt" data-param="debounceFrames" value="${r.debounceFrames??''}" placeholder="默认 ${esc(defaults.debounceFrames??'')}"></label>
+      <label class="field"><span>最多容忍连续未知帧${q('maxUnknownFrames')}</span><input type="number" min="0" step="1" data-rec="opt" data-param="maxUnknownFrames" value="${r.maxUnknownFrames??''}" placeholder="不限"></label></div>
+    <div class="field-row"><label class="field"><span>目标${q('target')}</span><select data-rec="enum" data-param="target">${['role','contact'].map(v=>`<option value="${v}" ${(r.target||'role')===v?'selected':''}>${esc(named(v))}</option>`).join('')}</select></label>
+      <label class="field"><span>互斥组${q('exclusiveGroup')}</span><select data-rec="enum" data-param="exclusiveGroup"><option value="">无</option>${groups.map(g=>`<option value="${esc(g)}" ${r.exclusiveGroup===g?'selected':''}>${esc(g)}</option>`).join('')}</select></label></div>
+    <label class="inline"><input type="checkbox" data-rec="flag" data-param="claimsCompletion" ${r.claimsCompletion!==false?'checked':''}> 完整进出的一段报告完成${q('claimsCompletion')}</label>
+    <label class="inline"><input type="checkbox" data-rec="flag" data-param="countUnits" ${r.countUnits?'checked':''}> 按完整操作累计计数${q('countUnits')}</label>`,ctx.folds,false,'fold-inner')}
     <button type="button" class="small-button" data-rec-action="disable">移除识别配置</button></div>`;
 }
 
@@ -153,7 +171,7 @@ export function bindingEditor(ctx){
     return fold(`map:${id}`,summary,`<div class="map-head"><span class="micro">${esc(id)} · 被 ${refs[id]||0} 处识别配置引用</span>
       <button type="button" class="small-button" data-bind-action="unmap-object" data-obj="${esc(id)}" ${refs[id]?'disabled title="仍被识别配置引用"':''}>取消映射</button></div>
       <div class="field-row"><label class="field">检测模型<select data-bind="obj-model" data-obj="${esc(id)}">${detectors.map(m=>`<option value="${m}" ${m===spec.model?'selected':''}>${esc(m)}</option>`).join('')}</select></label>
-        <label class="field">工位上的数量<select data-bind="obj-instances" data-obj="${esc(id)}">${['single','multiple'].map(v=>`<option value="${v}" ${(spec.instances||'single')===v?'selected':''}>${esc(named(v))}</option>`).join('')}</select></label>
+        <label class="field"><span>工位上的数量${q('instances')}</span><select data-bind="obj-instances" data-obj="${esc(id)}">${['single','multiple'].map(v=>`<option value="${v}" ${(spec.instances||'single')===v?'selected':''}>${esc(named(v))}</option>`).join('')}</select></label>
         <label class="field">关键点模型<select data-bind="obj-keypoints" data-obj="${esc(id)}"><option value="">无</option>${keypointModels.map(m=>`<option value="${m}" ${m===spec.keypoints?'selected':''}>${esc(m)}</option>`).join('')}</select></label></div>
       ${classesOf(id,spec)}`,ctx.folds,!spec.classes?.length,'map-row');
   };
@@ -189,9 +207,9 @@ export function bindingEditor(ctx){
     identity:`<p class="micro">接触到的对象如何对应到具体目标（如接头A／B）。</p>
     ${Object.entries(binding.identity||{}).map(identityRow).join('')||'<p class="micro">还没有身份规则。</p>'}
     <div class="add-row"><select id="new-identity" aria-label="添加身份规则的对象">${Object.entries(objects).filter(([o])=>!(o in (binding.identity||{}))).map(([o,n])=>`<option value="${esc(o)}">${esc(n)}</option>`).join('')}</select><button type="button" class="small-button" data-bind-action="add-identity">添加身份规则</button></div>`,
-    defaults:`<div class="field-row three"><label class="field">握持距离（占物体框对角线）<input type="number" step="0.01" min="0" data-bind="default" data-param="maxGripDistanceRatio" value="${d.maxGripDistanceRatio??''}"></label>
-      <label class="field">去抖帧数<input type="number" step="1" min="1" data-bind="default" data-param="debounceFrames" value="${d.debounceFrames??''}"></label>
-      <label class="field">采样时钟<select data-bind="default" data-param="factsClock">${detectors.map(m=>`<option value="${m}" ${m===d.factsClock?'selected':''}>${esc(m)}</option>`).join('')}</select></label></div>
+    defaults:`<div class="field-row three"><label class="field"><span>握持距离（占物体框对角线）${q('maxGripDistanceRatio')}</span><input type="number" step="0.01" min="0" data-bind="default" data-param="maxGripDistanceRatio" value="${d.maxGripDistanceRatio??''}"></label>
+      <label class="field"><span>去抖帧数${q('defaultDebounce')}</span><input type="number" step="1" min="1" data-bind="default" data-param="debounceFrames" value="${d.debounceFrames??''}"></label>
+      <label class="field"><span>采样时钟${q('factsClock')}</span><select data-bind="default" data-param="factsClock">${detectors.map(m=>`<option value="${m}" ${m===d.factsClock?'selected':''}>${esc(m)}</option>`).join('')}</select></label></div>
     ${fold('models',`模型（只读） <span class="fold-note">${Object.keys(binding.models||{}).length} 个 · 换模型需重新训练与登记</span>`,
     `<table class="objects"><thead><tr><th>模型</th><th>类型</th><th>权重</th><th>训练用过的录像</th></tr></thead><tbody>
     ${Object.entries(binding.models||{}).map(([m,spec])=>`<tr><td>${esc(m)}</td><td>${esc(spec.kind)}</td><td class="micro">${esc(spec.weights||spec.implementation||'')}${spec.sha256?`<br>${esc(spec.sha256.slice(0,12))}…`:''}</td><td>${(spec.trainedOnVideos||[]).length}</td></tr>`).join('')}</tbody></table>`,ctx.folds,false)}`};

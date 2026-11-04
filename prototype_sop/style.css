@@ -119,6 +119,23 @@ main{padding:0 16px 14px}
 .draft-state{color:var(--muted);white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
 .draft-state b{color:#243145;font-weight:600}.draft-state em{color:var(--amber);font-style:normal}.draft-state .err{color:var(--red)}
 .draft-actions{display:flex;gap:6px}.draft-actions button{font-size:12px;padding:4px 10px}
+/* 配置检查：草稿条按钮、下拉清单、编排页说明区、参数说明 */
+.draft-bar{position:relative}
+.checks-link{border:0;background:none;padding:0;font-size:12px;color:var(--green);white-space:nowrap;text-decoration:underline;text-underline-offset:2px}
+.checks-link.warn{color:var(--amber)}.checks-link.err{color:var(--red)}
+.checks-panel{position:absolute;right:0;top:calc(100% + 4px);width:min(560px,92vw);max-height:62vh;overflow:auto;background:#fff;border:1px solid var(--border);border-radius:9px;box-shadow:0 10px 28px rgba(30,45,80,.18);padding:10px 12px;z-index:35}
+.checklist{display:grid;gap:6px}.checklist-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.checklist-head .link{margin-left:auto;font-size:12px;border:0;background:none;color:var(--blue);padding:0}
+.checklist ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.check-item{display:grid;grid-template-columns:16px 40px minmax(0,1fr);gap:7px;align-items:start;width:100%;text-align:left;border:0;border-radius:6px;padding:4px 6px;font-size:12px;background:transparent;line-height:1.5}
+.check-item:hover:not(:disabled){background:var(--soft)}.check-item:disabled{opacity:1;cursor:default}
+.check-item .sev{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700;color:#fff;background:#8a96a8;margin-top:1px}
+.check-item.error .sev{background:#d9342b}.check-item.gap .sev{background:#d68c14}
+.check-item .tag{font-size:11px;border-radius:9px;padding:0 6px;text-align:center;background:#eef1f5;color:#5d6b80;white-space:nowrap}
+.check-item.error .tag{background:#fdeceb;color:var(--red)}.check-item.gap .tag{background:#fdf1e1;color:var(--amber)}
+.guide .checklist{border-top:1px solid var(--border);padding-top:10px}
+.publish-gaps{margin:8px 0}.publish-gaps ul{margin:4px 0;padding-left:18px;font-size:12px;color:#5d6b80}
+.q{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:50%;background:#e4e9f2;color:#5d6b80;font-size:10px;font-weight:700;cursor:help;vertical-align:1px}
+.q:hover,.q:focus{background:var(--blue);color:#fff}
 .publish-form{display:grid;gap:10px}.publish-form label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
 
 /* ── 识别配置表单、对象与工位绑定（3b） ── */
