@@ -10,6 +10,7 @@ from pathlib import Path
 
 import cv2
 
+import job_progress
 from project_config import ROOT
 
 DETECTION_WEIGHTS = ROOT / 'outputs/detector_assets/yolo11n.pt'
@@ -18,6 +19,7 @@ DETECTION_WEIGHTS = ROOT / 'outputs/detector_assets/yolo11n.pt'
 def train(data, output, epochs, imgsz):
     from ultralytics import YOLO
     model = YOLO(str(DETECTION_WEIGHTS))
+    job_progress.attach_training(model, epochs)
     # ultralytics 8.4 nests a relative project under runs/, so pass an absolute path.
     model.train(data=str(data), epochs=epochs, imgsz=imgsz, device='cpu', project=str(Path(output).resolve()),
                 name='fit', exist_ok=False, deterministic=True, amp=False, plots=False, val=True, verbose=False)

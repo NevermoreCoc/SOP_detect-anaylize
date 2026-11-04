@@ -173,6 +173,20 @@ table.objects input{width:100%}.add-row{display:flex;gap:6px;flex-wrap:wrap;marg
 .runs-side{display:flex;flex-direction:column;min-height:0}
 .runs-side .side-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.runs-side .side-head h2{margin:0}
 #run-list{overflow:auto;min-height:0;flex:1}
+/* ── 后台任务 ── */
+.jobs-layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:12px;height:100%;min-height:0}
+.jobs-side{display:flex;flex-direction:column;min-height:0}.jobs-side .side-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}.jobs-side .side-head h2{margin:0}
+#job-list{overflow:auto;min-height:0;flex:1;margin-top:8px}#job-list .dotline strong{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.job-view{min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px}.job-view>.empty{flex:1;display:grid;place-items:center;align-content:center;gap:10px}
+.job-state{display:flex;gap:8px;align-items:center;flex:none}.state.red{background:#d9342b}
+.job-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;flex:1;min-height:0}
+.job-progress{overflow:auto;min-height:0}.job-progress h3{margin:12px 0 4px}.job-progress h3:first-child{margin-top:0}.job-progress progress{width:100%;height:12px}
+.job-result{background:#e6f4ec;color:var(--green);border-radius:7px;padding:6px 10px;font-size:13px}
+.curves{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.curve{margin:0}.curve figcaption{font-size:12px;color:#5d6b80}
+.curve svg{display:block;background:#f6f8fc;border-radius:6px}.curve polyline{fill:none;stroke:var(--blue);stroke-width:1.6}
+.job-params{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:12px;margin:0}.job-params dt{color:var(--muted)}.job-params dd{margin:0;overflow-wrap:anywhere}
+.job-results{font-size:12px;padding-left:18px;margin:0}.job-results code,.job-progress code{font-size:11px;overflow-wrap:anywhere}
+.job-log-panel{display:flex;flex-direction:column;min-height:0}.job-log-panel pre{flex:1;max-height:none;min-height:120px;margin:6px 0 0;white-space:pre-wrap;overflow:auto}
 .run-form{display:grid;gap:9px}.run-form label,.confirm-form label{display:grid;gap:3px;font-size:12px;color:var(--muted)}
 .run-form label.inline,.confirm-form label.inline,label.inline{display:flex;align-items:center;gap:6px;font-size:13px;color:inherit}
 .form-error{color:var(--red);font-size:12px;min-height:0}
@@ -297,6 +311,7 @@ pre{font-size:11px;background:#f6f8fc;padding:14px;border-radius:7px;max-height:
   .workbench{grid-template-columns:180px minmax(280px,1fr)}.inspector{grid-column:1/-1}
   .workbench .flow-host{height:max(520px,calc(100vh - 200px));flex:none}
   .runs-layout{grid-template-columns:1fr;height:auto}#run-list{max-height:260px}
+  .jobs-layout,.job-body{grid-template-columns:1fr;height:auto}#job-list{max-height:260px}.job-log-panel pre{max-height:360px}
   .replay-main{flex-direction:column}.player{width:100%;max-width:none}.video-box{flex:none;height:min(70vh,640px)}.lanes{max-height:none}
   .rv-flow{height:520px;flex:none}.node-grid{max-height:520px}
   .home{grid-template-columns:1fr}.steps,.status-row{grid-template-columns:1fr 1fr}

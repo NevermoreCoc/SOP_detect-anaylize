@@ -24,7 +24,7 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 import sop_configs  # noqa: E402
 import video_registry  # noqa: E402
 from extract_video_facts import extract  # noqa: E402
-from prototype_sop import platform_api, run_pipeline  # noqa: E402
+from prototype_sop import jobs as job_queue, platform_api, run_pipeline  # noqa: E402
 from prototype_sop.config_publish import Drafts, publish  # noqa: E402
 from prototype_sop.platform_store import Store, read_jsonl  # noqa: E402
 from recognition_engine import load_primitives, recognition_errors  # noqa: E402
@@ -67,10 +67,14 @@ def model_classes(binding, model):
 
 
 def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs.CONFIG_ROOT, extractor=extract,
-               start_worker=True, vocabulary=model_classes, truth=None):
+               start_worker=True, vocabulary=model_classes, truth=None, job_kinds=None, job_cwd=None):
     store = store or Store()
     truth = truth or TruthStore()
     worker = Worker(store, extractor)
+    jobs = job_queue.JobStore(store.root / 'jobs')
+    kinds = job_kinds or job_queue.KINDS
+    runner = job_queue.JobRunner(jobs, job_cwd or job_queue.ROOT)
+    job_ctx = {'root': job_queue.ROOT, 'registry': Path(registry), 'configs': Path(configs)}
     drafts = Drafts(store.root)
     vocab_cache = {}
 
@@ -81,11 +85,13 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
                 store.update_run(r['id'], status='failed', error='服务重启，运行被中断，可以重试')
         if start_worker:
             worker.start()
+            runner.start()
         yield
         worker.stop()
+        runner.stop()
 
     app = FastAPI(title='SOP平台', lifespan=lifespan)
-    app.state.store, app.state.worker = store, worker
+    app.state.store, app.state.worker, app.state.jobs = store, worker, jobs
 
     @app.exception_handler(ValueError)
     async def bad_request(request, error):
@@ -267,6 +273,30 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
         data = await body(request)
         record, judgment = run_pipeline.revoke_confirmation(store, run_id, n, data.get('by', ''), data.get('reason', ''))
         return {'record': record, 'judgment': judgment}
+
+    # background jobs (training, benchmarks) ------------------------------------
+    @app.get('/api/jobs/kinds')
+    def job_kinds_catalog():
+        return job_queue.kind_catalog(kinds, job_ctx)
+
+    @app.get('/api/jobs')
+    def list_jobs():
+        return jobs.list()
+
+    @app.post('/api/jobs')
+    async def create_job(request: Request):
+        data = await body(request)
+        job = job_queue.create_job(jobs, kinds, job_ctx, data.get('kind'), data.get('params'), data.get('by'))
+        runner.submit()
+        return job
+
+    @app.get('/api/jobs/{job_id}')
+    def read_job(job_id: str):
+        return {'job': jobs.get(job_id), 'progress': jobs.progress(job_id), 'log': jobs.log_tail(job_id)}
+
+    @app.post('/api/jobs/{job_id}/cancel')
+    def cancel_job(job_id: str):
+        return jobs.cancel(job_id)
 
     # reviewed step timelines (truth) -------------------------------------------
     def truth_view(run_id):

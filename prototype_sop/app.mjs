@@ -34,7 +34,7 @@ const state={draft:structuredClone(originals['oil-tank'].recipeDraft||originals[
 const ctx=()=>({recipe:state.draft,binding:state.binding,primitives:PRIMITIVES,messages:state.messages,classes:state.classes,classesLoading:state.classesLoading,folds:state.folds,bindingTab:state.bindingTab});
 // Open/closed state of collapsible sections, kept across re-renders (toggle does not bubble, so capture it).
 document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.fold)state.folds.set(d.dataset.fold,d.open);},true);
-const MODES=['home','editor','objects','runs','replay','reuse'];
+const MODES=['home','editor','objects','runs','replay','reuse','jobs'];
 if(MODES.includes(location.hash.slice(1)))state.mode=location.hash.slice(1);
 const scene=()=>$('scene').value;
 const content=config=>{const {version,published,...rest}=config||{};return JSON.stringify(rest);};
@@ -62,11 +62,12 @@ function addAtom(atom,cardId=null){
   return created;
 }
 function moveCard(id,before){if(id===before)return;edit(()=>{const cards=state.draft.cards;const index=cards.findIndex(c=>c.id===id);if(index<0)return;const [card]=cards.splice(index,1);const dest=cards.findIndex(c=>c.id===before);cards.splice(dest<0?cards.length:dest,0,card);});}
-let runsModule=null;
+let runsModule=null,jobsModule=null;
 async function setMode(mode,options={}){
   state.mode=mode;$('more-menu').open=false;history.replaceState(null,'',`#${mode}`);
   render();renderHelp();
   if(mode==='runs'){runsModule??=await import('./replay.mjs');await runsModule.open({recipe:scene(),...options});}
+  if(mode==='jobs'){jobsModule??=await import('./jobs_page.mjs');await jobsModule.open();}
   if(mode==='objects')loadClasses();
 }
 async function loadClasses(){
@@ -108,6 +109,7 @@ const INTRO={home:['开始','第一次使用？按“看懂工艺 → 运行录�
   editor:['工序编排','虚线框是工序卡片，框里的节点是要核对的动作，连线表示先后。点节点，在右侧修改。'],
   objects:['对象与工位','把工艺里提到的物体（扳手、接头……）对应到检测模型的类别，并设定 A／B 等身份规则。'],
   runs:['运行与回放','用一段录像按工艺自动识别并判定；回放时查看每个工步的证据，证据不足时人工确认。'],
+  jobs:['后台任务','在本机后台训练模型、测模型推理速度；看进度、日志和输出，可以取消。'],
   replay:['规则试算','用合成事件检验工艺规则（前置、计次、返工），不涉及视频识别。'],
   reuse:['平台架构与复用','工艺、工位绑定、识别与判定如何分层，以及换工艺时哪些部分可以复用。']};
 // Step-by-step help for the current page (the “怎么用” drawer).
@@ -131,6 +133,10 @@ const HELP={
       '“身份规则”：同类物体有多个时（如接头 A／B）怎样区分，例如“离参照物近的为 A”。',
       '“默认参数与模型”：识别的默认参数，以及本工位使用的模型文件（只读）。'],
     tips:['换相机或换模型时只改这里，工艺本身不用动。','这里的改动同样要保存草稿、发布新版本。']},
+  jobs:{title:'后台任务怎么用',steps:['点“＋ 新建任务”，选任务种类：训练框检测模型、训练关键点模型或模型测速。',
+      '按提示选数据集、轮数、输入尺寸（测速则选模型和录像），填发起人后“加入队列”。任务一个接一个在后台执行，可以关掉页面。',
+      '左侧点任务看详情：进度条、每轮的 mAP 和损失曲线、测速结果、参数、输出文件和日志。排队中或进行中的任务可以取消。'],
+    tips:['只能选列表里的数据集、模型和录像，不能输入命令。','训练只会生成新权重，不会改动已发布的工位绑定；要用新模型，需在工位绑定里登记并发布。','数据集来自同一段录像时，训练指标只是开发诊断，不代表准确率。','本机只有 CPU：训练和录像运行同时进行会互相拖慢。服务重启时正在执行的任务记为失败。']},
   runs:{title:'运行与回放怎么用',steps:['点左上“＋ 新建运行”，选择录像、工艺版本、工位绑定和时间段，点“启动运行”。',
       '列表显示处理进度。首次处理一段录像要生成预览、提取画面信息，需要几分钟；之后复用缓存。',
       '完成后点运行记录：左边是视频和时间轴，右边是各工步节点。播放时节点变色：蓝＝进行中，绿＝已完成，橙＝需确认。',
