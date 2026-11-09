@@ -403,7 +403,7 @@ function renderTruthLanes(){
   const dirty=truthDirty(),next=(T.versions.at(-1)||0)+1,issue=problem(ed.rows,w);
   const status=T.truth?`真值 v${T.truth.version} · ${esc(T.truth.by)} · ${esc(T.truth.at.replace('T',' '))}`:'草稿：按本轮识别的完成时刻切分（含候选），需逐段核对';
   const totals=T.compare?.totals,pct=x=>x==null?'—':`${Math.round(x*100)}%`,sec=x=>x==null?'—':`${x.toFixed(1)} 秒`;
-  const compare=totals?`对照本轮识别（含候选，按已保存的 v${T.truth.version}）：真值完成 ${totals.truth} 次${totals.truth>totals.truthVisible?`（看不清 ${totals.truth-totals.truthVisible}）`:''} · 识别 ${totals.detected} 次 · 命中 ${totals.matched} · 召回 ${pct(totals.recall)} · 精确 ${pct(totals.precision)} · 完成时刻误差中位 ${sec(totals.medianError_s)}、最大 ${sec(totals.maxError_s)}${T.trainingLineage.length?' · <span class="warn-text">训练回看录像，仅开发诊断</span>':''}${S.sameAsDraft?' · <span class="warn-text">真值与本轮识别起草的结果完全相同，还未修正，对照没有意义</span>':''}`
+  const compare=totals?`对照本轮识别（含候选，按已保存的 v${T.truth.version}）：真值完成 ${totals.truth} 次${totals.truth>totals.truthVisible?`（看不清 ${totals.truth-totals.truthVisible}）`:''} · 识别 ${totals.detected} 次 · 命中 ${totals.matched} · 召回 ${pct(totals.recall)} · 精确 ${pct(totals.precision)} · 完成时刻误差中位 ${sec(totals.medianError_s)}、最大 ${sec(totals.maxError_s)}${totals.reviewRate!=null?` · 命中中需复核 ${pct(totals.reviewRate)}`:''}${totals.unavailableRate!=null?` · 无识别配置 ${pct(totals.unavailableRate)}`:''}${totals.falseAlarms!=null?` · 误报 ${totals.falseAlarms}`:''}${T.trainingLineage.length?' · <span class="warn-text">训练回看录像，仅开发诊断</span>':''}${S.sameAsDraft?' · <span class="warn-text">真值与本轮识别起草的结果完全相同，还未修正，对照没有意义</span>':''}`
     :'保存后显示与本轮识别的对照：识别出的完成时刻落在真值这一段内（或晚不超过 1 秒）算命中。';
   let editor;
   if(selected){
@@ -584,13 +584,14 @@ function renderDetail(){
       ${node.targets.length>1?`<label>目标<select id="cf-target" required><option value="">请选择</option>${node.targets.map(x=>`<option value="${esc(x)}" ${(pre?.target||node.target)===x?'selected':''}>${esc(tname(x))}</option>`).join('')}</select></label>`
         :`<p class="secondary">目标：${esc(tname(node.targets[0]))}</p>`}
       <div class="radios"><label class="inline"><input type="radio" name="cf-done" value="yes" checked> 已完成</label><label class="inline"><input type="radio" name="cf-done" value="no"> 确认未做</label></div>
+      ${J.causes?`<label>为什么需要人工确认<select id="cf-cause"><option value="">不说明</option>${Object.entries(J.causes).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select></label>`:''}
       <div class="field-row"><label>确认人<input id="cf-by" value="${esc(remember.get('sop-confirm-by'))}" required></label>
         <label>备注<input id="cf-note"></label></div>
       <button class="primary" type="submit">提交确认</button><small>暂无账号，确认人为自填姓名；确认只追加，撤销另记一条。默认时间段为当前播放时间前后 2 秒。</small>
       <p id="cf-error" class="form-error" role="alert"></p></form>`,
     records:confirms.length?`<div class="field-row"><label>撤销人<input id="rv-by" value="${esc(remember.get('sop-confirm-by'))}"></label><label>撤销原因<input id="rv-reason"></label></div>
       ${confirms.map(c=>`<div class="confirm-row ${revoked.has(c.n)?'revoked':''}">
-      <span>#${c.n} ${fmt(c.start_s)}～${fmt(c.end_s)} · ${c.completed?'已完成':'确认未做'}${c.target?` · ${esc(tname(c.target))}`:''} · ${esc(c.by)} · ${esc(c.at)}${c.note?` · ${esc(c.note)}`:''}</span>
+      <span>#${c.n} ${fmt(c.start_s)}～${fmt(c.end_s)} · ${c.completed?'已完成':'确认未做'}${c.target?` · ${esc(tname(c.target))}`:''}${c.cause?` · 原因：${esc(J.causes?.[c.cause]||c.cause)}`:''} · ${esc(c.by)} · ${esc(c.at)}${c.note?` · ${esc(c.note)}`:''}</span>
       ${revoked.has(c.n)?`<em>已撤销（${esc(J.confirmations.find(r=>r.type==='revoke'&&r.revokes===c.n).by)}）</em>`:`<button class="small-button" data-revoke="${c.n}">撤销</button>`}</div>`).join('')}
       <p id="rv-error" class="form-error" role="alert"></p>`:'<p class="secondary">该工步还没有人工确认记录。</p>'};
   const el=$('rv-detail');el.hidden=false;
@@ -617,7 +618,7 @@ function renderDetail(){
     const by=$('cf-by').value.trim();remember.set('sop-confirm-by',by);
     try{const result=await api(`/api/runs/${run.id}/confirmations`,{check:node.check,target:$('cf-target')?.value||null,
         start_s:Number($('cf-start').value),end_s:Number($('cf-end').value),completed:el.querySelector('[name=cf-done]:checked').value==='yes',
-        by,note:$('cf-note').value});
+        by,note:$('cf-note').value,cause:$('cf-cause')?.value||null});
       S.prefill=null;S.detailTab='records';applyJudgment(result.judgment);}
     catch(error){$('cf-error').textContent=error.message;}
   };

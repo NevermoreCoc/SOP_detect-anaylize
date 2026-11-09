@@ -102,6 +102,16 @@ class CompareTests(unittest.TestCase):
         self.assertAlmostEqual(totals['precision'], 2 / 3)
         self.assertEqual((totals['medianError_s'], totals['maxError_s']), (0.5, 0.5))
 
+    def test_review_unavailable_and_false_alarm_rates(self):
+        truth = normalize([seg('dip', 0, 10), seg('dip', 10, 20), seg('inspect', 20, 30), seg('idle', 30, 100)])
+        result = compare(truth, [obs('a', 'dip', 8, 10, status='accepted'), obs('b', 'dip', 18, 20),
+                                 obs('c', 'dip', 50, 51)], WINDOW, recognizable={'dip'})
+        self.assertEqual((result['perCheck']['dip']['needsReview'], result['perCheck']['inspect']['unavailable']), (1, 1))
+        totals = result['totals']
+        self.assertEqual((totals['reviewRate'], totals['falseAlarms']), (0.5, 1), 'one of two matches is only a candidate')
+        self.assertAlmostEqual(totals['unavailableRate'], 1 / 3, msg='the inspection has no recognition at all')
+        self.assertIsNone(compare(truth, [], WINDOW)['totals']['unavailableRate'], 'unknown without the recognizable set')
+
     def test_too_late_or_before_the_segment_is_not_a_match(self):
         truth = normalize([seg('idle', 0, 10), seg('dip', 10, 20), seg('idle', 20, 100)])
         late = compare(truth, [obs('a', 'dip', 19, 21.5)], WINDOW)['perCheck']['dip']

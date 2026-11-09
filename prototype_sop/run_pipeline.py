@@ -22,6 +22,10 @@ from sop_run_view import EPS, banner_segments, build_run, crop_box, final_summar
 from video_registry import REGISTRY, file_sha256, find, source_for, training_lineage, video_file
 
 ATOMS_PATH = ROOT / 'config/atoms/library.v1.json'
+# Why a confirmation was needed (after Ultralytics' advice to classify operator corrections), so
+# reviews show whether to fix the model, the rule, the mapping or the camera, or whether the assembly was wrong.
+CAUSES = {'confirmOnly': '识别没错，只是确认', 'model': '模型认错或漏认', 'rule': '识别规则不合适',
+          'mapping': '对象或位置对应错', 'camera': '画面问题（遮挡、模糊、出画）', 'assembly': '装配确实有问题'}
 DECISIONS = {'accepted', 'extra', 'duplicate', 'rework', 'wrong_order', 'review', 'candidate', 'unmatched',
              'unbound_target', 'observed', 'rejected', 'outside'}
 
@@ -312,7 +316,7 @@ def rejudge(store, run_id):
                          for o in view['observations']],
         'timeline': timeline(view), 'segments': banner_segments(view),
         'issues': summary['issues'], 'rework': summary['rework'], 'uncertain': summary['uncertain'],
-        'confirmations': records, 'targetNames': view['targetNames'], 'window': run['window']}
+        'confirmations': records, 'causes': CAUSES, 'targetNames': view['targetNames'], 'window': run['window']}
     write_json(folder / 'judgment.json', judgment)
     store.update_run(run_id, result={'status': summary['status'],
                                      'done': sum(n['state'] == 'done' for n in summary['nodes']),
@@ -340,7 +344,7 @@ def execute(store, run_id, extractor=extract):
         raise
 
 
-def add_confirmation(store, run_id, check_id, start_s, end_s, completed, by, target=None, note=''):
+def add_confirmation(store, run_id, check_id, start_s, end_s, completed, by, target=None, note='', cause=None):
     run = store.read_run(run_id)
     if run.get('shadow'):
         raise ValueError('影子运行只用于版本对比，不能人工确认')
@@ -361,9 +365,12 @@ def add_confirmation(store, run_id, check_id, start_s, end_s, completed, by, tar
         raise ValueError('确认的时间段须在本轮时间窗内，且开始早于结束')
     if type(completed) is not bool or not str(by).strip():
         raise ValueError('需要填写结论与确认人')
+    if cause is not None and cause not in CAUSES:
+        raise ValueError(f'原因须是：{"、".join(CAUSES.values())}')
     record = store.append_confirmation(run_id, {'type': 'confirm', 'check': check_id, 'target': target,
                                                 'start_s': start_s, 'end_s': end_s, 'completed': completed,
-                                                'by': str(by).strip(), 'note': note})
+                                                'by': str(by).strip(), 'note': note}
+                                       | ({'cause': cause} if cause else {}))
     return record, rejudge(store, run_id)
 
 

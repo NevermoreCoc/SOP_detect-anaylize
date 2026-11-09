@@ -137,6 +137,17 @@ class PlatformRunTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '已撤销'):
             run_pipeline.revoke_confirmation(self.store, run_id, 1, '李四')
 
+    def test_a_confirmation_can_say_why_it_was_needed(self):
+        run_id, _ = self.execute()
+        record, judgment = run_pipeline.add_confirmation(self.store, run_id, 'inspect-body', 0.2, 0.8, True, '张三',
+                                                         cause='camera')
+        self.assertEqual(record['cause'], 'camera')
+        self.assertEqual(judgment['causes']['camera'], '画面问题（遮挡、模糊、出画）', 'the page reads the choices from here')
+        record, _ = run_pipeline.add_confirmation(self.store, run_id, 'inspect-body', 0.2, 0.8, True, '张三')
+        self.assertNotIn('cause', record, 'optional')
+        with self.assertRaisesRegex(ValueError, '原因须是'):
+            run_pipeline.add_confirmation(self.store, run_id, 'inspect-body', 0.2, 0.8, True, '张三', cause='luck')
+
     def test_confirmed_step_with_unmet_prerequisite_shows_review(self):
         run_id, _ = self.execute()
         # Indicator mark is manual-only; confirmed, but its tightening prerequisite has no evidence.

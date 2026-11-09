@@ -293,7 +293,7 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
         data = await body(request)
         record, judgment = run_pipeline.add_confirmation(
             store, run_id, data.get('check'), data.get('start_s'), data.get('end_s'), data.get('completed'),
-            data.get('by', ''), data.get('target') or None, data.get('note', ''))
+            data.get('by', ''), data.get('target') or None, data.get('note', ''), data.get('cause') or None)
         return {'record': record, 'judgment': judgment}
 
     @app.post('/api/runs/{run_id}/confirmations/{n}/revoke')
@@ -458,7 +458,9 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
         return {'checks': truth_timeline.check_targets(run['recipe'], run['binding']), 'window': window,
                 'truth': latest, 'versions': truth.versions(sha, run['recipe']['id']),
                 'draft': truth_timeline.draft_from_observations(judgment['observations'], window),
-                'compare': truth_timeline.compare(latest['rows'], recognized, window) if latest else None,
+                'compare': truth_timeline.compare(latest['rows'], recognized, window, recognizable={
+                    c['id'] for card in run['recipe']['cards'] for c in card['checks'] if c.get('recognition')})
+                if latest else None,
                 'trainingLineage': run.get('trainingLineage', [])}
 
     @app.get('/api/runs/{run_id}/truth')

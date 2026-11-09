@@ -161,7 +161,7 @@ def _median(values):
     return values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
 
 
-def compare(rows, observations, window, grace=GRACE_S):
+def compare(rows, observations, window, grace=GRACE_S, recognizable=None):
     """Recognized completions against the truth timeline inside a window.
 
     A recognized completion matches a true step segment of the same check
@@ -171,6 +171,12 @@ def compare(rows, observations, window, grace=GRACE_S):
     candidates included: this scores recognition, not the kernel's verdict.
     True completions marked occluded that nothing matched are reported
     apart from misses.
+
+    Operational rates (after Ultralytics' per-requirement release metrics):
+    needsReview counts matches whose evidence is not accepted, so a person
+    still has to confirm; with ``recognizable`` (ids of checks that have a
+    recognition config), unavailable counts true completions of checks that
+    recognition cannot see at all.
     """
     steps = [r for r in rows if r['check'] not in RESERVED
              and window['start_s'] + EPS < r['end_s'] <= window['end_s'] + EPS]
@@ -206,6 +212,9 @@ def compare(rows, observations, window, grace=GRACE_S):
             'errors_s': [e for _, _, e in mine],
             'medianError_s': _median(errors),
             'maxError_s': max(errors, default=None),
+            'needsReview': sum(1 for _, c, _ in mine if c['status'] != 'accepted'),
+            'unavailable': sum(r['check'] == check for r in steps)
+                if recognizable is not None and check not in recognizable else 0,
         }
     visible = [r for r in steps if not r['occluded']]
     matched_visible = sum(1 for r, _, _ in matches if not r['occluded'])
@@ -215,7 +224,11 @@ def compare(rows, observations, window, grace=GRACE_S):
                        'matched': len(matches), 'matchedVisible': matched_visible,
                        'recall': matched_visible / len(visible) if visible else None,
                        'precision': len(matches) / len(detected) if detected else None,
-                       'medianError_s': _median(errors), 'maxError_s': max(errors, default=None)}}
+                       'medianError_s': _median(errors), 'maxError_s': max(errors, default=None),
+                       'falseAlarms': len(detected) - len(matches),
+                       'reviewRate': sum(c['needsReview'] for c in per_check.values()) / len(matches) if matches else None,
+                       'unavailableRate': (sum(c['unavailable'] for c in per_check.values()) / len(steps)
+                                           if steps and recognizable is not None else None)}}
 
 
 def _outside(rows, window):

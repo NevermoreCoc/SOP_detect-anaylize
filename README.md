@@ -263,6 +263,41 @@
 - 实测（沙盒，2026-11-09）：把“4a 紧固接头”的允许连续未知帧从 10 改为 30。各检查项结论和 1960 帧的逐帧条件都不变，只有一段识别片段从 240.7–240.9 秒延长到 240.7–244.5 秒（原来被未知帧截断），与这项参数只影响片段切分相符。
 - 测试：`tests/test_regression.py`（对比、影子运行、复用、失败后重试、用途规则）、`prototype_sop/test/compare_model.test.mjs`。
 
+## 识别与判定改进（2026-11-09，优化项批次 1）
+
+原则：新机制默认都不开启（或默认值就是原来的行为），已发布配置的判定不变。参考录像 150–346 秒的 36 个识别片段、原运行的结论、节点状态和 12 条问题均已核对一致。要不要在某个检查项上开启，先在草稿里改，用“回归对比”看清变化，再决定是否发布。
+
+- **去抖与遮挡（R1、R2、R4）**：识别配置可选 `exitDebounceFrames`、`voteFrames`、`holdOccludedFrames`，三项都可在工位绑定 `recognitionDefaults` 里设默认值。
+  - `exitDebounceFrames`：离开帧数，不填与进入帧数相同。
+  - `voteFrames`：先在最近 N 帧里多数表决，再去抖；须为奇数。只用过去的帧，起止时刻会晚约半个窗口。
+  - `holdOccludedFrames`：某帧判断不出，但有手正处在物体上次出现的位置时，视为被挡，沿用上次判断，最多保持这么多帧；什么都没看到时仍为未知。
+  - 参考录像上全部检查项都打开时的影响：离开 5 帧会把断开的片段接起来（如紧固接头 3 段合为 248.7–252.4 秒）；投票 5 帧、被挡保持 10 帧都会多出片段（如“1、2a 安装接头”从 0 段变为 3 段）。没有真值，判断不了这些新片段对不对，所以没有在已发布配置里打开。
+- **手部事实（F1、F2、F3）**：`hand_facts` 增加握紧程度 `finger_curl`（取自 MacTian/AI-SOP `backend/inference/gesture_classifier.py`，`50df67b`）和手形校验 `hand_pose_problem`（取自 VisionInspectionSystem `MediaPipeHandDetector.cs` 的 `ValidateHandPose`，`c3121fe`）。
+  - “手拿着”可加 `minCurl`：手指弯到这个程度才算握住。
+  - 新条件 `handMotion`：物体旁的手相对物体在动，可要求来回；物体跟着手一起转不算。
+  - 工位默认值 `handPoseFilter`：丢弃不像手的检测。参考录像 2840 次手部检测中有 6 次被判为不像手，抽查都是真手（握拳、手背），没有人脸，所以默认不开。
+- **状态变化（R3）**：新条件 `pickedUp`（现在拿着，且往回若干帧内看到它没被拿着）和 `putDown`（反过来），依据 Wang 等（IJAMT 2026）“有→无、无→有”的定义。各帧串成链，供回看前面的帧（`recognition_primitives.link`）。
+- **判定输出（K5、K6）**：
+  - 内核 `merge_repeats`：同一工步、同一位置、同一缺失前置的多次提前操作合为一条问题，带次数和时间范围，借鉴 EricPomerantz/SOP 的 `_Streak`。
+  - 内核 `next_steps`：列出前置已完成、尚未完成的工步，以及可以做的位置。回放快照带上它，节点卡片标“可做”。
+- **身份稳定性分析（R8）**：`identity_stability.py` 按检测框重叠把接头串成轨迹，统计“离指示器近的为 A”能定出身份的比例，以及同一零件身份翻转的次数，只出报告。
+  - 参考录像：看到接头的 1474 帧中只有 157 帧（10.7%）能定身份，翻转 3 次，集中在 302–307 秒。
+  - 报告在 `outputs/identity_stability_20261109/`，可作为组②（目标身份）的依据。
+- **评测指标（E3）**：真值对照增加两个比例和一个计数，显示在回放页的真值摘要里。
+  - 命中中需复核：识别命中了，但证据等级不是已验收；
+  - 无识别配置：工步根本没有配置识别；
+  - 误报数。
+- **纠正原因（P7）**：人工确认时可以选原因，记在确认记录里，选项由服务给出（`run_pipeline.CAUSES`）。可选原因：
+  - 识别没错，只是确认；
+  - 模型认错或漏认；
+  - 识别规则不合适；
+  - 对象或位置对应错；
+  - 画面问题；
+  - 装配确实有问题。
+- 编辑页：新条件和新参数都有表单和“?”说明。
+- 测试：新增用例分布在 `tests/test_recognition_primitives.py`、`test_recognition_engine.py`、`test_hand_facts.py`、`test_sop_kernel.py`、`test_identity_stability.py`、`test_truth_timeline.py`、`test_platform_runs.py`。
+
+## YOLO11n小样本试训
 
 已完成首轮零件／工具模型试训：3张图片、27个框、13类对象，CPU训练60轮，保留YOLO11n预训练骨干的前10层。报告在 `outputs/detector_trial_20261013_02/report.md`，试训权重在同目录的 `fit/weights/last.pt`。第一次尝试因进度回调格式不兼容在第1轮后中断，保留在 `outputs/detector_trial_20261013_01`。
 
