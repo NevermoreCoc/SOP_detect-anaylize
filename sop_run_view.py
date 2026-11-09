@@ -162,7 +162,8 @@ def timeline(run):
     for t in times:
         evaluation = judge(run, t)
         snapshots.append({'t': t, 'states': node_states(run, evaluation, t, include_active=False),
-                          'reasons': [evaluation['step_status'][n['check']]['reasons'] for n in run['nodes']]})
+                          'reasons': [evaluation['step_status'][n['check']]['reasons'] for n in run['nodes']],
+                          'next': [{'check': n['label'], 'targets': n['targets']} for n in evaluation.get('next_steps', [])]})
     return snapshots
 
 

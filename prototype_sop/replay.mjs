@@ -259,7 +259,7 @@ function update(force){
   const t=now(),J=S.detail.judgment,snap=snapshotAt(t);
   const states=J.nodes.map((_,i)=>nodeState(i,t,snap));
   const thumbs=J.nodes.map((_,i)=>thumbOf(i,t)?.id||'');
-  const signature=JSON.stringify([states,thumbs,S.node]);
+  const signature=JSON.stringify([states,thumbs,S.node,snap.next]);
   if(force===true||signature!==S.shown){S.shown=signature;renderNodes(states,thumbs,snap);}
   const segment=segmentAt(t);
   $('rv-banner').innerHTML=segment?`<strong>${esc(segment.text)}</strong><span class="badge ${esc(segment.evidence)}">${esc(EVIDENCE[segment.evidence]||segment.evidence)}</span>`:`<strong class="idle">—</strong>`;
@@ -283,8 +283,10 @@ function renderNodes(states,thumbs,snap){
     const [label,tone]=STATE[states[i]]||[states[i],'gray'];
     const thumb=thumbs[i]&&['done','candidate','manual','review'].includes(states[i]);
     const reason=states[i]==='review'&&snap.reasons[i].length?snap.reasons[i].at(-1).split('：').at(-1):HINT[states[i]]||'';
+    // Kernel's next steps: prerequisites done, not yet complete (only on nodes not already showing progress).
+    const next=['idle','unsupported','manual'].includes(states[i])&&(snap.next||[]).find(x=>x.check===n.check&&(!n.target||!x.targets.length||x.targets.includes(n.target)));
     return `<article class="node-card ${tone} ${S.node===i?'selected':''}" data-node="${i}" tabindex="0">
-      <div class="node-top"><span class="node-index">${i+1}</span><strong>${esc(n.name)}</strong><span class="state ${tone}">${esc(label)}</span></div>
+      <div class="node-top"><span class="node-index">${i+1}</span><strong>${esc(n.name)}</strong><span class="state ${tone}">${esc(label)}</span>${next?'<span class="tag next" title="前置已完成，可以做了">可做</span>':''}</div>
       ${thumb?`<div class="node-thumb"><img alt="${esc(n.name)} 关键帧" src="/api/runs/${esc(S.id)}/keyframes/${esc(thumbs[i])}.jpg"><span>${fmt(S.obs[thumbs[i]].start_s)}</span></div>`
         :`<div class="node-thumb empty-thumb">${esc(reason)}</div>`}</article>`;}).join('');
 }

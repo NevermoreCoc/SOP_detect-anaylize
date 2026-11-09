@@ -305,6 +305,58 @@ def requirement_time(step, occurrences, target=None, before=None):
     return max(times)
 
 
+def merge_repeats(issues):
+    """One entry per continuing violation: repeated out-of-order attempts at the same step,
+    target and missing prerequisite become one issue with a count and the whole span.
+
+    After EricPomerantz/SOP sop/tracker.py `_Streak.fired` (commit 3f004fd): a
+    violation that goes on is reported once, not at every attempt.
+    """
+    out, seen = [], {}
+    for issue in issues:
+        if issue['type'] != 'wrong_order' or 'label' not in issue:
+            out.append(issue)
+            continue
+        key = (issue['label'], issue.get('target_id'), issue['message'])
+        if key not in seen:
+            seen[key] = {**issue, 'count': 1}
+            out.append(seen[key])
+            continue
+        first = seen[key]
+        first['count'] += 1
+        first['end_s'] = max(first['end_s'], issue['end_s'])
+    return out
+
+
+def next_steps(plan, results, valid):
+    """Unfinished steps whose prerequisites are complete, with the open targets each may act on now.
+
+    In strict order only the first unfinished step. Lets a page show what the
+    operator may do next (PREGO's anticipated step; EricPomerantz/SOP eligible_steps).
+    """
+    done = {r['label']: r for r in results}
+    out = []
+    for s in plan.steps:
+        result = done[s.key]
+        if result['completed']:
+            continue
+        open_targets = [t for t in s.coverage_targets if t not in result['observed_targets']]
+        if plan.order_mode == 'strict':
+            out.append({'label': s.key, 'action': s.name, 'targets': open_targets})
+            break
+        if plan.order_mode != 'dependencies':
+            continue
+        if any(done[k]['completed_at_s'] is None for p in s.prerequisites if p.scope != 'same_target' for k in p.parents):
+            continue
+        same = [plan.step(k) for p in s.prerequisites if p.scope == 'same_target' for k in p.parents]
+        ready = [t for t in open_targets
+                 if all(t not in parent.coverage_targets or requirement_time(parent, valid, t) is not None for parent in same)]
+        if same and open_targets and not ready:
+            continue
+        out.append({'label': s.key, 'action': s.name, 'targets': ready if same else open_targets})
+    return out
+
+
 def match_steps(plan, action, subject, target_options=()):
     """Steps an action could belong to; target options narrow it to steps bound to one of them."""
     found = [s for s in plan.steps if s.action == action and s.subject == subject]
@@ -616,11 +668,13 @@ def evaluate(plan, observations, source, start_s, end_s, closed=True, cycle_star
             status = 'unknown' if blocking_gaps else 'missing'
         step_status[s.key] = {'status': status, 'reasons': list(dict.fromkeys(step_review[s.key])),
                               'candidates': candidate_counts[s.key]}
+    issues = merge_repeats(issues)
     if not closed:
         status = 'RUNNING'
     else:
         status = 'INDETERMINATE' if uncertain else ('FAIL' if issues else 'PASS')
     return {
+        'next_steps': next_steps(plan, results, valid) if plan.has_requirements else [],
         'status': status, 'closed': closed, 'expected_order': expected, 'observed_order': observed,
         'missing_steps': missing, 'timeline': timeline, 'issues': issues, 'uncertain_intervals': uncertain,
         'tolerated_gaps': tolerated, 'rework': rework, 'order_mode': plan.order_mode,

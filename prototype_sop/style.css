@@ -354,3 +354,4 @@ pre{font-size:11px;background:#f6f8fc;padding:14px;border-radius:7px;max-height:
   .node-grid{grid-template-columns:1fr 1fr}.lanes-body{margin-left:90px}.lane{margin-left:-90px}.lane-name{width:90px}
   .run-head{flex-direction:column;align-items:flex-start}.result{text-align:left}.draft-actions{flex-wrap:wrap}
 }
+.tag.next{background:#eaf1ff;color:var(--blue);border-color:#c8d7f5;margin-left:4px}

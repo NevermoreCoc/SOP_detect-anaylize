@@ -34,6 +34,27 @@ class KernelTests(unittest.TestCase):
     def test_full_run_passes(self):
         self.assertEqual(self.run_plan(full_run())['status'], 'PASS')
 
+    def test_next_steps_follow_prerequisites_per_target(self):
+        result = self.run_plan([], closed=False)
+        self.assertEqual([(n['label'], n['targets']) for n in result['next_steps']], [(1, []), (2, ['A', 'B'])],
+                         'marking needs a tightened target first')
+        result = self.run_plan(full_run()[:2], closed=False)
+        self.assertEqual([(n['label'], n['targets']) for n in result['next_steps']], [(2, ['B']), (3, ['A'])],
+                         'A is tightened: A may be marked, B still needs tightening')
+        self.assertEqual(self.run_plan(full_run())['next_steps'], [], 'nothing left')
+
+    def test_repeated_wrong_order_attempts_are_one_issue(self):
+        idle = lambda a, b: obs(a, b, None)  # noqa: E731  (watched, nothing done: no unobserved gap)
+        early = [idle(0, .1), obs(.1, .2, 3, 'A'), idle(.2, .3), obs(.3, .4, 3, 'A'), idle(.4, .5), obs(.5, .6, 3, 'A'), idle(.6, .7)]
+        result = self.run_plan(early + [obs(0.7, 1, 1, units=2)], end=1)
+        wrong = [i for i in result['issues'] if i['type'] == 'wrong_order']
+        self.assertEqual(len(wrong), 1)
+        self.assertEqual((wrong[0]['count'], wrong[0]['start_s'], wrong[0]['end_s']), (3, 0.1, 0.6))
+        self.assertEqual(result['status'], 'FAIL', 'the verdict does not change')
+        other = self.run_plan([idle(0, .1), obs(.1, .2, 3, 'A'), idle(.2, .3), obs(.3, .4, 3, 'B'), idle(.4, .7),
+                               obs(0.7, 1, 1, units=2)], end=1)
+        self.assertEqual(len([i for i in other['issues'] if i['type'] == 'wrong_order']), 2, 'different targets stay apart')
+
     def test_same_lap_reported_by_two_sources_is_one_occurrence(self):
         events = [obs(0, 1, 1, units=1), obs(0.2, 0.9, 1, units=1, provider='rule')] + full_run()[1:]
         result = self.run_plan(events)
