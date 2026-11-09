@@ -210,7 +210,7 @@ export function bindingEditor(ctx){
     defaults:`<div class="field-row three"><label class="field"><span>握持距离（占物体框对角线）${q('maxGripDistanceRatio')}</span><input type="number" step="0.01" min="0" data-bind="default" data-param="maxGripDistanceRatio" value="${d.maxGripDistanceRatio??''}"></label>
       <label class="field"><span>去抖帧数${q('defaultDebounce')}</span><input type="number" step="1" min="1" data-bind="default" data-param="debounceFrames" value="${d.debounceFrames??''}"></label>
       <label class="field"><span>采样时钟${q('factsClock')}</span><select data-bind="default" data-param="factsClock">${detectors.map(m=>`<option value="${m}" ${m===d.factsClock?'selected':''}>${esc(m)}</option>`).join('')}</select></label></div>
-    ${fold('models',`模型（只读） <span class="fold-note">${Object.keys(binding.models||{}).length} 个 · 换模型需重新训练与登记</span>`,
+    ${fold('models',`模型（只读） <span class="fold-note">${Object.keys(binding.models||{}).length} 个 · 换模型：更多 → 模型</span>`,
     `<table class="objects"><thead><tr><th>模型</th><th>类型</th><th>权重</th><th>训练用过的录像</th></tr></thead><tbody>
     ${Object.entries(binding.models||{}).map(([m,spec])=>`<tr><td>${esc(m)}</td><td>${esc(spec.kind)}</td><td class="micro">${esc(spec.weights||spec.implementation||'')}${spec.sha256?`<br>${esc(spec.sha256.slice(0,12))}…`:''}</td><td>${(spec.trainedOnVideos||[]).length}</td></tr>`).join('')}</tbody></table>`,ctx.folds,false)}`};
   return `<section class="panel binding-panel"><div class="binding-head"><h2>对象与工位绑定</h2><span class="micro">工艺 ${esc(recipe.title)} · 工位绑定 ${esc(binding.id)} · ${esc(binding.station||'')}</span></div>

@@ -18,13 +18,14 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 from fastapi import FastAPI, HTTPException, Request  # noqa: E402
+from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 import sop_configs  # noqa: E402
 import video_registry  # noqa: E402
 from extract_video_facts import extract  # noqa: E402
-from prototype_sop import jobs as job_queue, platform_api, run_pipeline  # noqa: E402
+from prototype_sop import jobs as job_queue, model_registry, platform_api, run_pipeline  # noqa: E402
 from prototype_sop.config_publish import Drafts, publish  # noqa: E402
 from prototype_sop.platform_store import Store, read_jsonl  # noqa: E402
 from recognition_engine import load_primitives, recognition_errors  # noqa: E402
@@ -67,7 +68,8 @@ def model_classes(binding, model):
 
 
 def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs.CONFIG_ROOT, extractor=extract,
-               start_worker=True, vocabulary=model_classes, truth=None, job_kinds=None, job_cwd=None):
+               start_worker=True, vocabulary=model_classes, truth=None, job_kinds=None, job_cwd=None, models=None,
+               model_root=None):
     store = store or Store()
     truth = truth or TruthStore()
     worker = Worker(store, extractor)
@@ -77,6 +79,8 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
     job_ctx = {'root': job_queue.ROOT, 'registry': Path(registry), 'configs': Path(configs)}
     drafts = Drafts(store.root)
     vocab_cache = {}
+    models = models or model_registry.Models()
+    model_root = Path(model_root or job_queue.ROOT)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -297,6 +301,65 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
     @app.post('/api/jobs/{job_id}/cancel')
     def cancel_job(job_id: str):
         return jobs.cancel(job_id)
+
+    # model registry, trial run, putting a model into a binding draft -----------
+    def registered_videos():
+        return video_registry.load_registry(registry).get('videos', [])
+
+    def scanned(paths):
+        found = {m['path']: m for m in model_registry.scan(configs, model_root)}
+        if not isinstance(paths, list) or not paths or len(paths) > 2:
+            raise ValueError('请选择一到两个模型')
+        missing = [p for p in paths if p not in found or not found[p]['exists']]
+        if missing:
+            raise ValueError(f'不在模型列表里：{"、".join(map(str, missing))}')
+        return [found[p] for p in paths]
+
+    @app.get('/api/models')
+    def model_list():
+        return {'models': model_registry.scan(configs, model_root),
+                'videos': [{'sha256': v['sha256'], 'name': Path(v['path']).name, 'source': v['source']}
+                           for v in registered_videos()]}
+
+    @app.get('/api/models/classes')
+    async def model_class_names(path: str):
+        [model] = scanned([path])
+        return await run_in_threadpool(models.names, model_root / model['path'], model['sha256'])
+
+    @app.post('/api/models/trial')
+    async def model_trial(request: Request):
+        data = await body(request)
+        entries = scanned(data.get('weights'))
+        entry = next((v for v in registered_videos() if v['sha256'] == data.get('video')), None)
+        if entry is None:
+            raise ValueError('请选择已登记的录像')
+        conf = data.get('conf', 0.25)
+        if not isinstance(conf, (int, float)) or not 0.01 <= conf <= 0.95:
+            raise ValueError('置信度阈值须在 0.01～0.95')
+        t = data.get('t')
+        if t is not None and not isinstance(t, (int, float)):
+            raise ValueError('时刻须是秒数')
+        return await run_in_threadpool(model_registry.trial, models, entries, video_registry.video_file(entry, model_root), t, conf,
+                                     model_root)
+
+    @app.post('/api/models/registration')
+    async def model_registration(request: Request):
+        data = await body(request)
+        binding, slot = data.get('binding'), data.get('slot')
+        if not isinstance(binding, dict) or not isinstance(binding.get('models'), dict):
+            raise ValueError('需要工位绑定内容')
+        if slot not in binding['models']:
+            raise ValueError(f'工位绑定没有模型位置 {slot}')
+        [model] = scanned([data.get('weights')])
+        old = binding['models'][slot]
+        names = await run_in_threadpool(models.names, model_root / model['path'], model['sha256'])
+        old_file = model_root / str(old.get('weights', ''))
+        old_names = None
+        if old.get('kind') == 'keypoints' and old.get('weights') and old_file.is_file():
+            old_names = await run_in_threadpool(models.names, old_file, old.get('sha256') or model_registry.file_sha256(old_file))
+        spec, warnings = model_registry.registration(binding, slot, model, names, old_names, data.get('trainedOnVideos') or [],
+                                                     [v['sha256'] for v in registered_videos()], data.get('by', ''))
+        return {'slot': slot, 'spec': spec, 'names': names, 'warnings': warnings}
 
     # reviewed step timelines (truth) -------------------------------------------
     def truth_view(run_id):

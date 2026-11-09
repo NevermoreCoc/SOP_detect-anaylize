@@ -34,7 +34,7 @@ const state={draft:structuredClone(originals['oil-tank'].recipeDraft||originals[
 const ctx=()=>({recipe:state.draft,binding:state.binding,primitives:PRIMITIVES,messages:state.messages,classes:state.classes,classesLoading:state.classesLoading,folds:state.folds,bindingTab:state.bindingTab});
 // Open/closed state of collapsible sections, kept across re-renders (toggle does not bubble, so capture it).
 document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.fold)state.folds.set(d.dataset.fold,d.open);},true);
-const MODES=['home','editor','objects','runs','replay','reuse','jobs'];
+const MODES=['home','editor','objects','runs','replay','reuse','jobs','models'];
 if(MODES.includes(location.hash.slice(1)))state.mode=location.hash.slice(1);
 const scene=()=>$('scene').value;
 const content=config=>{const {version,published,...rest}=config||{};return JSON.stringify(rest);};
@@ -62,20 +62,26 @@ function addAtom(atom,cardId=null){
   return created;
 }
 function moveCard(id,before){if(id===before)return;edit(()=>{const cards=state.draft.cards;const index=cards.findIndex(c=>c.id===id);if(index<0)return;const [card]=cards.splice(index,1);const dest=cards.findIndex(c=>c.id===before);cards.splice(dest<0?cards.length:dest,0,card);});}
-let runsModule=null,jobsModule=null;
+let runsModule=null,jobsModule=null,modelsModule=null;
+const classWeights={};
 async function setMode(mode,options={}){
   state.mode=mode;$('more-menu').open=false;history.replaceState(null,'',`#${mode}`);
   render();renderHelp();
   if(mode==='runs'){runsModule??=await import('./replay.mjs');await runsModule.open({recipe:scene(),...options});}
   if(mode==='jobs'){jobsModule??=await import('./jobs_page.mjs');await jobsModule.open();}
+  if(mode==='models'){modelsModule??=await import('./models_page.mjs');await modelsModule.open({binding:()=>state.binding,published:()=>originals[scene()].binding,apply:applyModel,goto:m=>setMode(m)});}
   if(mode==='objects')loadClasses();
 }
+// A model from the registry page takes a slot of the binding draft; its class list comes with it.
+function applyModel(slot,spec,names){if(spec.kind==='detector'){state.classes[slot]=names;classWeights[slot]=spec.weights;}edit(()=>{state.binding.models[slot]=spec;});}
 async function loadClasses(){
-  // Class lists come from the published binding's model weights (models are not edited here).
-  const published=originals[scene()].binding,models=Object.entries(published.models||{}).filter(([m,s])=>s.kind==='detector'&&!state.classes[m]);
+  // Class lists come from the weights each detector slot of the draft names (a slot may hold a model put in from the registry page).
+  const published=originals[scene()].binding,models=Object.entries(state.binding.models||{}).filter(([m,s])=>s.kind==='detector'&&classWeights[m]!==s.weights);
   if(!models.length)return;
   state.classesLoading=true;renderObjects();
-  for(const [m] of models){try{state.classes[m]=await api(`/api/models/${published.id}/${published.version}/${m}/classes`);}catch(error){toast(`未能读取模型 ${m} 的类别表：${error.message}`);}}
+  for(const [m,s] of models){
+    const url=published.models?.[m]?.weights===s.weights?`/api/models/${published.id}/${published.version}/${m}/classes`:`/api/models/classes?path=${encodeURIComponent(s.weights)}`;
+    try{state.classes[m]=await api(url);classWeights[m]=s.weights;}catch(error){toast(`未能读取模型 ${m} 的类别表：${error.message}`);}}
   state.classesLoading=false;renderObjects();
 }
 async function validate(){
@@ -110,6 +116,7 @@ const INTRO={home:['开始','第一次使用？按“看懂工艺 → 运行录�
   objects:['对象与工位','把工艺里提到的物体（扳手、接头……）对应到检测模型的类别，并设定 A／B 等身份规则。'],
   runs:['运行与回放','用一段录像按工艺自动识别并判定；回放时查看每个工步的证据，证据不足时人工确认。'],
   jobs:['后台任务','在本机后台训练模型、测模型推理速度；看进度、日志和输出，可以取消。'],
+  models:['模型','训练出的每个模型：用什么数据训练、指标如何、用在哪里；在一帧画面上试跑对比，并放进工位绑定草稿。'],
   replay:['规则试算','用合成事件检验工艺规则（前置、计次、返工），不涉及视频识别。'],
   reuse:['平台架构与复用','工艺、工位绑定、识别与判定如何分层，以及换工艺时哪些部分可以复用。']};
 // Step-by-step help for the current page (the “怎么用” drawer).
@@ -131,12 +138,17 @@ const HELP={
   objects:{title:'对象与工位怎么用',steps:['“工艺对象”：识别配置里引用的逻辑物体，如扭力扳手、接头。可以改名称，删除未被引用的对象。',
       '“对象 → 检测类别”：为每个对象选择检测模型和类别。未映射的对象会让引用它的识别配置报错。',
       '“身份规则”：同类物体有多个时（如接头 A／B）怎样区分，例如“离参照物近的为 A”。',
-      '“默认参数与模型”：识别的默认参数，以及本工位使用的模型文件（只读）。'],
+      '“默认参数与模型”：识别的默认参数，以及本工位使用的模型文件（这里只读；替换在“更多 → 模型”）。'],
     tips:['换相机或换模型时只改这里，工艺本身不用动。','这里的改动同样要保存草稿、发布新版本。']},
+  models:{title:'模型页怎么用',steps:['左侧列出所有模型：上面是工位绑定在用的，下面是其他训练输出（含后台任务训练出的）。',
+      '点一个模型，看它用哪个数据集训练、训练了几轮、最好一轮的 mAP 和精确率／召回率，以及被哪些工位绑定版本使用。',
+      '“试跑”：选录像、时刻和置信度阈值，在这一帧上画出模型找到的框和关键点；“对比”可选另一个同类模型并排看，下方表格列出两者各类别数量的差别。',
+      '“放进工位绑定草稿”：选要替换的模型位置，勾选训练画面来自哪些录像，点按钮。只改当前工艺的工位绑定草稿，到顶部“发布新版本…”后新的运行才会使用。'],
+    tips:['类别不全的模型不能替换：工位绑定在用的类别，新模型必须都有；关键点模型的类别须与原来一致。','换模型后，用到它的检查项原来的验收记录不再适用，配置检查里会显示为未验收，需用新录像重新验收。','勾选的训练录像以后只能做训练回看，不会被当成验收录像。','试跑只看一帧；要看整段效果，发布后新建运行并在回放里核对。测推理速度用“后台任务 → 模型测速”。']},
   jobs:{title:'后台任务怎么用',steps:['点“＋ 新建任务”，选任务种类：训练框检测模型、训练关键点模型或模型测速。',
       '按提示选数据集、轮数、输入尺寸（测速则选模型和录像），填发起人后“加入队列”。任务一个接一个在后台执行，可以关掉页面。',
       '左侧点任务看详情：进度条、每轮的 mAP 和损失曲线、测速结果、参数、输出文件和日志。排队中或进行中的任务可以取消。'],
-    tips:['只能选列表里的数据集、模型和录像，不能输入命令。','训练只会生成新权重，不会改动已发布的工位绑定；要用新模型，需在工位绑定里登记并发布。','数据集来自同一段录像时，训练指标只是开发诊断，不代表准确率。','本机只有 CPU：训练和录像运行同时进行会互相拖慢。服务重启时正在执行的任务记为失败。']},
+    tips:['只能选列表里的数据集、模型和录像，不能输入命令。','训练只会生成新权重，不会改动已发布的工位绑定；要用新模型，到“更多 → 模型”放进工位绑定草稿并发布。','数据集来自同一段录像时，训练指标只是开发诊断，不代表准确率。','本机只有 CPU：训练和录像运行同时进行会互相拖慢。服务重启时正在执行的任务记为失败。']},
   runs:{title:'运行与回放怎么用',steps:['点左上“＋ 新建运行”，选择录像、工艺版本、工位绑定和时间段，点“启动运行”。',
       '列表显示处理进度。首次处理一段录像要生成预览、提取画面信息，需要几分钟；之后复用缓存。',
       '完成后点运行记录：左边是视频和时间轴，右边是各工步节点。播放时节点变色：蓝＝进行中，绿＝已完成，橙＝需确认。',
@@ -455,7 +467,7 @@ $('scene').onchange=async()=>{
   // Finish saving the scene being left before loading the next one.
   if(draftStatus().unsaved||autosave.saving){while(autosave.saving)await new Promise(r=>setTimeout(r,100));await runAutosave();}
   if(autosave.error&&!window.confirm(`当前工艺的草稿未能保存（${autosave.error}），切换会丢失这些改动，确定吗？`)){$('scene').value=loadedScene;return;}
-  loadScene($('scene').value);state.classes={};state.run=null;state.result=null;state.queue=[];state.cursor=0;render();
+  loadScene($('scene').value);state.classes={};for(const k in classWeights)delete classWeights[k];state.run=null;state.result=null;state.queue=[];state.cursor=0;render();
   if(state.mode==='objects')loadClasses();if(state.mode==='runs')runsModule?.open({recipe:scene()});};
 $('reset').onclick=()=>{if(window.confirm('恢复为已发布版本会清除当前草稿（草稿会自动保存，无法再单独保留），确定吗？'))discardDraft(true);};
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{state.view=b.dataset.view;renderFlow();});

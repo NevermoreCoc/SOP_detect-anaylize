@@ -20,7 +20,8 @@ WARMUP = 5
 
 
 def sample_frames(video, count, start_s=0.0, end_s=None):
-    """`count` frames evenly spread over [start_s, end_s) of the video, read in order."""
+    """`count` frames evenly spread over [start_s, end_s) of the video, read in order from the start
+    (seeking in the HEVC recordings lands on the wrong frame)."""
     import cv2
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
@@ -33,7 +34,6 @@ def sample_frames(video, count, start_s=0.0, end_s=None):
     times = [start_s + (end_s - start_s) * (k + 0.5) / count for k in range(count)]
     frames, k = [], 0
     try:
-        cap.set(cv2.CAP_PROP_POS_MSEC, start_s * 1000)
         while k < len(times) and cap.grab():
             t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
             if t + 1e-6 < times[k]:
