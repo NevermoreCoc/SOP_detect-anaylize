@@ -192,6 +192,7 @@ def registration(binding, slot, model, names, old_names=None, trained_on=(), kno
 
     names: class names read from the new weights; old_names: from the slot's
     current weights (keypoint models must keep the same classes in the same order).
+    known_videos: registered fingerprints, or {fingerprint: purpose}; a test recording cannot be a training source.
     Returns (spec, warnings).
     """
     old = (binding.get('models') or {}).get(slot)
@@ -215,9 +216,12 @@ def registration(binding, slot, model, names, old_names=None, trained_on=(), kno
     trained_on = list(dict.fromkeys(trained_on))
     if not trained_on:
         raise ValueError('请选择训练画面来自哪些录像（这些录像以后只能做训练回看，不能当验收）')
-    unknown = [v for v in trained_on if v not in known_videos]
+    purposes = known_videos if isinstance(known_videos, dict) else dict.fromkeys(known_videos)
+    unknown = [v for v in trained_on if v not in purposes]
     if unknown:
         raise ValueError('训练录像须是已登记的录像')
+    if any(purposes[v] == 'test' for v in trained_on):
+        raise ValueError('测试录像不能作为训练来源；若确实用它训练过，请先把它的用途改为训练')
     info = model.get('training') or {}
     spec = {**old, 'weights': model['path'], 'sha256': model['sha256'], 'trainedOnVideos': trained_on,
             'trainedOnNote': f'{info.get("dataset") or "数据集未知"}' + (f'（{info["validationNote"]}）' if info.get('validationNote') else ''),

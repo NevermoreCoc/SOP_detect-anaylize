@@ -119,6 +119,9 @@ class RegistrationTests(Fixture):
             self.register('parts', self.new, ['wrench', 'pen'], trained=[])
         with self.assertRaisesRegex(ValueError, '已登记'):
             self.register('parts', self.new, ['wrench', 'pen'], trained=['v9'])
+        with self.assertRaisesRegex(ValueError, '测试录像不能作为训练来源'):
+            reg.registration(self.binding, 'parts', self.entry(self.new), ['wrench', 'pen'], None, ['v2'],
+                             {'v1': 'training', 'v2': 'test'})
         with self.assertRaisesRegex(ValueError, '不是用权重文件'):
             self.register('hands', self.new, [])
         with self.assertRaisesRegex(ValueError, '没有模型位置'):

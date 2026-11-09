@@ -25,10 +25,11 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 import sop_configs  # noqa: E402
 import video_registry  # noqa: E402
 from extract_video_facts import extract  # noqa: E402
-from prototype_sop import jobs as job_queue, model_registry, platform_api, run_pipeline  # noqa: E402
+from prototype_sop import jobs as job_queue, model_registry, platform_api, regression, run_pipeline  # noqa: E402
 from prototype_sop.config_publish import Drafts, publish  # noqa: E402
 from prototype_sop.platform_store import Store, read_jsonl  # noqa: E402
 from recognition_engine import load_primitives, recognition_errors  # noqa: E402
+from evaluate_recognition import DEFAULT_LINEAGE, lineage_fingerprints  # noqa: E402
 import truth_timeline  # noqa: E402
 from truth_timeline import TruthStore  # noqa: E402
 
@@ -67,9 +68,15 @@ def model_classes(binding, model):
     return list(YOLO(str(sop_configs.ROOT / spec['weights'])).names.values())
 
 
+def default_lineage_files():
+    """Dataset and annotation records that name the recordings they were built from."""
+    import glob
+    return [p for pattern in DEFAULT_LINEAGE for p in sorted(glob.glob(str(sop_configs.ROOT / pattern), recursive=True))]
+
+
 def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs.CONFIG_ROOT, extractor=extract,
                start_worker=True, vocabulary=model_classes, truth=None, job_kinds=None, job_cwd=None, models=None,
-               model_root=None):
+               model_root=None, lineage_files=default_lineage_files, regression_set=regression.SET_PATH):
     store = store or Store()
     truth = truth or TruthStore()
     worker = Worker(store, extractor)
@@ -78,6 +85,7 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
     runner = job_queue.JobRunner(jobs, job_cwd or job_queue.ROOT)
     job_ctx = {'root': job_queue.ROOT, 'registry': Path(registry), 'configs': Path(configs)}
     drafts = Drafts(store.root)
+    regressions = regression.Regressions(store.root)
     vocab_cache = {}
     models = models or model_registry.Models()
     model_root = Path(model_root or job_queue.ROOT)
@@ -209,7 +217,23 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
         if data.get('source') not in sources:
             raise ValueError(f'来源须是已发布工位绑定中的相机：{sorted(sources)}')
         return video_registry.register(data.get('path', ''), data['source'], data.get('by', ''), data.get('note', ''),
-                                       registry)
+                                       registry, purpose=data.get('purpose'),
+                                       lineage=used_for_training() if data.get('purpose') == 'test' else ())
+
+    @app.post('/api/videos/{sha}/purpose')
+    async def video_purpose(sha: str, request: Request):
+        data = await body(request)
+        return video_registry.set_purpose(sha, data.get('purpose'), data.get('by', ''),
+                                          used_for_training() if data.get('purpose') == 'test' else (), registry)
+
+    def used_for_training():
+        """Fingerprints that fed training or tuning: published bindings' model lineage and dataset records."""
+        bindings = [sop_configs.load('bindings', b['id'], v, configs) for b in sop_configs.catalog(configs)['bindings']
+                    for v in b['versions']]
+        found = video_registry.binding_lineage(bindings)
+        if lineage_files:
+            found |= set(lineage_fingerprints([Path(p) for p in lineage_files()])[0])
+        return found
 
     # runs ---------------------------------------------------------------------
     @app.post('/api/runs')
@@ -302,6 +326,65 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
     def cancel_job(job_id: str):
         return jobs.cancel(job_id)
 
+    # regression comparison: published configs vs a candidate on the regression set ------
+    def queue_case_run(recipe, binding, shadow, case):
+        args = (store, recipe, binding, case['videoSha256'], case['start_s'], case['end_s'], [],
+                case.get('cycleStartObserved', True), case.get('intervalS', 0.1), registry)
+        run = run_pipeline.queue_run(*args, shadow=shadow) if shadow else run_pipeline.queue_run(*args)
+        worker.submit(run['id'])
+        return run
+
+    def latest(kind, config_id):
+        return sop_configs.load(kind, config_id, None, configs)
+
+    @app.get('/api/regression/set')
+    def regression_cases(recipe: str):
+        return regression.cases_for(regression.load_set(regression_set), recipe)
+
+    @app.get('/api/regressions')
+    def regression_list():
+        out = []
+        for record in regressions.list():
+            result = regression.report(regressions, store, record['id'], run_pipeline.recognition_judgment)
+            out.append({k: record[k] for k in ('id', 'createdAt', 'by', 'recipeId', 'baseline', 'candidate')}
+                       | {'finished': result['finished'], 'summary': regression.summary_line(result)})
+        return out
+
+    @app.post('/api/regressions')
+    async def regression_start(request: Request):
+        data = await body(request)
+        recipe_id = data.get('recipeId')
+        cases = regression.cases_for(regression.load_set(regression_set), recipe_id)
+        binding_id = data.get('bindingId') or cases[0]['bindingId']
+        base_recipe, base_binding = latest('recipes', recipe_id), latest('bindings', binding_id)
+        base_label = f"已发布 工艺 v{base_recipe['version']} · 工位绑定 v{base_binding['version']}"
+        candidate = data.get('candidate')
+        if candidate == 'draft':
+            has = {kind: drafts.exists(kind, cid) for kind, cid in (('recipes', recipe_id), ('bindings', binding_id))}
+            if not any(has.values()):
+                raise ValueError('当前工艺和工位绑定都没有草稿，没有可对比的改动')
+            cand_recipe = drafts.load('recipes', recipe_id) if has['recipes'] else base_recipe
+            cand_binding = drafts.load('bindings', binding_id) if has['bindings'] else base_binding
+            changed = '、'.join(n for n, k in (('工艺', 'recipes'), ('工位绑定', 'bindings')) if has[k])
+            label, is_draft = f"草稿（{changed}有改动，基于{base_label[3:]}）", True
+        elif isinstance(candidate, dict):
+            cand_recipe = sop_configs.load('recipes', recipe_id, int(candidate['recipeVersion']), configs)
+            cand_binding = sop_configs.load('bindings', binding_id, int(candidate['bindingVersion']), configs)
+            label, is_draft = f"工艺 v{cand_recipe['version']} · 工位绑定 v{cand_binding['version']}", False
+        else:
+            raise ValueError('候选须是草稿，或指定工艺与工位绑定的版本')
+        return regression.start(regressions, store, regression.load_set(regression_set), recipe_id,
+                                (base_recipe, base_binding, base_label), (cand_recipe, cand_binding, label, is_draft),
+                                data.get('by', ''), queue_case_run)
+
+    @app.get('/api/regressions/{regression_id}')
+    def regression_read(regression_id: str):
+        return regression.report(regressions, store, regression_id, run_pipeline.recognition_judgment)
+
+    @app.get('/api/compare')
+    def compare_two(a: str, b: str):
+        return regression.compare_runs(store, a, b, run_pipeline.recognition_judgment)
+
     # model registry, trial run, putting a model into a binding draft -----------
     def registered_videos():
         return video_registry.load_registry(registry).get('videos', [])
@@ -358,7 +441,8 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
         if old.get('kind') == 'keypoints' and old.get('weights') and old_file.is_file():
             old_names = await run_in_threadpool(models.names, old_file, old.get('sha256') or model_registry.file_sha256(old_file))
         spec, warnings = model_registry.registration(binding, slot, model, names, old_names, data.get('trainedOnVideos') or [],
-                                                     [v['sha256'] for v in registered_videos()], data.get('by', ''))
+                                                     {v['sha256']: v.get('purpose') for v in registered_videos()},
+                                                     data.get('by', ''))
         return {'slot': slot, 'spec': spec, 'names': names, 'warnings': warnings}
 
     # reviewed step timelines (truth) -------------------------------------------

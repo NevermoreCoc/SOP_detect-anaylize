@@ -27,7 +27,8 @@ const S={videos:[],catalog:null,runs:[],id:null,recipe:null,onlyRecipe:true,deta
 let flowModule=null,flow=null,flowEl=null;
 let built=false;
 
-// options.recipe: the recipe chosen in the top bar; options.action: 'new' opens the form, 'latest' the newest finished run.
+// options.recipe: the recipe chosen in the top bar; options.action: 'new' opens the form, 'latest' the newest finished run;
+// options.run: open that run (e.g. from a regression comparison).
 export async function open(options={}){
   if(!built){build();built=true;}
   const switched=options.recipe&&options.recipe!==S.recipe;
@@ -39,6 +40,7 @@ export async function open(options={}){
     S.id=mineDone[0]?.id||null;S.node=null;renderList();
     if(S.id)await loadDetail();else renderEmpty();
   }
+  if(options.run&&S.runs.some(r=>r.id===options.run)&&options.run!==S.id&&confirmDiscard()){S.id=options.run;S.node=null;renderList();await loadDetail();}
   if(options.action==='new')openForm();
 }
 
@@ -153,7 +155,7 @@ function renderList(){
     return `<article class="run-item ${r.id===S.id?'selected':''} ${esc(r.status)}" data-run="${esc(r.id)}" tabindex="0">
       <span class="dotline"><span class="run-dot ${esc(r.status==='done'?r.result?.status:r.status)}"></span><strong>${esc(r.recipe.title)} v${r.recipe.version}</strong></span>
       <small>${esc(r.video.path.split(/[\\/]/).pop())} · ${fmt(r.window.start_s)}～${fmt(r.window.end_s)}</small>
-      <small>${state}</small>${r.trainingLineage?.length?'<span class="tag warn">训练回看</span>':''}
+      <small>${state}</small>${r.trainingLineage?.length?'<span class="tag warn">训练回看</span>':''}${r.shadow?`<span class="tag" title="${esc(r.shadow.label)}">影子运行 · 仅对比</span>`:''}
       ${r.status==='failed'?`<button class="small-button" data-retry="${esc(r.id)}">重试</button>`:''}</article>`;}).join('')
     :`<div class="empty">${S.runs.length?'当前工艺还没有运行记录。':'还没有运行记录。'}<br>点上方“＋ 新建运行”开始。</div>`;
   $('run-list').onclick=async e=>{
@@ -193,6 +195,7 @@ function renderView(){
   $('run-view').innerHTML=`<header class="run-head">
       <div><h2>${esc(run.recipe.title)} v${run.recipe.version} · 工位绑定 ${esc(run.binding.id)} v${run.binding.version}</h2>
         <small title="${esc(run.video.path)}">${esc(run.video.path.split(/[\\/]/).pop())} · ${fmt(w.start_s)}～${fmt(w.end_s)} · 运行 ${esc(run.id)}${run.developmentTrust.length?` · 开发信任 ${run.developmentTrust.length} 项`:''}</small></div>
+      ${run.shadow?`<p class="lineage" title="${esc(run.shadow.label)}">影子运行 · 只用于版本对比<br><small>${esc(run.shadow.label)}；不能人工确认</small></p>`:''}
       ${run.trainingLineage.length?`<p class="lineage" title="模型 ${run.trainingLineage.map(esc).join('、')} 用这段录像训练过">训练回看 · 仅开发诊断<br><small>结果不代表识别准确率</small></p>`:''}
       <div class="result ${esc(J.status)}"><strong>${esc(RESULT[J.status]||J.status)}</strong><small>${done}/${J.nodes.length} 个工步已完成</small></div>
     </header>

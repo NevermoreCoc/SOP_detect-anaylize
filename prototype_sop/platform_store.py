@@ -3,7 +3,9 @@
 Layout under platform_data/:
   facts/<id>/            metadata.json (sop.facts.v1, with fingerprint and window) + one file per model
   previews/<sha>.webm    browser-playable preview of a registered recording (the original is never touched)
-  runs/<run id>/         run.json, observations.jsonl, confirmations.jsonl, judgment.json, overlays.json, keyframes/
+  runs/<run id>/         run.json, observations.jsonl, confirmations.jsonl, judgment.json, overlays.json,
+                         frame_states.json (each check's condition per frame), keyframes/
+  regressions/<id>/      regression.json: a candidate config compared with the published one on the regression set
 Confirmations are append-only: a revocation is a new line.
 """
 import datetime
@@ -11,6 +13,7 @@ import json
 import secrets
 import shutil
 import threading
+import time
 from pathlib import Path
 
 from project_config import ROOT
@@ -18,17 +21,34 @@ from project_config import ROOT
 DATA = ROOT / 'platform_data'
 
 
+def windows_retry(action, attempts=50, pause=0.01):
+    """Run action, retrying briefly on PermissionError: on Windows a file being replaced
+    cannot be opened, and a file open for reading cannot be replaced, for a moment."""
+    for attempt in range(attempts):
+        try:
+            return action()
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(pause)
+
+
 def write_json(path, data):
     tmp = Path(path).with_suffix(Path(path).suffix + '.tmp')
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
-    tmp.replace(path)
+    windows_retry(lambda: tmp.replace(path))
+
+
+def read_json(path):
+    return json.loads(windows_retry(lambda: Path(path).read_text(encoding='utf-8')))
 
 
 def read_jsonl(path):
     path = Path(path)
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines() if line.strip()]
+    text = windows_retry(lambda: path.read_text(encoding='utf-8'))
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
 
 
 class Store:
@@ -84,7 +104,7 @@ class Store:
         return run
 
     def read_run(self, run_id):
-        return json.loads((self.run_dir(run_id) / 'run.json').read_text(encoding='utf-8'))
+        return read_json(self.run_dir(run_id) / 'run.json')
 
     def update_run(self, run_id, **changes):
         with self.lock:
@@ -96,9 +116,10 @@ class Store:
     def list_runs(self):
         runs = []
         for path in (self.root / 'runs').glob('*/run.json'):
-            run = json.loads(path.read_text(encoding='utf-8'))
+            run = read_json(path)
             runs.append({k: run.get(k) for k in ('id', 'createdAt', 'status', 'stage', 'progress', 'error', 'window',
-                                                  'trainingLineage', 'developmentTrust')}
+                                                  'trainingLineage', 'developmentTrust', 'shadow', 'intervalS',
+                                                  'cycleStartObserved')}
                         | {'recipe': {k: run['recipe'][k] for k in ('id', 'version', 'title')},
                            'binding': {k: run['binding'][k] for k in ('id', 'version')},
                            'video': run['video'], 'result': run.get('result')})

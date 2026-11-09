@@ -48,6 +48,21 @@ def create_run(store, recipe_id, recipe_version, binding_id, binding_version, vi
     """Validate the request against published versions and the video registry, then queue a run."""
     recipe = sop_configs.load('recipes', recipe_id, recipe_version, configs)
     binding = sop_configs.load('bindings', binding_id, binding_version, configs)
+    return queue_run(store, recipe, binding, video_sha, start_s, end_s, development_trust, cycle_start_observed,
+                     interval, registry)
+
+
+def create_shadow_run(store, recipe, binding, label, basis, video_sha, start_s, end_s, development_trust=(),
+                      cycle_start_observed=True, interval=0.1, registry=REGISTRY):
+    """A run of unpublished configs (a draft) for comparison only: never confirmed, never a result of record."""
+    if not label:
+        raise ValueError('影子运行需要说明候选配置是什么')
+    return queue_run(store, recipe, binding, video_sha, start_s, end_s, development_trust, cycle_start_observed,
+                     interval, registry, shadow={'label': label, 'basis': basis})
+
+
+def queue_run(store, recipe, binding, video_sha, start_s, end_s, development_trust=(), cycle_start_observed=True,
+              interval=0.1, registry=REGISTRY, shadow=None):
     if binding.get('recipeId') != recipe['id']:
         raise ValueError('工位绑定不属于该工艺')
     errors = recipe_errors(recipe, binding, atoms()) + recognition_errors(recipe, binding)[0]
@@ -68,10 +83,11 @@ def create_run(store, recipe_id, recipe_version, binding_id, binding_version, vi
     return store.create_run({
         'schemaVersion': 'sop.run.v1', 'status': 'queued', 'stage': None, 'progress': 0.0, 'error': None,
         'recipe': recipe, 'binding': binding,
-        'video': {'sha256': video_sha, 'path': entry['path'], 'source': source, **meta},
+        'video': {'sha256': video_sha, 'path': entry['path'], 'source': source, 'purpose': entry.get('purpose'), **meta},
         'window': {'start_s': start_s, 'end_s': end_s}, 'intervalS': interval,
         'cycleStartObserved': bool(cycle_start_observed), 'developmentTrust': sorted(set(development_trust)),
-        'trainingLineage': training_lineage(video_sha, binding), 'factsDir': None, 'result': None})
+        'trainingLineage': training_lineage(video_sha, binding), 'factsDir': None, 'result': None}
+        | ({'shadow': shadow} if shadow else {}))
 
 
 class Progress:
@@ -202,7 +218,8 @@ def recognize_run(store, run_id):
     size = (run['video']['width'], run['video']['height'])
     frames = build_frames(load_facts(ROOT / run['factsDir'], binding), binding, size, run['window']['start_s'],
                           run['window']['end_s'])
-    observations, _ = recognize(frames, recipe, binding, run['developmentTrust'], run['video']['source'])
+    observations, per_frame = recognize(frames, recipe, binding, run['developmentTrust'], run['video']['source'])
+    write_json(folder / 'frame_states.json', encode_states(per_frame))
     (folder / 'observations.jsonl').write_text(''.join(json.dumps(o, ensure_ascii=False) + '\n' for o in observations),
                                                encoding='utf-8', newline='\n')
     view = build_run(run_spec(run), recipe, binding, atoms(), observations, run['video']['source'])
@@ -218,6 +235,15 @@ def recognize_run(store, run_id):
         nearest = min(times, key=lambda t: abs(t - mids[o['id']]), default=None)
         boxes[o['id']] = [b for _, b in node_boxes(node, by_time.get(nearest))]
     capture_keyframes(video_file(run['video']), mids, folder / 'keyframes', boxes)
+
+
+STATE_CODES = {True: '1', False: '0', None: '?'}
+
+
+def encode_states(per_frame):
+    """Each recognized check's per-frame condition state as one string ('1' true, '0' false, '?' unknown)."""
+    return {'times': per_frame['times'],
+            'states': {check: ''.join(STATE_CODES[s] for s in states) for check, states in per_frame['states'].items()}}
 
 
 def active_confirmations(records):
@@ -236,6 +262,27 @@ def confirmation_observation(run, record):
             'trusted': True, 'idle': False, 'status': 'manual', 'confidence': None, 'completed': record['completed'],
             'units': check['requirement']['count'] if counted else None,
             'provider': f"人工确认 · {record['by']}", 'note': record.get('note', '')}
+
+
+def recognition_judgment(store, run_id):
+    """The kernel's judgment of recognition alone (no manual confirmations), for comparing runs.
+
+    Per node: final state and when it first showed as done.
+    """
+    run = store.read_run(run_id)
+    view = build_run(run_spec(run), run['recipe'], run['binding'], atoms(),
+                     read_jsonl(store.run_dir(run_id) / 'observations.jsonl'), run['video']['source'])
+    summary = final_summary(view)
+    done_at = {}
+    for snapshot in timeline(view):
+        for i, state in enumerate(snapshot['states']):
+            if state == 'done':
+                done_at.setdefault(i, snapshot['t'])
+    return {'status': summary['status'],
+            'nodes': [{'check': n['check'], 'target': n['target'], 'name': n['name'], 'state': n['state'],
+                       'kernelStatus': n['kernelStatus']['status'], 'completedAt': done_at.get(i)}
+                      for i, n in enumerate(summary['nodes'])],
+            'issues': [{k: i.get(k) for k in ('type', 'label', 'message')} for i in summary['issues']]}
 
 
 def rejudge(store, run_id):
@@ -295,6 +342,8 @@ def execute(store, run_id, extractor=extract):
 
 def add_confirmation(store, run_id, check_id, start_s, end_s, completed, by, target=None, note=''):
     run = store.read_run(run_id)
+    if run.get('shadow'):
+        raise ValueError('影子运行只用于版本对比，不能人工确认')
     if run['status'] != 'done':
         raise ValueError('运行完成后才能人工确认')
     check = next((c for card in run['recipe']['cards'] for c in card['checks'] if c['id'] == check_id), None)

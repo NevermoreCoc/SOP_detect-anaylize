@@ -161,7 +161,7 @@ class TruthApiTests(unittest.TestCase):
         make_video(self.tmp / 'clip.avi')
         registry = self.tmp / 'registry.json'
         registry.write_text(json.dumps({'schemaVersion': 'sop.video_registry.v1', 'videos': []}), encoding='utf-8')
-        self.sha = video_registry.register(self.tmp / 'clip.avi', 'station40-camera', '测试', path=registry)['sha256']
+        self.sha = video_registry.register(self.tmp / 'clip.avi', 'station40-camera', '测试', path=registry, purpose='training')['sha256']
         app = create_app(Store(self.tmp / 'platform_data'), registry=registry, extractor=FakeExtractor(),
                          truth=TruthStore(self.tmp / 'truth'))
         self.client = TestClient(app)

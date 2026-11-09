@@ -14,6 +14,7 @@ import json
 import re
 from pathlib import Path
 
+import video_registry
 from project_config import ROOT
 from sop_analysis import analyze_cycle, load_config, read_events
 
@@ -220,9 +221,14 @@ def run(args):
     leaked = found.get(video_sha)
     if leaked and args.role == 'acceptance':
         raise ValueError(f'该视频已出现在训练／调试谱系中（{leaked}），只能作为开发诊断，不能作为独立验收')
+    entry = video_registry.find(video_sha, args.registry)
+    purpose = video_registry.purpose_label(entry)
+    if args.role == 'acceptance' and not video_registry.is_acceptance_recording(entry, found):
+        raise ValueError(f'独立验收只能用登记为“测试”的录像，这段录像的用途是：{purpose}')
     leak = {'leaked': bool(leaked), 'origin': leaked, 'lineage_files': len(lineage), 'unresolved_paths': unresolved,
             'message': (f'该视频用于训练或调试（{leaked}）' if leaked else f'未在 {len(lineage)} 个训练谱系文件中发现该视频')
-                       + (f'；{len(unresolved)} 个记录路径无法找到，未核对' if unresolved else '')}
+                       + (f'；{len(unresolved)} 个记录路径无法找到，未核对' if unresolved else '')
+                       + f'；登记用途：{purpose}', 'purpose': (entry or {}).get('purpose')}
     config = load_config(args.config)
     adapter = json.loads(Path(args.adapter).read_text(encoding='utf-8')) if args.adapter else None
     idle = tuple(adapter['idleLabels']) if adapter else (config.get('idle_label', 0),)
@@ -251,6 +257,7 @@ def main():
     parser.add_argument('--end', type=float)
     parser.add_argument('--min-iou', type=float, default=0.3)
     parser.add_argument('--role', choices=['development', 'acceptance'], default='development')
+    parser.add_argument('--registry', type=Path, default=video_registry.REGISTRY, help='录像登记表（验收须是用途为测试的录像）')
     parser.add_argument('--include-candidates', action='store_true', help='把 candidate 状态的事件计入预测，用于评测候选能力')
     parser.add_argument('--lineage', action='append', help='训练谱系文件的 glob（相对项目目录），可重复')
     parser.add_argument('--output', type=Path, required=True)

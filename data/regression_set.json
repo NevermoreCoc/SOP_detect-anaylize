@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "sop.regression_set.v1",
+  "note": "固定回归集：发布前用已发布版本和候选版本各跑一遍，逐项对比结论、观察片段和每帧条件。只说明改动带来了什么变化，不说明哪边对；录像用途为训练或调参时，结果只是开发诊断。",
+  "cases": [
+    {
+      "id": "oil-tank-reference-full-cycle",
+      "recipeId": "oil-tank",
+      "bindingId": "oil-tank-station40-reference",
+      "videoSha256": "c588fdcebca03d91538302f7eb562f3dfeebe79c038c047a239cb80eea1b675a",
+      "start_s": 150.0,
+      "end_s": 346.0,
+      "intervalS": 0.1,
+      "cycleStartObserved": true,
+      "note": "参考录像的一整轮（与 2026-10-20 正式运行 20261020-095353-58ab 同一时间段）；这段录像训练过所有模型，只能开发诊断"
+    }
+  ]
+}

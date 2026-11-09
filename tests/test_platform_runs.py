@@ -72,7 +72,7 @@ class PlatformRunTests(unittest.TestCase):
         self.registry = self.tmp / 'registry.json'
         self.registry.write_text(json.dumps({'schemaVersion': 'sop.video_registry.v1', 'videos': []}), encoding='utf-8')
         # Outside the project, so the registry stores an absolute path.
-        self.entry = video_registry.register(self.video, 'station40-camera', '测试', path=self.registry)
+        self.entry = video_registry.register(self.video, 'station40-camera', '测试', path=self.registry, purpose='training')
         self.sha = self.entry['sha256']
         self.extractor = FakeExtractor()
 
@@ -184,19 +184,49 @@ class RegistryAndConfigTests(unittest.TestCase):
             make_video(folder / 'a.avi', seconds=1)
             registry = folder / 'r.json'
             registry.write_text(json.dumps({'schemaVersion': 'sop.video_registry.v1', 'videos': []}), encoding='utf-8')
-            entry = video_registry.register(folder / 'a.avi', 'cam-x', '测试', path=registry, root=folder)
+            entry = video_registry.register(folder / 'a.avi', 'cam-x', '测试', path=registry, root=folder, purpose='training')
             self.assertEqual(entry['path'], 'a.avi')
             with self.assertRaisesRegex(ValueError, '已登记'):
-                video_registry.register(folder / 'a.avi', 'cam-x', '测试', path=registry, root=folder)
+                video_registry.register(folder / 'a.avi', 'cam-x', '测试', path=registry, root=folder, purpose='training')
             binding = sop_configs.load('bindings', BINDING_ID, 3)
             with self.assertRaisesRegex(ValueError, '不属于工位绑定'):
                 video_registry.source_for(entry['sha256'], binding, registry)
 
     def test_reference_recording_is_training_lineage(self):
         binding = sop_configs.load('bindings', BINDING_ID, 3)
-        sha = video_registry.load_registry()['videos'][0]['sha256']
+        entry = video_registry.load_registry()['videos'][0]
+        sha = entry['sha256']
         self.assertEqual(video_registry.training_lineage(sha, binding), ['parts', 'penKeypoints', 'wrenchHeads'])
         self.assertEqual(video_registry.source_for(sha, binding), 'station40-camera')
+        self.assertEqual(entry['purpose'], 'training', 'every current model was trained on it')
+        self.assertIn(sha, video_registry.binding_lineage([binding]))
+        self.assertFalse(video_registry.is_acceptance_recording(entry))
+
+    def test_purpose_is_required_and_a_trained_on_recording_never_becomes_a_test_one(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            make_video(folder / 'a.avi', seconds=1)
+            make_video(folder / 'b.avi', seconds=2)
+            registry = folder / 'r.json'
+            registry.write_text(json.dumps({'schemaVersion': 'sop.video_registry.v1', 'videos': []}), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, '用途须是'):
+                video_registry.register(folder / 'a.avi', 'cam-x', '测试', path=registry, root=folder)
+            sha = video_registry.file_sha256(folder / 'a.avi')
+            with self.assertRaisesRegex(ValueError, '不能登记为测试'):
+                video_registry.register(folder / 'a.avi', 'cam-x', '张三', path=registry, root=folder, purpose='test',
+                                        lineage={sha})
+            a = video_registry.register(folder / 'a.avi', 'cam-x', '张三', path=registry, root=folder, purpose='test')
+            self.assertTrue(video_registry.is_acceptance_recording(a))
+            self.assertFalse(video_registry.is_acceptance_recording(a, {sha}), 'once trained on, no longer acceptance')
+            entry = video_registry.set_purpose(sha, 'training', '李四', path=registry)
+            self.assertEqual((entry['purpose'], entry['purposeHistory'][-1]['from']), ('training', 'test'))
+            with self.assertRaisesRegex(ValueError, '不能改为测试'):
+                video_registry.set_purpose(sha, 'test', '李四', lineage={sha}, path=registry)
+            with self.assertRaisesRegex(ValueError, '修改人'):
+                video_registry.set_purpose(sha, 'tuning', ' ', path=registry)
+            self.assertEqual(video_registry.purpose_label(video_registry.find(sha, registry)), '训练')
+            self.assertEqual(video_registry.purpose_label({'sha256': 'x'}), '未标用途')
+            self.assertEqual(video_registry.purpose_label(None), '未登记')
 
     def test_published_versions(self):
         catalog = sop_configs.catalog()
@@ -215,7 +245,7 @@ class ApiTests(unittest.TestCase):
         make_video(self.tmp / 'clip.avi')
         self.registry = self.tmp / 'registry.json'
         self.registry.write_text(json.dumps({'schemaVersion': 'sop.video_registry.v1', 'videos': []}), encoding='utf-8')
-        self.sha = video_registry.register(self.tmp / 'clip.avi', 'station40-camera', '测试', path=self.registry)['sha256']
+        self.sha = video_registry.register(self.tmp / 'clip.avi', 'station40-camera', '测试', path=self.registry, purpose='training')['sha256']
         self.app = create_app(Store(self.tmp / 'platform_data'), registry=self.registry, extractor=FakeExtractor())
         self.client = TestClient(self.app)
         self.client.__enter__()

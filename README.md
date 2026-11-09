@@ -239,7 +239,30 @@
 - 顺带修正：`benchmark_models.py` 在 `--start` 不为 0 时同样因跳转取错帧，改为从头顺序读取。
 - 接口：`GET /api/models`、`POST /api/models/trial`、`POST /api/models/registration`、`GET /api/models/classes`。代码 `prototype_sop/model_registry.py`（cv2、ultralytics 只在试跑和读类别时导入）、`models_model.mjs`（纯函数）、`models_page.mjs`。测试：`tests/test_model_registry.py`、`prototype_sop/test/models_model.test.mjs`。
 
-## YOLO11n小样本试训
+## 回归对比与录像用途（2026-11-09，优化项批次 0）
+
+动内核或换模型之前的安全网：同一段录像分别用已发布版本和候选配置各跑一遍，逐项列出变了什么。做法参照 EricPomerantz/SOP 的 `evaluation/compare.py` 与 `recordings.py`（`3f004fd`）、VisionInspectionSystem 边缘移植的逐条件一致率对拍，以及 Ultralytics 指南中的“固定回归集”和“影子运行”。
+
+- **录像用途（E2）**：`data/video_registry.json` 的每段录像有 `purpose`，取值为训练、调参、测试，改动记在 `purposeHistory`。现有参考录像标为“训练”（现有模型都用它训练过）。规则：
+  - 登记时必须选用途；
+  - 已出现在已发布绑定的训练来源或数据集记录中的录像，不能登记或改为“测试”（`POST /api/videos/<sha>/purpose`）；
+  - 模型页替换模型时，测试录像不能勾为训练来源；
+  - `evaluate_recognition.py --role acceptance` 要求录像登记为“测试”且不在任何训练谱系中，开发诊断报告注明登记用途。
+- **固定回归集**：`data/regression_set.json`（在 git 里），每个用例写明录像、时间段、工艺和工位绑定。目前只有一个用例：参考录像 150–346 秒的一整轮，属于训练录像，所以只能做开发诊断。
+- **影子运行**：草稿按“影子运行”走同一条流水线（复用画面信息缓存），运行记录带 `shadow` 标记，不能人工确认，在运行列表和回放页标为“影子运行 · 仅对比”。已发布版本的运行，设置相同时直接复用已有的。
+- **对比内容**（`prototype_sop/run_compare.py`，纯函数，不需要真值）：
+  - 整体结论；
+  - 每个检查项的状态和首次完成时刻（相差 0.5 秒内算不变）；
+  - 识别片段的一一对应（时间交并比 ≥ 0.3），以及只有一边有的片段；
+  - 每帧识别条件：全部帧一致率、两边都能判断的帧的一致率（行为级），以及真→假、假→真、变为未知、变为可判断的帧数；
+  - 问题清单的增减。
+
+  两边都不计人工确认，只比较配置的差别。识别阶段现在把逐帧条件存为 `frame_states.json`；这之前的运行没有这个文件，就不做逐帧对比。
+- **页面（P6）**：“更多 → 回归对比（发布前）”，编辑页顶栏有“回归对比”按钮。可以对比当前草稿（先保存未保存的改动），也可以对比任意两个已发布版本。只看有变化的行，可以打开两边的运行。运行失败时报告不缓存，在“运行与回放”里重试后对比会自动补齐。
+- 接口：`GET /api/regression/set?recipe=`、`GET|POST /api/regressions`、`GET /api/regressions/<id>`、`GET /api/compare?a=&b=`。
+- 实测（沙盒，2026-11-09）：把“4a 紧固接头”的允许连续未知帧从 10 改为 30。各检查项结论和 1960 帧的逐帧条件都不变，只有一段识别片段从 240.7–240.9 秒延长到 240.7–244.5 秒（原来被未知帧截断），与这项参数只影响片段切分相符。
+- 测试：`tests/test_regression.py`（对比、影子运行、复用、失败后重试、用途规则）、`prototype_sop/test/compare_model.test.mjs`。
+
 
 已完成首轮零件／工具模型试训：3张图片、27个框、13类对象，CPU训练60轮，保留YOLO11n预训练骨干的前10层。报告在 `outputs/detector_trial_20261013_02/report.md`，试训权重在同目录的 `fit/weights/last.pt`。第一次尝试因进度回调格式不兼容在第1轮后中断，保留在 `outputs/detector_trial_20261013_01`。
 

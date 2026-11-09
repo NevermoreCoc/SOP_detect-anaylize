@@ -34,7 +34,7 @@ const state={draft:structuredClone(originals['oil-tank'].recipeDraft||originals[
 const ctx=()=>({recipe:state.draft,binding:state.binding,primitives:PRIMITIVES,messages:state.messages,classes:state.classes,classesLoading:state.classesLoading,folds:state.folds,bindingTab:state.bindingTab});
 // Open/closed state of collapsible sections, kept across re-renders (toggle does not bubble, so capture it).
 document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.fold)state.folds.set(d.dataset.fold,d.open);},true);
-const MODES=['home','editor','objects','runs','replay','reuse','jobs','models'];
+const MODES=['home','editor','objects','runs','replay','reuse','jobs','models','compare'];
 if(MODES.includes(location.hash.slice(1)))state.mode=location.hash.slice(1);
 const scene=()=>$('scene').value;
 const content=config=>{const {version,published,...rest}=config||{};return JSON.stringify(rest);};
@@ -62,13 +62,14 @@ function addAtom(atom,cardId=null){
   return created;
 }
 function moveCard(id,before){if(id===before)return;edit(()=>{const cards=state.draft.cards;const index=cards.findIndex(c=>c.id===id);if(index<0)return;const [card]=cards.splice(index,1);const dest=cards.findIndex(c=>c.id===before);cards.splice(dest<0?cards.length:dest,0,card);});}
-let runsModule=null,jobsModule=null,modelsModule=null;
+let runsModule=null,jobsModule=null,modelsModule=null,compareModule=null;
 const classWeights={};
 async function setMode(mode,options={}){
   state.mode=mode;$('more-menu').open=false;history.replaceState(null,'',`#${mode}`);
   render();renderHelp();
   if(mode==='runs'){runsModule??=await import('./replay.mjs');await runsModule.open({recipe:scene(),...options});}
   if(mode==='jobs'){jobsModule??=await import('./jobs_page.mjs');await jobsModule.open();}
+  if(mode==='compare'){compareModule??=await import('./compare_page.mjs');await compareModule.open({recipe:()=>scene(),flush:flushDraft,openRun:run=>setMode('runs',{run})});}
   if(mode==='models'){modelsModule??=await import('./models_page.mjs');await modelsModule.open({binding:()=>state.binding,published:()=>originals[scene()].binding,apply:applyModel,goto:m=>setMode(m)});}
   if(mode==='objects')loadClasses();
 }
@@ -116,6 +117,7 @@ const INTRO={home:['开始','第一次使用？按“看懂工艺 → 运行录�
   objects:['对象与工位','把工艺里提到的物体（扳手、接头……）对应到检测模型的类别，并设定 A／B 等身份规则。'],
   runs:['运行与回放','用一段录像按工艺自动识别并判定；回放时查看每个工步的证据，证据不足时人工确认。'],
   jobs:['后台任务','在本机后台训练模型、测模型推理速度；看进度、日志和输出，可以取消。'],
+  compare:['回归对比','发布前，用已发布版本和草稿（或另一组版本）在固定回归集上各跑一遍，逐项看结论、识别片段和每帧条件的变化。'],
   models:['模型','训练出的每个模型：用什么数据训练、指标如何、用在哪里；在一帧画面上试跑对比，并放进工位绑定草稿。'],
   replay:['规则试算','用合成事件检验工艺规则（前置、计次、返工），不涉及视频识别。'],
   reuse:['平台架构与复用','工艺、工位绑定、识别与判定如何分层，以及换工艺时哪些部分可以复用。']};
@@ -140,6 +142,11 @@ const HELP={
       '“身份规则”：同类物体有多个时（如接头 A／B）怎样区分，例如“离参照物近的为 A”。',
       '“默认参数与模型”：识别的默认参数，以及本工位使用的模型文件（这里只读；替换在“更多 → 模型”）。'],
     tips:['换相机或换模型时只改这里，工艺本身不用动。','这里的改动同样要保存草稿、发布新版本。']},
+  compare:{title:'回归对比怎么用',steps:['改了配置（工序编排、对象与工位，或在“模型”页换了模型）后，点顶部“回归对比”或“更多 → 回归对比”。',
+      '在左侧填发起人，点“＋ 对比当前草稿”。平台把草稿以“影子运行”在回归集每个用例上跑一遍；已发布版本已经跑过同样设置的，直接复用。',
+      '完成后看每个用例：整体结论、各检查项的状态和完成时刻、识别片段哪些只有一边有、每帧识别条件的一致率，以及问题清单的变化。',
+      '“对比已发布版本…”可以拿以前的版本和现在比较。'],
+    tips:['回归对比只说明改动带来了什么变化，不说明哪边对；要知道对不对，看工步时间段真值的对照。','影子运行不算正式结果，也不能人工确认。','回归集在 data/regression_set.json，用例的录像用途是训练或调参时，结果只是开发诊断。','换了模型时要重新提取画面信息，需要几分钟；只改识别配置时几秒钟就能出结果。']},
   models:{title:'模型页怎么用',steps:['左侧列出所有模型：上面是工位绑定在用的，下面是其他训练输出（含后台任务训练出的）。',
       '点一个模型，看它用哪个数据集训练、训练了几轮、最好一轮的 mAP 和精确率／召回率，以及被哪些工位绑定版本使用。',
       '“试跑”：选录像、时刻和置信度阈值，在这一帧上画出模型找到的框和关键点；“对比”可选另一个同类模型并排看，下方表格列出两者各类别数量的差别。',
@@ -297,16 +304,20 @@ function renderDraftBar(){
     <span class="draft-state">${parts.join(' · ')}</span>
     <div class="draft-actions"><button id="save-draft" ${unsaved&&!autosave.saving?'':'disabled'} title="编辑停下 ${AUTOSAVE_MS/1000} 秒后会自动保存">立即保存</button>
     <button id="discard-draft" ${changes.length||hasDraft?'':'disabled'}>${state.discarding?'确认放弃？':'放弃草稿'}</button>
+    <button id="open-compare" ${changes.length&&!state.errors.length?'':'disabled'} title="发布前，先在回归集上对比草稿和已发布版本">回归对比</button>
     <button id="open-publish" class="primary" ${changes.length&&!state.errors.length?'':'disabled'} title="${state.errors.length?'有错误，不能发布':changes.length?'':'没有需要发布的改动'}">发布新版本…</button></div>
     ${state.checksOpen?`<div class="checks-panel" role="dialog" aria-label="配置检查">${checkList(state.checks,0,'配置检查')}</div>`:''}`;
   $('save-draft').onclick=()=>runAutosave(true);
   $('discard-draft').onclick=discardDraft;
   $('open-publish').onclick=()=>openPublish(changes);
+  $('open-compare').onclick=()=>setMode('compare');
   $('show-checks').onclick=()=>{state.checksOpen=!state.checksOpen;renderDraftBar();};
 }
 // Drafts save themselves once edits pause, always for the scene being edited.
 const autosave={timer:0,saving:false,at:'',error:''};
 function scheduleAutosave(){clearTimeout(autosave.timer);if(draftStatus().unsaved)autosave.timer=setTimeout(runAutosave,AUTOSAVE_MS);}
+// Saves pending edits now; the comparison page runs what the server has as the draft.
+async function flushDraft(){await runAutosave();if(autosave.error)throw new Error(`草稿未能保存：${autosave.error}`);}
 async function runAutosave(manual=false){
   clearTimeout(autosave.timer);
   if(autosave.saving){autosave.timer=setTimeout(runAutosave,AUTOSAVE_MS);return;}
