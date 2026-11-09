@@ -1,7 +1,7 @@
 // Recognition configuration form (per recipe check) and the objects / station-binding editor.
 // Renders HTML from plain config objects and applies form changes to them; validation stays on the server.
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const KIND_NAMES={held:'手拿着',notHeld:'手没拿着',contact:'碰到',inRegion:'进入区域'};
+const KIND_NAMES={held:'手拿着',notHeld:'手没拿着',contact:'碰到',inRegion:'进入区域',pickedUp:'刚拿起',putDown:'刚放下',handMotion:'手在物体旁动'};
 const VALUE_NAMES={box:'检测框',tip:'笔头点',hiddenTip:'笔头没入',unknown:'记为未知',notTouching:'记为未接触',
   upperHalf:'上半部',role:'只知是目标角色之一',contact:'由被碰到的对象解析',largestContact:'接触面积大者成立',
   single:'单个（取最可信的框）',multiple:'多个（使用全部框）',nearer_to:'离参照物近者',candidate:'候选',accepted:'已验收'};
@@ -24,6 +24,12 @@ const HELP={
   instances:'单个：每帧只取最可信的一个框；多个：工位上同类物体不止一个（如两个接头）时使用全部框。',
   maxGripDistanceRatio:'手的握持点到物体框的距离不超过“框对角线 × 这个比例”就算拿着。调大更容易判为拿着，但手边相邻的物体也可能被误判。',
   defaultDebounce:'识别配置没有单独设置去抖帧数时使用这个值。',
+  minCurl:'手指弯曲的程度，0 为张开、1 为握拳。只有弯到这个程度的手才算拿着，用来区分“手碰着”和“握住”。参考录像上，手的弯曲度中位约 0.01，九成在 0.27 以下。不填则不看。',
+  withinFrames:'往回看多少帧。“刚拿起”：现在拿着、这些帧里看到过它没被拿着；“刚放下”：现在没拿着、这些帧里它被拿着过；“手在物体旁动”：在这些帧里统计手的移动。',
+  minSpeed:'物体旁的手相对物体，平均每帧移动至少多少个物体对角线才算在动。物体跟着手一起移动或转动不算。',
+  minBackAndForth:'走过的路程 ÷ 起点到终点的直线距离。1 表示单向一划，越大越像来回擦拭。不填则不看。',
+  reach:'手离物体框不超过多少个物体对角线，就算在物体旁边。',
+  handPoseFilter:'丢弃形状不像手的手部检测（借鉴 VisionInspectionSystem 的人脸误检过滤）。参考录像上 2840 次手部检测有 6 次被判为不像手，抽查都是真手（握拳、手背），没有一次是人脸，所以默认不开。',
   factsClock:'以哪个检测模型的采样时刻作为逐帧判断的时间轴（其他模型的结果对齐到这些时刻）。',
 };
 const q=key=>`<span class="q" tabindex="0" title="${esc(HELP[key])}" aria-label="${esc(HELP[key])}">?</span>`;
@@ -61,9 +67,17 @@ function enumSelect(ctx,i,attr,param,kind,value){
 function conditionEditor(ctx,cond,i,count){
   const [kind,p]=Object.entries(cond)[0];
   let body='';
+  const num=(param,label,attrs,placeholder)=>`<label class="field"><span>${label}${q(param)}</span><input type="number" ${attrs} data-rec="num" data-i="${i}" data-param="${param}" value="${p[param]??''}" placeholder="${placeholder}"></label>`;
   if(kind==='held'){
     const mode='allOf' in p?'allOf':'anyOf';
-    body=`<label class="field">方式<select data-rec="held-mode" data-i="${i}"><option value="anyOf" ${mode==='anyOf'?'selected':''}>拿着其中任一</option><option value="allOf" ${mode==='allOf'?'selected':''}>逐个都拿着</option></select></label>${objectPicks(ctx,i,mode,p[mode]||[])}`;
+    body=`<label class="field">方式<select data-rec="held-mode" data-i="${i}"><option value="anyOf" ${mode==='anyOf'?'selected':''}>拿着其中任一</option><option value="allOf" ${mode==='allOf'?'selected':''}>逐个都拿着</option></select></label>${objectPicks(ctx,i,mode,p[mode]||[])}
+      <div class="field-row">${num('minCurl','握紧程度至少','step="0.05" min="0" max="1"','不看')}</div>`;
+  }else if(kind==='pickedUp'||kind==='putDown'){
+    body=`${objectPicks(ctx,i,'objects',p.objects||[])}<div class="field-row">${num('withinFrames','往回看帧数','step="1" min="1" max="100"','10')}</div>`;
+  }else if(kind==='handMotion'){
+    body=`<span class="micro">参照物体</span>${objectPicks(ctx,i,'near',p.near||[])}
+      <div class="field-row">${num('withinFrames','统计帧数','step="1" min="1" max="100"','10')}${num('minSpeed','每帧至少移动','step="0.01" min="0" max="1"','0.02')}</div>
+      <div class="field-row">${num('minBackAndForth','来回程度至少','step="0.5" min="1" max="20"','不看')}${num('reach','离物体多远算旁边','step="0.1" min="0" max="3"','0.5')}</div>`;
   }else if(kind==='notHeld'){
     body=objectPicks(ctx,i,'objects',p.objects||[]);
   }else if(kind==='contact'){
@@ -114,7 +128,8 @@ export function recognitionSection(check,ctx){
 function defaultCondition(kind,ctx){
   const first=Object.keys(ctx.recipe.objects||{})[0];
   return {held:{held:{anyOf:[]}},notHeld:{notHeld:{objects:[]}},contact:{contact:{from:[],to:[]}},
-    inRegion:{inRegion:{subject:first,region:{of:first,part:'box'}}}}[kind];
+    inRegion:{inRegion:{subject:first,region:{of:first,part:'box'}}},pickedUp:{pickedUp:{objects:[]}},putDown:{putDown:{objects:[]}},
+    handMotion:{handMotion:{near:[]}}}[kind];
 }
 
 export function applyRecognitionInput(check,el,ctx){
@@ -129,6 +144,7 @@ export function applyRecognitionInput(check,el,ctx){
     case 'region':{p.region??={};if(param==='rimMargin'){const v=Number(el.value);if(v)p.region.rimMargin=v;else delete p.region.rimMargin;}
       else if(param==='part'&&el.value==='box')delete p.region.part;else p.region[param]=el.value;break;}
     case 'opt':if(el.value==='')delete r[param];else r[param]=Number(el.value);break;
+    case 'num':if(el.value==='')delete p[param];else p[param]=Number(el.value);break;
     case 'enum':if(!el.value||param==='target'&&el.value==='role')delete r[param];else r[param]=el.value;break;
     case 'flag':{const fallback=param==='claimsCompletion';if(el.checked===fallback)delete r[param];else r[param]=el.checked;break;}
     default:return false;
@@ -152,7 +168,8 @@ function references(recipe){
   const add=o=>{counts[o]=(counts[o]||0)+1;};
   for(const card of recipe.cards)for(const c of card.checks)for(const cond of c.recognition?.frame||[]){
     const [kind,p]=Object.entries(cond)[0];
-    if(kind==='held')(p.anyOf||p.allOf||[]).forEach(add);else if(kind==='notHeld')p.objects.forEach(add);
+    if(kind==='held')(p.anyOf||p.allOf||[]).forEach(add);else if(['notHeld','pickedUp','putDown'].includes(kind))(p.objects||[]).forEach(add);
+    else if(kind==='handMotion')(p.near||[]).forEach(add);
     else if(kind==='contact')[...p.from,...p.to].forEach(add);else{add(p.subject);add(p.region?.of);}
   }
   return counts;
@@ -216,6 +233,7 @@ export function bindingEditor(ctx){
     defaults:`<div class="field-row three"><label class="field"><span>握持距离（占物体框对角线）${q('maxGripDistanceRatio')}</span><input type="number" step="0.01" min="0" data-bind="default" data-param="maxGripDistanceRatio" value="${d.maxGripDistanceRatio??''}"></label>
       <label class="field"><span>去抖帧数${q('defaultDebounce')}</span><input type="number" step="1" min="1" data-bind="default" data-param="debounceFrames" value="${d.debounceFrames??''}"></label>
       <label class="field"><span>采样时钟${q('factsClock')}</span><select data-bind="default" data-param="factsClock">${detectors.map(m=>`<option value="${m}" ${m===d.factsClock?'selected':''}>${esc(m)}</option>`).join('')}</select></label></div>
+    <label class="inline"><input type="checkbox" data-bind="default-flag" data-param="handPoseFilter" ${d.handPoseFilter?'checked':''}> 丢弃形状不像手的手部检测${q('handPoseFilter')}</label>
     ${fold('models',`模型（只读） <span class="fold-note">${Object.keys(binding.models||{}).length} 个 · 换模型：更多 → 模型</span>`,
     `<table class="objects"><thead><tr><th>模型</th><th>类型</th><th>权重</th><th>训练用过的录像</th></tr></thead><tbody>
     ${Object.entries(binding.models||{}).map(([m,spec])=>`<tr><td>${esc(m)}</td><td>${esc(spec.kind)}</td><td class="micro">${esc(spec.weights||spec.implementation||'')}${spec.sha256?`<br>${esc(spec.sha256.slice(0,12))}…`:''}</td><td>${(spec.trainedOnVideos||[]).length}</td></tr>`).join('')}</tbody></table>`,ctx.folds,false)}`};
@@ -237,6 +255,7 @@ export function applyBindingInput(el,ctx){
     case 'id-field':binding.identity[obj][param]=el.value;break;
     case 'group-policy':recipe.recognitionGroups[obj].onConflict=el.value;break;
     case 'default':binding.recognitionDefaults??={};binding.recognitionDefaults[param]=param==='factsClock'?el.value:Number(el.value);break;
+    case 'default-flag':binding.recognitionDefaults??={};if(el.checked)binding.recognitionDefaults[param]=true;else delete binding.recognitionDefaults[param];break;
     default:return false;
   }
   return true;

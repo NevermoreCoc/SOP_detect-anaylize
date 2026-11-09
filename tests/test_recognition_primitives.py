@@ -5,8 +5,8 @@ replaced by recognition_engine (2026-10-19); same semantics.
 """
 import unittest
 
-from recognition_primitives import (Frame, contact, held, hold_occluded, identities, in_region, not_held, occluded, runs,
-                                    vote)
+from recognition_primitives import (Frame, contact, hand_motion, held, hold_occluded, identities, in_region, link,
+                                    not_held, occluded, picked_up, put_down, runs, vote)
 
 OBJECTS = {
     'wrench': {'model': 'parts', 'classes': ['torque_wrench']},
@@ -167,6 +167,45 @@ class IdentityAndRunTests(unittest.TestCase):
         self.assertEqual(hold_occluded([T, U, U, U], [False, True, True, True], 2), [T, T, T, U], 'held at most 2 frames')
         self.assertEqual(hold_occluded([T, U, U], [False, False, True], 5), [T, U, U], 'plain unknown ends the hold')
         self.assertEqual(hold_occluded([U, U], [True, True], 5), [U, U], 'nothing known yet: nothing to hold')
+
+
+    def test_held_can_require_a_closed_hand(self):
+        seal = box('tank_o_ring', WRENCH)
+        loose = Frame(0, {'parts': [seal]}, [(150, 120)], {}, OBJECTS, hands=[{'grip': (150, 120), 'curl': 0.1}])
+        tight = Frame(0, {'parts': [seal]}, [(150, 120)], {}, OBJECTS, hands=[{'grip': (150, 120), 'curl': 0.5}])
+        self.assertTrue(held({'allOf': ['seal']}, loose, .05))
+        self.assertFalse(held({'allOf': ['seal'], 'minCurl': 0.3}, loose, .05), 'an open hand touching it is not gripping')
+        self.assertTrue(held({'allOf': ['seal'], 'minCurl': 0.3}, tight, .05))
+        self.assertIsNone(held({'allOf': ['seal'], 'minCurl': 0.3}, frame(seal, grips=[(150, 120)]), .05), 'curl unknown')
+
+    def test_picking_up_and_putting_down_are_changes_of_being_held(self):
+        seal = box('tank_o_ring', WRENCH)
+        on_table, in_hand, nothing = frame(seal, grips=[(600, 600)]), frame(seal, grips=[(150, 120)]), frame()
+        params = {'objects': ['seal'], 'withinFrames': 3}
+        states = lambda frames, fn: [fn(params, f, .05) for f in link(frames)]  # noqa: E731
+        seq = [on_table, on_table, in_hand, in_hand, in_hand, in_hand, on_table, on_table]
+        seq = [frame(seal, grips=f.grips) for f in seq]     # fresh frames: link() chains them
+        self.assertEqual(states(seq, picked_up), [False, False, True, True, True, False, False, False])
+        seq = [frame(seal, grips=f.grips) for f in seq]
+        self.assertEqual(states(seq, put_down), [None, False, False, False, False, False, True, True], 'no history yet: unknown')
+        self.assertEqual(states([frame(), frame(seal, grips=[(150, 120)])], picked_up), [None, None],
+                         'nothing seen before: cannot tell a pick-up from holding all along')
+
+    def test_hand_motion_is_relative_to_the_object(self):
+        def frames(grips, boxes):
+            return link([frame(box('tank_o_ring', b), grips=[g]) for g, b in zip(grips, boxes)])
+        still_box = [WRENCH] * 6
+        wiping = [(110, 120), (190, 120)] * 3
+        params = {'near': ['seal'], 'withinFrames': 6, 'minSpeed': 0.2}
+        self.assertTrue(hand_motion(params, frames(wiping, still_box)[-1]))
+        self.assertTrue(hand_motion({**params, 'minBackAndForth': 3}, frames(wiping, still_box)[-1]), 'back and forth')
+        stroke = [(105 + 15 * k, 120) for k in range(6)]
+        self.assertFalse(hand_motion({**params, 'minSpeed': 0.05, 'minBackAndForth': 3}, frames(stroke, still_box)[-1]),
+                         'one straight stroke is not back and forth')
+        moving = [[100 + 30 * k, 100, 200 + 30 * k, 140] for k in range(6)]
+        carried = [(150 + 30 * k, 120) for k in range(6)]
+        self.assertFalse(hand_motion(params, frames(carried, moving)[-1]), 'hand and object moving together')
+        self.assertIsNone(hand_motion(params, link([frame(grips=[(1, 1)]) for _ in range(6)])[-1]), 'object never seen')
 
 
 if __name__ == '__main__':

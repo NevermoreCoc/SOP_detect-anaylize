@@ -8,7 +8,9 @@
       "description": "手的握持点（拇指尖与食指尖中点）落在物体框内或附近。逐帧没有手或没有该物体时为未知。",
       "params": {
         "anyOf": {"type": "objects", "description": "拿着其中任一即成立；这些物体都没检测到为未知"},
-        "allOf": {"type": "objects", "description": "逐个须被拿着；任一没检测到为未知、任一没拿着为不成立"}
+        "allOf": {"type": "objects", "description": "逐个须被拿着；任一没检测到为未知、任一没拿着为不成立"},
+        "minCurl": {"type": "number", "min": 0, "max": 1, "optional": true,
+                    "description": "握紧程度下限（0 张开～1 握拳，MacTian/AI-SOP 的手指弯曲度）：只有手指弯到这个程度的手才算拿着；不填不看握紧程度。参考录像上手的弯曲度中位约 0.01、九成在 0.27 以下"}
       },
       "oneOf": [["anyOf"], ["allOf"]],
       "needs": ["hands"]
@@ -40,7 +42,41 @@
                   "description": "box：检测框相交；hiddenTip：关键点模型判笔头被遮挡且点落在区域内（没入）"},
         "region": {"type": "region", "description": "{of: 物体, part: box|upperHalf, rimMargin: 0～0.5}；rimMargin 为区域上沿向上放宽的比例（按物体框高）"}
       }
+    },
+    "pickedUp": {
+      "name": "刚拿起",
+      "description": "现在拿着，且最近 withinFrames 帧内看到过它没被拿着：拿起的那一刻（之后约 withinFrames 帧内成立）。依据“有→无、无→有”的状态变化（Wang 等，IJAMT 2026）。",
+      "params": {
+        "objects": {"type": "objects", "description": "拿起其中任一"},
+        "withinFrames": {"type": "int", "min": 1, "max": 100, "default": 10, "description": "往回看多少帧"}
+      },
+      "needs": ["hands"]
+    },
+    "putDown": {
+      "name": "刚放下",
+      "description": "现在看得到它且没被拿着，且最近 withinFrames 帧内它被拿着：放下的那一刻。",
+      "params": {
+        "objects": {"type": "objects"},
+        "withinFrames": {"type": "int", "min": 1, "max": 100, "default": 10}
+      },
+      "needs": ["hands"]
+    },
+    "handMotion": {
+      "name": "手在物体旁动",
+      "description": "最近 withinFrames 帧里，物体旁的手相对物体在动（擦拭、拧）。位置按物体框中心和对角线换算，物体自己转动不算。少于一半的帧同时看到物体和旁边的手时为未知。",
+      "params": {
+        "near": {"type": "objects", "description": "以其中最先检测到的物体为参照"},
+        "withinFrames": {"type": "int", "min": 1, "max": 100, "default": 10},
+        "minSpeed": {"type": "number", "min": 0, "max": 1, "default": 0.02, "description": "平均每帧移动至少多少个物体对角线"},
+        "minBackAndForth": {"type": "number", "min": 1, "max": 20, "optional": true, "description": "路径长度÷首尾直线距离的下限：1 为单向一划，越大越像来回擦；不填不看"},
+        "reach": {"type": "number", "min": 0, "max": 3, "default": 0.5, "description": "手离物体框不超过多少个对角线算在物体旁"}
+      },
+      "needs": ["hands"]
     }
+  },
+  "defaults": {
+    "handPoseFilter": {"type": "bool", "default": false,
+                       "description": "丢弃形状不像手的手部检测（VisionInspectionSystem 的人脸误检过滤）。参考录像上 2840 次手部检测有 6 次被判为不像手，抽查都是真手（握拳、手背），没有一次是人脸，所以默认不开"}
   },
   "check": {
     "debounceFrames": {"type": "int", "min": 1, "description": "进入、离开都要连续这么多帧；默认取工位绑定 recognitionDefaults"},

@@ -7,6 +7,10 @@ one whose grip point is nearest the pen box.
 import math
 
 WRIST, THUMB_TIP, INDEX_TIP = 0, 4, 8
+THUMB_MCP, INDEX_MCP, MIDDLE_MCP, RING_MCP, PINKY_MCP = 2, 5, 9, 13, 17
+TIPS = (4, 8, 12, 16, 20)
+PALM = (WRIST, INDEX_MCP, MIDDLE_MCP, RING_MCP, PINKY_MCP)
+FINGER_PAIRS = ((8, 6), (12, 10), (16, 14), (20, 18))   # (tip, PIP joint) of index … little finger
 
 
 def grip_point(landmarks):
@@ -52,6 +56,51 @@ def pen_ends(pen_box, grip):
     ends = [(a, b) for a, b in diagonals] + [(b, a) for a, b in diagonals]
     best = min((math.dist(tail, grip), tail, tip) for tail, tip in ends)
     return best[1], best[2]
+
+
+def finger_curl(landmarks):
+    """How closed the hand is: 0 open, towards 1 fully curled (fingertips at the palm centre).
+
+    From MacTian/AI-SOP backend/inference/gesture_classifier.py `_compute_finger_curl`
+    (commit 50df67b): per finger, how much closer the tip is to the palm centre than
+    its PIP joint; the thumb compares its tip with its MCP joint. Averaged.
+    """
+    cx = sum(landmarks[i][0] for i in PALM) / len(PALM)
+    cy = sum(landmarks[i][1] for i in PALM) / len(PALM)
+    dist = lambda i: math.hypot(landmarks[i][0] - cx, landmarks[i][1] - cy)  # noqa: E731
+    curls = [max(0.0, 1 - dist(tip) / dist(joint)) for tip, joint in FINGER_PAIRS + ((THUMB_TIP, THUMB_MCP),)
+             if dist(joint) > 1e-6]
+    return sum(curls) / len(curls) if curls else 0.0
+
+
+def hand_pose_problem(landmarks):
+    """Why these landmarks are probably not a hand (e.g. a face taken for one), or None when they look like a hand.
+
+    From VisionInspectionSystem src/Modules/VisionInspection.Modules.SOP/Services/
+    MediaPipeHandDetector.cs `ValidateHandPose` (commit c3121fe): points crowded
+    together, fingertips too close to the wrist, or a near-square spread with the
+    wrist inside it rather than at its edge. Pixel landmarks.
+    """
+    xs, ys = [p[0] for p in landmarks], [p[1] for p in landmarks]
+    width, height = max(xs) - min(xs), max(ys) - min(ys)
+    if width * height < 900:
+        return '关键点挤在一起（散布面积不到 30×30 像素）'
+    wrist = landmarks[WRIST]
+    reach = max(math.dist(wrist, landmarks[t]) for t in TIPS)
+    if reach < 0.18 * math.hypot(width, height):
+        return '指尖离手腕太近'
+    aspect = width / max(height, 1)
+    edge = min(min(wrist[0] - min(xs), max(xs) - wrist[0]) / max(width, 1),
+               min(wrist[1] - min(ys), max(ys) - wrist[1]) / max(height, 1))
+    if 0.6 < aspect < 1.7 and edge > 0.25:
+        return '接近正方形且手腕在内部，像人脸'
+    return None
+
+
+def hand_facts(landmarks):
+    """What the rules use of one hand: grip point, wrist, finger curl, and why it may not be a hand."""
+    return {'grip': grip_point(landmarks), 'wrist': tuple(landmarks[WRIST]), 'curl': finger_curl(landmarks),
+            'poseProblem': hand_pose_problem(landmarks)}
 
 
 def frame_hands(record, width, height):

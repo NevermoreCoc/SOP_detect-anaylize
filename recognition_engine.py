@@ -12,13 +12,13 @@ import hashlib
 import json
 from pathlib import Path
 
-from hand_facts import frame_hands, grip_point
+from hand_facts import frame_hands, hand_facts
 from project_config import ROOT
-from recognition_primitives import (Frame, contact, held, hold_occluded, identities, in_region, not_held, occluded,
-                                    runs, vote)
+from recognition_primitives import (Frame, contact, hand_motion, held, hold_occluded, identities, in_region, link,
+                                    not_held, occluded, picked_up, put_down, runs, vote)
 
 PRIMITIVES_PATH = ROOT / 'config/recognition/primitives.v1.json'
-CONDITIONS = ('held', 'notHeld', 'contact', 'inRegion')
+CONDITIONS = ('held', 'notHeld', 'contact', 'inRegion', 'pickedUp', 'putDown', 'handMotion')
 
 
 def load_primitives():
@@ -37,6 +37,10 @@ def condition_objects(condition):
         return list(params['objects'])
     if kind == 'contact':
         return list(params['from']) + list(params['to'])
+    if kind in ('pickedUp', 'putDown'):
+        return list(params['objects'])
+    if kind == 'handMotion':
+        return list(params['near'])
     return [params['subject'], params['region']['of']]
 
 
@@ -70,6 +74,8 @@ def recognition_errors(recipe, binding, primitives=None, model_classes=None):
     defaults = binding.get('recognitionDefaults', {})
     if not isinstance(defaults.get('maxGripDistanceRatio'), (int, float)) or defaults.get('factsClock') not in models:
         errors.append('工位绑定 recognitionDefaults 需要 maxGripDistanceRatio 与作为时钟的检测模型 factsClock')
+    if 'handPoseFilter' in defaults and type(defaults['handPoseFilter']) is not bool:
+        errors.append('工位绑定 recognitionDefaults.handPoseFilter 必须为 true／false')
     for name, spec in bound.items():
         if spec.get('model') not in models:
             errors.append(f'绑定对象 {name} 引用了未登记的模型 {spec.get("model")}')
@@ -110,7 +116,9 @@ def recognition_errors(recipe, binding, primitives=None, model_classes=None):
                 continue
             if kind == 'held' and ('anyOf' in p) == ('allOf' in p):
                 errors.append(f'{cid} 的 held 条件须且只能有 anyOf 或 allOf 之一')
-            lists = ([p.get('anyOf', p.get('allOf'))] if kind == 'held' else [p['objects']] if kind == 'notHeld'
+            lists = ([p.get('anyOf', p.get('allOf'))] if kind == 'held'
+                     else [p['objects']] if kind in ('notHeld', 'pickedUp', 'putDown')
+                     else [p['near']] if kind == 'handMotion'
                      else [p['from'], p['to']] if kind == 'contact' else [])
             if any(not values for values in lists):
                 errors.append(f'{cid} 的 {kind} 条件需要至少选一个对象')
@@ -128,6 +136,15 @@ def recognition_errors(recipe, binding, primitives=None, model_classes=None):
                 carrier = p['from'][0] if kind == 'contact' else p['subject']
                 if not bound.get(carrier, {}).get('keypoints'):
                     errors.append(f'{cid} 使用笔头点，但对象 {carrier} 没有绑定关键点模型')
+            for key, low, high, kinds in (('withinFrames', 1, 100, ('pickedUp', 'putDown', 'handMotion')),
+                                          ('minCurl', 0, 1, ('held',)), ('minSpeed', 0, 1, ('handMotion',)),
+                                          ('minBackAndForth', 1, 20, ('handMotion',)), ('reach', 0, 3, ('handMotion',))):
+                if kind in kinds and key in p:
+                    value = p[key]
+                    integral = key == 'withinFrames'
+                    if (type(value) is bool or not isinstance(value, int if integral else (int, float))
+                            or not low <= value <= high or (key in ('minSpeed', 'reach') and value == 0)):
+                        errors.append(f'{cid} 的 {kind}.{key} 须在 {low}～{high}' + ('（整数）' if integral else ''))
             if kind == 'inRegion':
                 region = p['region']
                 if region.get('part', 'box') not in ('box', 'upperHalf') or not (0 <= region.get('rimMargin', 0) <= 0.5):
@@ -201,10 +218,11 @@ def load_facts(facts_dir, binding):
 def build_frames(facts, binding, frame_size, start_s=None, end_s=None):
     models = binding['models']
     clock = binding['recognitionDefaults']['factsClock']
+    pose_filter = binding['recognitionDefaults'].get('handPoseFilter', False)
     times = sorted(t for t in facts[clock] if (start_s is None or t >= start_s) and (end_s is None or t < end_s))
     frames = []
     for t in times:
-        predictions, keypoints, grips = {}, {}, []
+        predictions, keypoints, hands = {}, {}, []
         for model, spec in models.items():
             record = facts[model].get(t)
             if spec['kind'] == 'detector':
@@ -212,9 +230,11 @@ def build_frames(facts, binding, frame_size, start_s=None, end_s=None):
             elif spec['kind'] == 'keypoints' and record is not None:
                 keypoints[model] = record['pen']
             elif spec['kind'] == 'hands' and record is not None:
-                grips = [grip_point(h) for h in frame_hands(record, *frame_size)]
-        frames.append(Frame(t, predictions, grips, keypoints, binding['objects']))
-    return frames
+                hands = [hand_facts(h) for h in frame_hands(record, *frame_size)]
+                if pose_filter:
+                    hands = [h for h in hands if h['poseProblem'] is None]
+        frames.append(Frame(t, predictions, [h['grip'] for h in hands], keypoints, binding['objects'], hands))
+    return link(frames)
 
 
 def frame_state(recognition, frame, ratio, min_keypoint_confidence, identity_rules):
@@ -229,6 +249,12 @@ def frame_state(recognition, frame, ratio, min_keypoint_confidence, identity_rul
             state = held(p, frame, ratio)
         elif kind == 'notHeld':
             state = not_held(p, frame, ratio)
+        elif kind == 'pickedUp':
+            state = picked_up(p, frame, ratio)
+        elif kind == 'putDown':
+            state = put_down(p, frame, ratio)
+        elif kind == 'handMotion':
+            state = hand_motion(p, frame)
         elif kind == 'contact':
             state, hits, touched = contact(p, frame, min_keypoint_confidence)
             area = max(area, touched)
@@ -258,6 +284,7 @@ def recognize(frames, recipe, binding, development_trust=(), source=None):
     min_conf = next((m.get('minBoxConfidence', 0) for m in binding['models'].values() if m['kind'] == 'keypoints'), 0)
     identity_rules = binding.get('identity', {})
     checks = recognized_checks(recipe)
+    link(frames)
     times = [f.time_s for f in frames]
     states, areas, targets = {}, {}, {}
     for c in checks:

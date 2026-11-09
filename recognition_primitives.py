@@ -11,6 +11,8 @@ import math
 from hand_facts import box_distance
 from pen_keypoints import tip_in_region, tip_on_box
 
+OCCLUSION_REACH = 0.5   # a hand within half the box diagonal of an object counts as at the object
+
 
 def intersects(a, b):
     return min(a[2], b[2]) > max(a[0], b[0]) and min(a[3], b[3]) > max(a[1], b[1])
@@ -27,12 +29,15 @@ def center(box):
 class Frame:
     """One sampled frame: detections per model, hand grip points and keypoint records."""
 
-    def __init__(self, time_s, predictions, grips, keypoints, objects):
+    def __init__(self, time_s, predictions, grips, keypoints, objects, hands=None):
         self.time_s = time_s
         self.predictions = predictions    # {model id: [prediction]}
         self.grips = grips                # [(x, y)]; empty when no hand was detected
         self.keypoints = keypoints        # {model id: record or None}; a missing key means not predicted
         self.objects = objects            # binding objects
+        # hand_facts() per hand (grip, wrist, curl); without landmarks only the grip is known.
+        self.hands = hands if hands is not None else [{'grip': g, 'wrist': None, 'curl': None} for g in grips]
+        self.previous = None              # the frame sampled before this one (see link)
 
     def all_boxes(self, obj):
         """Every box of this object, highest confidence first, as (box, confidence)."""
@@ -58,25 +63,121 @@ class Frame:
         return True, self.keypoints[model]
 
 
+def link(frames):
+    """Chain each frame to the one before it, for conditions that look back in time."""
+    for before, after in zip(frames, frames[1:]):
+        after.previous = before
+    return frames
+
+
+def history(frame, count):
+    """The `count` frames before this one, newest first (fewer at the start)."""
+    out, prev = [], frame.previous
+    while prev is not None and len(out) < count:
+        out.append(prev)
+        prev = prev.previous
+    return out
+
+
 def is_held(box, grips, ratio):
     diagonal = ((box[2] - box[0]) ** 2 + (box[3] - box[1]) ** 2) ** .5
     return any(box_distance(g, box) <= ratio * diagonal for g in grips)
 
 
+def gripping(frame, min_curl=None):
+    """Grip points of the hands closed at least min_curl; None when curl is unknown for every hand."""
+    if min_curl is None:
+        return frame.grips
+    known = [h for h in frame.hands if h.get('curl') is not None]
+    if not known:
+        return None
+    return [h['grip'] for h in known if h['curl'] >= min_curl]
+
+
 def held(params, frame, ratio):
     if not frame.grips:
+        return None
+    grips = gripping(frame, params.get('minCurl'))
+    if grips is None:
         return None
     if 'anyOf' in params:
         present = [b for obj in params['anyOf'] for b in frame.boxes(obj)]
         if not present:
             return None
-        return any(is_held(b, frame.grips, ratio) for b in present)
+        return any(is_held(b, grips, ratio) for b in present)
     for obj in params['allOf']:
         candidates = frame.boxes(obj)
         if not candidates:
             return None
-        if not any(is_held(b, frame.grips, ratio) for b in candidates):
+        if not any(is_held(b, grips, ratio) for b in candidates):
             return False
+    return True
+
+
+def _held_any(objects, frame, ratio):
+    return held({'anyOf': objects}, frame, ratio)
+
+
+def picked_up(params, frame, ratio):
+    """Held now, and seen not held within the last withinFrames frames: the moment of picking up.
+
+    After Wang, Liu & Hsu (IJAMT 2026), whose motions are presence changes
+    ("GPU 1>>0, HoldingGPU 0>>1"). True for about withinFrames frames after the change.
+    """
+    now = _held_any(params['objects'], frame, ratio)
+    if now is not True:
+        return now
+    before = [_held_any(params['objects'], f, ratio) for f in history(frame, params.get('withinFrames', 10))]
+    if False in before:
+        return True
+    return None if all(s is None for s in before) else False
+
+
+def put_down(params, frame, ratio):
+    """Seen not held now, and held within the last withinFrames frames: the moment of putting down."""
+    now = _held_any(params['objects'], frame, ratio)
+    if now is not False:
+        return None if now is None else False
+    before = [_held_any(params['objects'], f, ratio) for f in history(frame, params.get('withinFrames', 10))]
+    if True in before:
+        return True
+    return None if all(s is None for s in before) else False
+
+
+def hand_motion(params, frame):
+    """The hand near an object keeps moving relative to it (wiping, turning), over the last withinFrames frames.
+
+    Position is the nearest grip relative to the object's box centre, in object
+    diagonals, so the object moving or turning with the hand does not count.
+    minSpeed: mean movement per frame; minBackAndForth: path length over net
+    displacement (1 for a straight stroke, larger for back and forth).
+    Unknown when fewer than half the frames show both the object and a hand near it.
+    """
+    window = params.get('withinFrames', 10)
+    reach = params.get('reach', OCCLUSION_REACH)
+    points = []
+    for f in [frame] + history(frame, window - 1):
+        box = next((b for obj in params['near'] for b in f.boxes(obj)), None)
+        if box is None or not f.grips:
+            points.append(None)
+            continue
+        diagonal = math.hypot(box[2] - box[0], box[3] - box[1]) or 1.0
+        near = [g for g in f.grips if box_distance(g, box) <= reach * diagonal]
+        if not near:
+            points.append(None)
+            continue
+        c = center(box)
+        g = min(near, key=lambda p: box_distance(p, box))
+        points.append(((g[0] - c[0]) / diagonal, (g[1] - c[1]) / diagonal))
+    seen = [p for p in points if p is not None]
+    if len(seen) < max(2, window // 2):
+        return None
+    path = sum(math.dist(a, b) for a, b in zip(seen, seen[1:]))
+    if path / (len(seen) - 1) < params.get('minSpeed', 0.02):
+        return False
+    back_and_forth = params.get('minBackAndForth')
+    if back_and_forth is not None and path / max(math.dist(seen[0], seen[-1]), 1e-6) < back_and_forth:
+        return False
     return True
 
 
@@ -150,9 +251,6 @@ def identities(frame, obj, rule):
     if math.isclose(math.dist(center(a), rc), math.dist(center(b), rc)):
         return {}
     return {tuple(a): rule['nearer'], tuple(b): rule['farther']}
-
-
-OCCLUSION_REACH = 0.5   # a hand within half the box diagonal of where an object was last seen hides it
 
 
 def occluded(frames, objects, ratio=OCCLUSION_REACH, max_age=None):
