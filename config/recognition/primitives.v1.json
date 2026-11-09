@@ -45,6 +45,9 @@
   "check": {
     "debounceFrames": {"type": "int", "min": 1, "description": "进入、离开都要连续这么多帧；默认取工位绑定 recognitionDefaults"},
     "maxUnknownFrames": {"type": "int|null", "min": 0, "default": null, "description": "连续未知超过这么多帧就在最后确认处结束本段"},
+    "exitDebounceFrames": {"type": "int|null", "min": 1, "default": null, "description": "离开要连续这么多帧不成立；不填则与 debounceFrames 相同。可在 recognitionDefaults 设默认值"},
+    "voteFrames": {"type": "int|null", "min": 3, "odd": true, "default": null, "description": "按最近这么多帧中看得清的帧多数表决，再去抖；只用过去的帧，起止会晚约半个窗口。不填为不投票"},
+    "holdOccludedFrames": {"type": "int|null", "min": 0, "default": null, "description": "未知但有手正处在该物体上次出现处（判为被挡）时，沿用上一次的判断，最多这么多帧；什么都没看到仍为未知。不填为不保持"},
     "claimsCompletion": {"type": "bool", "default": true, "description": "完整进出的一段报告完成；false 只作出现提示（如标记框架）"},
     "countUnits": {"type": "bool", "default": false, "description": "每段完整操作累计计数（第几次）"},
     "exclusiveGroup": {"type": "string|null", "default": null, "description": "同组检查项同一帧最多成立一个；冲突处理见工艺 recognitionGroups"},

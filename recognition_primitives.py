@@ -152,7 +152,67 @@ def identities(frame, obj, rule):
     return {tuple(a): rule['nearer'], tuple(b): rule['farther']}
 
 
-def runs(times, states, debounce, max_unknown=None):
+OCCLUSION_REACH = 0.5   # a hand within half the box diagonal of where an object was last seen hides it
+
+
+def occluded(frames, objects, ratio=OCCLUSION_REACH, max_age=None):
+    """Per frame: True when none of `objects` is detected but a hand is where one of them was last seen.
+
+    After EricPomerantz/SOP (scene/builder.py, commit 3f004fd): a hand over the
+    spot means the object is hidden, not gone; no hand and no object stays unknown.
+    max_age: how many frames back a last sighting still counts.
+    """
+    last, out = {}, []
+    for i, frame in enumerate(frames):
+        hidden = False
+        for obj in objects:
+            found = frame.boxes(obj)
+            if found:
+                last[obj] = (i, found)
+            elif frame.grips and obj in last and (max_age is None or i - last[obj][0] <= max_age):
+                hidden = hidden or any(is_held(box, frame.grips, ratio) for box in last[obj][1])
+        out.append(hidden)
+    return out
+
+
+def hold_occluded(states, hidden, max_hold):
+    """Unknown frames flagged hidden keep the last known state, for at most max_hold frames in a row.
+
+    A plain unknown frame (nothing seen) ends the hold: what was known before it no longer carries over.
+    """
+    out, last, held = [], None, 0
+    for state, is_hidden in zip(states, hidden):
+        if state is not None:
+            last, held = state, 0
+            out.append(state)
+        elif is_hidden and last is not None and held < max_hold:
+            held += 1
+            out.append(last)
+        else:
+            last = None if not is_hidden else last
+            out.append(None)
+    return out
+
+
+def vote(states, window):
+    """Majority of the known states among the last `window` frames (this one included).
+
+    After the rolling vote of Wang, Liu & Hsu (IJAMT 2026): a single flickering
+    frame no longer breaks a debounce streak. Uses only past frames, so it works
+    online; onsets and ends move later by about half a window. A tie keeps the
+    previous output; a window with no known frame is unknown.
+    """
+    out, previous = [], None
+    for i in range(len(states)):
+        recent = [s for s in states[max(0, i - window + 1):i + 1] if s is not None]
+        yes, no = recent.count(True), recent.count(False)
+        current = None if not recent else True if yes > no else False if no > yes else previous
+        out.append(current)
+        previous = current
+    return out
+
+
+def runs(times, states, debounce, max_unknown=None, exit_debounce=None):
     """Debounced inside-runs over three-valued states.
 
     Unknown frames neither enter nor leave, and they interrupt a debounce
@@ -160,8 +220,11 @@ def runs(times, states, debounce, max_unknown=None):
     if the object was seen outside before entering and seen leaving afterwards.
     With max_unknown, more than that many unknown frames in a row close the
     run at its last confirmed frame, without an observed exit.
+    exit_debounce: frames needed to leave (default: debounce), so entering
+    can be quick and leaving slow, or the other way round.
     Returns (start_index, end_index_exclusive, complete).
     """
+    exit_debounce = debounce if exit_debounce is None else exit_debounce
     out, inside, start, seen_outside, streak_in, streak_out = [], False, None, False, [], []
     unknown, last_true = 0, None
     for i, state in enumerate(states):
@@ -188,7 +251,7 @@ def runs(times, states, debounce, max_unknown=None):
                 streak_out = []
             else:
                 streak_out.append(i)
-                if len(streak_out) >= debounce:
+                if len(streak_out) >= exit_debounce:
                     out.append((start, streak_out[0], entered_after_outside))
                     inside, streak_in, seen_outside = False, [], True
     if inside:

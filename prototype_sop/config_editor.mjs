@@ -13,6 +13,9 @@ const HELP={
   regionPart:'整个框：对象的整个检测框；上半部：只用框的上半部分（如罐口）。',
   rimMargin:'把区域上边再往上扩，扩多少按对象整体高度的比例算（0～0.5）。笔头停在罐口边缘时调大一点；调太大会把罐外的动作也算进来。',
   debounceFrames:'连续这么多帧成立才算进入，连续这么多帧不成立才算离开。调大更稳、不易来回跳，但起止时刻会滞后，太短的动作可能被漏掉。留空用工位默认值。',
+  exitDebounceFrames:'离开需要连续多少帧不成立，不填就和去抖帧数一样。例如“进入快、离开慢”：手短暂离开零件又回来，仍算同一次动作。',
+  voteFrames:'把最近这么多帧里看得清的帧拿来多数表决，再做去抖，单帧的闪断不会打断一次动作。只用过去的帧，起止时刻会晚约半个窗口。填奇数（如 5、9），不填为不投票。',
+  holdOccludedFrames:'某帧判断不出（未知），但有一只手正处在该物体上次出现的位置，就当作被手挡住，沿用上一次的判断，最多保持这么多帧。什么都没看到时仍算未知。不填为不保持。',
   maxUnknownFrames:'进入后如果连续这么多帧都看不清（未知），就在最后一次看清的地方结束这一段，并记为“没看到离开”。留空表示不限。',
   target:'只知是目标角色之一：只能确定是这类位置中的某一个，具体哪个需人工补；由被碰到的对象解析：按碰到的对象和身份规则确定是哪个位置（如接头A／B）。',
   exclusiveGroup:'同组的检查项在同一帧最多只能成立一个，用来区分画面上相似、容易混淆的动作。',
@@ -98,6 +101,9 @@ export function recognitionSection(check,ctx){
     ${fold(`rec-timing:${check.id}`,'时序与目标',`
     <div class="field-row"><label class="field"><span>去抖帧数${q('debounceFrames')}</span><input type="number" min="1" step="1" data-rec="opt" data-param="debounceFrames" value="${r.debounceFrames??''}" placeholder="默认 ${esc(defaults.debounceFrames??'')}"></label>
       <label class="field"><span>最多容忍连续未知帧${q('maxUnknownFrames')}</span><input type="number" min="0" step="1" data-rec="opt" data-param="maxUnknownFrames" value="${r.maxUnknownFrames??''}" placeholder="不限"></label></div>
+    <div class="field-row"><label class="field"><span>离开帧数${q('exitDebounceFrames')}</span><input type="number" min="1" step="1" data-rec="opt" data-param="exitDebounceFrames" value="${r.exitDebounceFrames??''}" placeholder="同去抖帧数"></label>
+      <label class="field"><span>投票帧数${q('voteFrames')}</span><input type="number" min="3" step="2" data-rec="opt" data-param="voteFrames" value="${r.voteFrames??''}" placeholder="不投票"></label>
+      <label class="field"><span>被挡时保持帧数${q('holdOccludedFrames')}</span><input type="number" min="0" step="1" data-rec="opt" data-param="holdOccludedFrames" value="${r.holdOccludedFrames??''}" placeholder="不保持"></label></div>
     <div class="field-row"><label class="field"><span>目标${q('target')}</span><select data-rec="enum" data-param="target">${['role','contact'].map(v=>`<option value="${v}" ${(r.target||'role')===v?'selected':''}>${esc(named(v))}</option>`).join('')}</select></label>
       <label class="field"><span>互斥组${q('exclusiveGroup')}</span><select data-rec="enum" data-param="exclusiveGroup"><option value="">无</option>${groups.map(g=>`<option value="${esc(g)}" ${r.exclusiveGroup===g?'selected':''}>${esc(g)}</option>`).join('')}</select></label></div>
     <label class="inline"><input type="checkbox" data-rec="flag" data-param="claimsCompletion" ${r.claimsCompletion!==false?'checked':''}> 完整进出的一段报告完成${q('claimsCompletion')}</label>

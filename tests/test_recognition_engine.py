@@ -144,6 +144,36 @@ class RecognizeTests(unittest.TestCase):
         mark = next(o for o in observations if o['check'] == 'mark-couplings')
         self.assertEqual((mark['target'], mark['completed'], mark['trusted']), ('coupling_B', None, False))
 
+    def test_timing_options_are_validated_and_change_nothing_when_unset(self):
+        recipe = copy.deepcopy(RECIPE)
+        c = checks(recipe)
+        c['wet-pad']['recognition'].update(exitDebounceFrames=0, voteFrames=4, holdOccludedFrames=-1)
+        errors, _ = recognition_errors(recipe, BINDING)
+        for message in ('wet-pad 的离开帧数必须为正整数或不填', 'wet-pad 的投票帧数必须为不小于 3 的奇数或不填',
+                        'wet-pad 的被挡保持帧数必须为非负整数或不填'):
+            self.assertIn(message, errors)
+        frames = self.tighten_frames(30, 5)
+        base, _ = recognize(frames, RECIPE, BINDING)
+        same = copy.deepcopy(RECIPE)
+        checks(same)['tighten-couplings']['recognition']['exitDebounceFrames'] = BINDING['recognitionDefaults']['debounceFrames']
+        self.assertEqual(recognize(frames, same, BINDING)[0], base, 'exit debounce equal to the entry one is the old behaviour')
+
+    def test_a_hidden_seal_is_held_while_a_hand_covers_it(self):
+        seal, pad = box('tank_o_ring', [100, 100, 140, 140]), box('cleaning_pad', [400, 400, 440, 440])
+        grip = [(120, 120)]
+        plan = 'ss' + 'iiiii' + 'hhhh' + 'iii' + 'ss'   # s: seal on table, i: held, h: hand over the spot, seal not detected
+        frames = [frame(k / 10, [pad] + ([] if c == 'h' else [seal]), grips=grip if c in 'ih' else [(600, 600)])
+                  for k, c in enumerate(plan)]
+        install = lambda recipe: [o for o in recognize(frames, recipe, BINDING)[0] if o['check'] == 'install-seal']  # noqa: E731
+        self.assertEqual(len(install(RECIPE)), 1, 'unknown frames neither enter nor leave')
+        cut = copy.deepcopy(RECIPE)
+        checks(cut)['install-seal']['recognition']['maxUnknownFrames'] = 2
+        self.assertEqual(len(install(cut)), 2, 'a hand over the seal for 4 frames splits the action')
+        held = copy.deepcopy(cut)
+        checks(held)['install-seal']['recognition']['holdOccludedFrames'] = 5
+        [whole] = install(held)
+        self.assertEqual((whole['start_s'], whole['completed']), (0.2, True), 'held through the hidden frames: one action')
+
     def test_pen_touching_two_targets_is_unknown(self):
         indicator, near = box('level_indicator', [35, 270, 60, 300]), box('coupling_with_plug_and_nut', [30, 250, 60, 280])
         both = frame(0, [indicator, near, box('paint_pen', [35, 260, 50, 290])])

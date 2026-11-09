@@ -5,7 +5,8 @@ replaced by recognition_engine (2026-10-19); same semantics.
 """
 import unittest
 
-from recognition_primitives import Frame, contact, held, identities, in_region, not_held, runs
+from recognition_primitives import (Frame, contact, held, hold_occluded, identities, in_region, not_held, occluded, runs,
+                                    vote)
 
 OBJECTS = {
     'wrench': {'model': 'parts', 'classes': ['torque_wrench']},
@@ -136,6 +137,36 @@ class IdentityAndRunTests(unittest.TestCase):
         states = [False, True, True, None, None, None, True]
         self.assertEqual(runs(list(range(7)), states, 2), [(1, 7, False)])
         self.assertEqual(runs(list(range(7)), states, 2, max_unknown=2), [(1, 3, False)])
+
+
+    def test_exit_can_need_more_frames_than_entry(self):
+        pattern = lambda s: [{'o': False, 'i': True}[c] for c in s]  # noqa: E731
+        states = pattern('ooiioiiioo')
+        self.assertEqual(len(runs(list(range(10)), states, 2)), 1, 'one false frame is not a leave at debounce 2')
+        self.assertEqual(runs(list(range(10)), states, 2, exit_debounce=1), [(2, 4, True), (5, 8, True)])
+        self.assertEqual(runs(list(range(10)), states, 2, exit_debounce=2), runs(list(range(10)), states, 2),
+                         'unset is the same as the entry debounce')
+
+    def test_vote_smooths_single_flickers_and_keeps_unknown_when_nothing_is_seen(self):
+        T, F, U = True, False, None
+        self.assertEqual(vote([F, F, T, F, F], 3), [F, F, F, F, F], 'a lone true frame is outvoted')
+        self.assertEqual(vote([T, T, F, T, T], 3), [T, T, T, T, T])
+        self.assertEqual(vote([U, U, T, U], 3), [U, U, T, T], 'known frames only; none known is unknown')
+        self.assertEqual(vote([T, F], 3), [T, T], 'a tie keeps the previous output')
+        flicker = [F, F, T, T, F, T, T, F, F, F]
+        self.assertEqual(len(runs(list(range(10)), flicker, 3)), 0, 'the flicker breaks the 3-frame streak')
+        self.assertEqual(len(runs(list(range(10)), vote(flicker, 3), 3)), 1)
+
+    def test_a_hand_over_the_last_seen_spot_hides_the_object(self):
+        grip_on_seal = [(150, 120)]
+        frames = [frame(box('tank_o_ring', WRENCH), grips=grip_on_seal), frame(grips=grip_on_seal), frame(grips=[(900, 900)]),
+                  frame(), frame(grips=grip_on_seal)]
+        self.assertEqual(occluded(frames, ['seal']), [False, True, False, False, True])
+        self.assertEqual(occluded(frames, ['seal'], max_age=2), [False, True, False, False, False], 'too long ago')
+        T, U = True, None
+        self.assertEqual(hold_occluded([T, U, U, U], [False, True, True, True], 2), [T, T, T, U], 'held at most 2 frames')
+        self.assertEqual(hold_occluded([T, U, U], [False, False, True], 5), [T, U, U], 'plain unknown ends the hold')
+        self.assertEqual(hold_occluded([U, U], [True, True], 5), [U, U], 'nothing known yet: nothing to hold')
 
 
 if __name__ == '__main__':

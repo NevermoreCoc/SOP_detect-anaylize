@@ -14,7 +14,8 @@ from pathlib import Path
 
 from hand_facts import frame_hands, grip_point
 from project_config import ROOT
-from recognition_primitives import Frame, contact, held, identities, in_region, not_held, runs
+from recognition_primitives import (Frame, contact, held, hold_occluded, identities, in_region, not_held, occluded,
+                                    runs, vote)
 
 PRIMITIVES_PATH = ROOT / 'config/recognition/primitives.v1.json'
 CONDITIONS = ('held', 'notHeld', 'contact', 'inRegion')
@@ -137,6 +138,16 @@ def recognition_errors(recipe, binding, primitives=None, model_classes=None):
         unknown = r.get('maxUnknownFrames')
         if unknown is not None and (type(unknown) is not int or unknown < 0):
             errors.append(f'{cid} 的 maxUnknownFrames 必须为非负整数或 null')
+        timed = timing(r, defaults)
+        if timed['exitDebounceFrames'] is not None and (type(timed['exitDebounceFrames']) is not int
+                                                        or timed['exitDebounceFrames'] < 1):
+            errors.append(f'{cid} 的离开帧数必须为正整数或不填')
+        if timed['voteFrames'] is not None and (type(timed['voteFrames']) is not int or timed['voteFrames'] < 3
+                                                or timed['voteFrames'] % 2 == 0):
+            errors.append(f'{cid} 的投票帧数必须为不小于 3 的奇数或不填')
+        if timed['holdOccludedFrames'] is not None and (type(timed['holdOccludedFrames']) is not int
+                                                        or timed['holdOccludedFrames'] < 0):
+            errors.append(f'{cid} 的被挡保持帧数必须为非负整数或不填')
         for key in ('claimsCompletion', 'countUnits'):
             if key in r and type(r[key]) is not bool:
                 errors.append(f'{cid} 的 {key} 必须为 true／false')
@@ -232,6 +243,14 @@ def frame_state(recognition, frame, ratio, min_keypoint_confidence, identity_rul
     return True, area, target
 
 
+TIMING = ('exitDebounceFrames', 'voteFrames', 'holdOccludedFrames')
+
+
+def timing(recognition, defaults):
+    """Optional timing settings of a check, falling back to the station defaults; None when unset (off)."""
+    return {key: recognition.get(key, defaults.get(key)) for key in TIMING}
+
+
 def recognize(frames, recipe, binding, development_trust=(), source=None):
     """Observations (platform wire format) and per-frame states for every recognized check."""
     defaults = binding['recognitionDefaults']
@@ -272,12 +291,21 @@ def recognize(frames, recipe, binding, development_trust=(), source=None):
     for c in checks:
         r = c['recognition']
         debounce = r.get('debounceFrames', defaults['debounceFrames'])
+        timed = timing(r, defaults)
+        effective = states[c['id']]
+        if timed['holdOccludedFrames']:
+            objects = sorted({o for cond in r['frame'] for o in condition_objects(cond)})
+            hidden = occluded(frames, objects, max_age=timed['holdOccludedFrames'])
+            effective = hold_occluded(effective, hidden, timed['holdOccludedFrames'])
+        if timed['voteFrames']:
+            effective = vote(effective, timed['voteFrames'])
         options = binding['roles'][c['targets']]
         accepted = r.get('evidenceLevel') == 'accepted'
         trusted = accepted or c['id'] in development_trust
         status = 'accepted' if accepted else ('development' if c['id'] in development_trust else 'candidate')
         count = 0
-        for n, (a, b, complete) in enumerate(runs(times, states[c['id']], debounce, r.get('maxUnknownFrames'))):
+        for n, (a, b, complete) in enumerate(runs(times, effective, debounce, r.get('maxUnknownFrames'),
+                                                  timed['exitDebounceFrames'])):
             target = None
             if r.get('target', 'role') == 'contact':
                 known = {targets[c['id']][i] for i in range(a, min(b, len(frames))) if states[c['id']][i]} - {None}
