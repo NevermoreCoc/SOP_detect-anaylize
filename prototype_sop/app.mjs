@@ -132,7 +132,7 @@ function render(){
 }
 // One-line purpose of each page, shown under the top bar.
 const INTRO={home:['开始','第一次使用？按“看懂工艺 → 运行录像 → 回放并确认”三步走一遍。'],
-  editor:['工序编排','虚线框是工序卡片，框里的节点是要核对的动作，连线表示先后。点节点，在右侧修改。'],
+  editor:['工序编排','浅色框是工序卡片，框里的节点是要核对的动作，连线从左往右表示先后。点节点，在右侧修改。'],
   objects:['对象与工位','把工艺里提到的物体（扳手、接头……）对应到检测模型的类别，并设定 A／B 等身份规则。'],
   runs:['运行与回放','用一段录像按工艺自动识别并判定；回放时查看每个工步的证据，证据不足时人工确认。'],
   jobs:['后台任务','在本机后台训练模型、测模型推理速度；看进度、日志和输出，可以取消。'],
@@ -147,13 +147,13 @@ const HELP={
       '打开“运行与回放”，点“＋ 新建运行”，选择录像和时间段后启动。首次处理一段录像需要几分钟。',
       '点开运行记录回放：右侧每个工步节点随播放变色；证据不足的工步可以人工确认。'],
     tips:['配置的修改先存为草稿，发布新版本后才会被新的运行使用。','标有“训练回看”的录像曾用于训练模型，结果只作开发诊断，不代表识别准确率。']},
-  editor:{title:'工序编排怎么用',steps:['中间是流程画布：虚线框是工序卡片，框里的方块是要核对的动作（检查项）。',
+  editor:{title:'工序编排怎么用',steps:['中间是流程画布：浅色框是工序卡片，框里的方块是要核对的动作（检查项），左侧色条表示怎么判断完成（绿：画面识别，橙：只认人工确认，灰：未配置识别）。',
       '点一个节点，右侧显示它的设置：基本设置（对象、目标位置、完成条件）、前置关系、识别配置。',
       '从节点右侧的圆点拖线到另一个节点左侧，表示“先完成前者”。点选连线可切换“全部完成在前／对应位置完成在前”，或删除。',
       '漏了工步时点左上角“＋ 新增工步”：向导按顺序问做什么、在哪里、怎样算完成、在谁之后、怎么判断，右侧实时预览加进去的样子和一句话说明，有问题时不能添加。点动作库里的动作或把它拖进卡片框，也会带着这个动作打开向导。',
       '动作库里没有合适的动作：点“新建动作…”。动作库是所有工艺共用的，添加后立即生效，不能在页面上删除；输入名称时会提示库里相近的动作，避免重复。',
       '改错了按 Ctrl+Z 撤销、Ctrl+Y 重做（顶部也有按钮）；“恢复已发布版本”之后也能用 Ctrl+Z 找回草稿。',
-      '拖动节点只改变摆放位置，不改变执行顺序；“自动排布”可一键整理。',
+      '拖动节点只改变摆放位置，不改变执行顺序；“自动排布”按先后关系从左往右一键整理。两侧栏可用 «／» 收起，让画布更宽。',
       '修改会自动存为草稿（停下约 1.5 秒后保存，顶部显示“草稿已自动保存”）；没有错误时点“发布新版本…”。',
       '顶部“配置检查”列出还缺什么：错误（须修正才能发布）、待补（可以发布，但相应检查项识别不了或结果需复核）和说明。点一条会打开要改的地方；未选节点时右侧也会列出。',
       '参数旁的“?”说明这个参数做什么、调大调小会怎样。'],
@@ -247,7 +247,7 @@ function inspectorGuide(recipe){
       <li>从节点右侧圆点<b>拖线</b>到另一个节点，表示“先完成前者”；点选连线可改关联方式或删除。</li>
       <li>改动会自动保存为草稿；<b>改错了按 Ctrl+Z 撤销</b>（顶部也有“撤销／重做”）。没有错误时<b>发布新版本</b>。</li></ol>
     <div class="legend"><strong>图例</strong><span><i class="frame"></i>工序卡片（只分组，不影响判定）</span><span><i></i>全部完成在前</span><span><i class="dash"></i>对应位置完成在前</span>
-      <span><b class="ok">已配置识别</b>能从视频自动判断</span><span><b class="manual">只认人工确认</b>由人确认完成</span><span><b class="none">未配置识别</b>暂时只能人工确认</span></div>
+      <span><i class="stripe ok"></i>画面识别：能从视频自动判断</span><span><i class="stripe manual"></i>只认人工确认：由人确认完成</span><span><i class="stripe none"></i>未配置识别：暂时只能人工确认</span></div>
     <p class="micro">「${esc(recipe.title)}」：${recipe.cards.length} 张卡片、${checksOf(recipe).length} 个检查项${n?`，<span class="rec-error">${n} 个错误</span>`:''}${w?`，${w} 条提示`:''}。</p>
     ${checkList(state.checks.filter(i=>i.severity!=='note'),6,'还缺什么')}</div>`;
 }
@@ -302,7 +302,7 @@ async function renderFlow(){
     atomNames:Object.fromEntries(Object.entries(ATOMS).map(([id,a])=>[id,a.name])),hints:flowModule.graph.graphHints(recipe),
     onChange:next=>edit(()=>{const version=state.draft.version;state.draft=next;state.draft.version=version;}),
     onLayout:layout=>{state.layout={...state.layout,nodes:layout.nodes};renderFlow();renderDraftBar();scheduleAutosave();},
-    onSelect:(cardId,checkId)=>{state.selected=cardId;state.selectedCheck=checkId;renderDetails();renderFlow();
+    onSelect:(cardId,checkId)=>{state.selected=cardId;state.selectedCheck=checkId;setPanel('inspector',true);renderDetails();renderFlow();
       document.querySelector(`#details [data-check="${CSS.escape(checkId)}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'});},
     onMessage:toast,
     onAddAtom:(atom,cardId,position)=>addAtom(atom,cardId,position)};
@@ -465,7 +465,12 @@ function renderReuse(){
 }
 async function refreshReplay(){await evaluateRun();renderReplay();}
 $('atoms').onclick=e=>{const b=e.target.closest('[data-atom]');if(b)addAtom(b.dataset.atom);};
-$('add-step').onclick=()=>addAtom(null);
+$('add-step').onclick=$('rail-add-step').onclick=()=>addAtom(null);
+// The library and the inspector fold to a narrow rail so the canvas can take the width; remembered per browser.
+const PANELS=['library','inspector'];
+function setPanel(name,open){$('editor').classList.toggle(`${name}-collapsed`,!open);remember.set(`sop.panel.${name}`,open?'':'collapsed');}
+for(const name of PANELS)setPanel(name,remember.get(`sop.panel.${name}`)!=='collapsed');
+document.querySelectorAll('[data-panel-toggle]').forEach(b=>b.onclick=()=>setPanel(b.dataset.panelToggle,$('editor').classList.contains(`${b.dataset.panelToggle}-collapsed`)));
 $('new-atom').onclick=()=>openAtomForm(wizardContext(),'',atomId=>addAtom(atomId));
 $('atoms').ondragstart=e=>{const b=e.target.closest('[data-atom]');if(b){drag={atom:b.dataset.atom};e.dataTransfer.setData('text/plain',JSON.stringify(drag));}};
 $('cards').onclick=e=>{const up=e.target.closest('[data-up]'),down=e.target.closest('[data-down]');if(up){const i=state.draft.cards.findIndex(c=>c.id===up.dataset.up);if(i>0)moveCard(up.dataset.up,state.draft.cards[i-1].id);return;}if(down){const cards=state.draft.cards,i=cards.findIndex(c=>c.id===down.dataset.down);moveCard(down.dataset.down,cards[i+2]?.id||null);return;}const card=e.target.closest('[data-card]');if(card){state.selected=card.dataset.card;render();}};

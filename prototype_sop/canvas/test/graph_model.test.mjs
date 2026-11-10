@@ -59,12 +59,16 @@ test('layout is layered by dependency depth and deterministic', () => {
   assert.equal(Object.keys(placed).length, 13);
 });
 
-test('auto layout keeps every card in its own band, so frames never overlap', () => {
+test('auto layout runs left to right: every edge points right and card frames never overlap', () => {
   for (const [id, version] of [['oil-tank', 4], ['cover', 2]]) {
-    const r = load('recipes', id, version), frames = cardFrames(r, autoLayout(r));
+    const r = load('recipes', id, version), placed = autoLayout(r), frames = cardFrames(r, placed);
+    for (const e of edgesOf(r)) assert.ok(placed[e.target].x > placed[e.source].x, `${e.id} 不是从左往右`);
     for (const a of frames) for (const b of frames)
-      if (a !== b) assert.ok(a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.id} 与 ${b.id} 的分组框重叠`);
+      if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.id} 与 ${b.id} 的分组框重叠`);
   }
+  const frames = Object.fromEntries(cardFrames(recipe(), autoLayout(recipe())).map(f => [f.id, f]));
+  assert.equal(frames['install-nuts'].y, frames['install-couplings'].y, 'a card lines up with the card it waits for');
+  assert.ok(frames.mark.x < frames.seal.x + frames.seal.w, 'one wide unrelated card does not push later columns away');
 });
 
 test('card frames contain their checks and identify drop targets', () => {

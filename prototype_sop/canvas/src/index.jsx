@@ -3,10 +3,10 @@
 // view produce the same `requires`; the server's validation remains authoritative.
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Background, BaseEdge, Controls, EdgeLabelRenderer, Handle, MiniMap, Panel, Position, ReactFlow,
-  ReactFlowProvider, applyNodeChanges, getBezierPath, useNodesInitialized, useReactFlow} from '@xyflow/react';
+import {Background, BaseEdge, Controls, EdgeLabelRenderer, Handle, MarkerType, MiniMap, Panel, Position, ReactFlow,
+  ReactFlowProvider, applyNodeChanges, getSmoothStepPath, useNodesInitialized, useReactFlow} from '@xyflow/react';
 
-const READABLE_ZOOM = 0.6;
+const READABLE_ZOOM = 0.55;
 import '@xyflow/react/dist/style.css';
 import './canvas.css';
 import * as graph from './graph_model.mjs';
@@ -14,48 +14,67 @@ import * as graph from './graph_model.mjs';
 const STATE_NAMES = {active: '进行中', done: '已完成', candidate: '候选待确认', idle: '未检测到', manual: '需人工确认',
   review: '待复核', unsupported: '未配置识别'};
 
+const SOURCE_NAMES = {ok: '画面识别', manual: '只认人工确认', none: '未配置识别'};
+const TONE_COLORS = {ok: '#2f9e6b', manual: '#d68c14', none: '#a3adbd'};
+const MAX_TARGETS = 3;
+
 function CheckNode({data}) {
-  const {title, cardNo, atom, targets, requirement, recognition, manual, badge, state, readOnly, selected} = data;
+  const {title, atom, targets, requirement, tone, badge, state, readOnly, selected} = data;
+  const shown = targets.slice(0, MAX_TARGETS), more = targets.length - shown.length;
+  const alert = badge?.errors ? 'error' : badge?.warnings ? 'warn' : '';
+  const alertText = [badge?.errors && `${badge.errors} 个错误`, badge?.warnings && `${badge.warnings} 条提示`].filter(Boolean).join('，');
   return (
-    <div className={`flow-node${state ? ` state-${state}` : ''}${selected ? ' selected' : ''}${badge?.errors ? ' has-error' : ''}`}>
+    <div className={`flow-node tone-${tone}${state ? ` state-${state}` : ''}${selected ? ' selected' : ''}${alert ? ` has-${alert}` : ''}${readOnly ? ' read-only' : ''}`}>
       <Handle type="target" position={Position.Left} isConnectable={!readOnly} />
-      <div className="flow-node-title"><span className="flow-card-no">{cardNo}</span>{title}</div>
-      <div className="flow-node-meta">{atom} · {requirement}</div>
-      {targets.length > 0 && <div className="flow-node-targets">{targets.map(t => <span key={t}>{t}</span>)}</div>}
-      <div className="flow-node-badges">
-        <span className={recognition ? 'ok' : manual ? 'manual' : 'none'}>{recognition ? '已配置识别' : manual ? '只认人工确认' : '未配置识别'}</span>
-        {badge?.errors > 0 && <span className="error">{badge.errors} 个错误</span>}
-        {badge?.warnings > 0 && <span className="warn">{badge.warnings} 条提示</span>}
-        {state && <span className={`state ${state}`}>{STATE_NAMES[state] || state}</span>}
+      <div className="fn-kicker"><span className="fn-atom">{atom}</span><span>{requirement}</span></div>
+      <div className="fn-title" title={title}>{title}</div>
+      <div className="fn-targets">
+        {shown.map(t => <span key={t}>{t}</span>)}
+        {more > 0 && <span className="more" title={targets.slice(MAX_TARGETS).join('、')}>+{more}</span>}
       </div>
+      <div className="fn-foot">
+        <span className="fn-source"><i />{SOURCE_NAMES[tone]}</span>
+        {state && <span className={`fn-state ${state}`}>{STATE_NAMES[state] || state}</span>}
+      </div>
+      {alert && <span className={`fn-alert ${alert}`} title={alertText}>{badge.errors || '!'}</span>}
       <Handle type="source" position={Position.Right} isConnectable={!readOnly} />
     </div>
   );
 }
 
 function CardFrame({data}) {
-  return <div className="flow-card-frame" style={{width: data.w, height: data.h}}><span>{data.title}</span></div>;
+  const [no, ...rest] = data.title.split(' · ');
+  const name = rest.join(' · ');
+  return (
+    <div className="flow-card-frame" style={{width: data.w, height: data.h}}>
+      <div className="flow-card-head">{name ? <><b>{no}</b><span>{name}</span></> : <span>{no}</span>}</div>
+    </div>
+  );
 }
 
-function PrereqEdge({id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected}) {
-  const [path, labelX, labelY] = getBezierPath({sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition});
-  const same = data.scope === 'same_target';
+function PrereqEdge({id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected, markerEnd}) {
+  const [path, labelX, labelY] = getSmoothStepPath({sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition,
+    borderRadius: 10, offset: 18});
+  const same = data.scope === 'same_target', tools = selected && !data.readOnly;
+  const label = tools || same || data.hint;
   return (
     <>
-      <BaseEdge id={id} path={path} className={same ? 'edge-same' : 'edge-all'} />
-      <EdgeLabelRenderer>
-        <div className={`flow-edge-label nodrag nopan${same ? ' same' : ''}${data.hint ? ' hint' : ''}`}
-             style={{transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`}} title={data.hint || ''}>
-          {selected && !data.readOnly ? (
-            <span className="edge-tools">
-              {graph.SCOPES.map(scope => (
-                <button key={scope} className={scope === data.scope ? 'on' : ''} onClick={() => data.onScope(scope)}>{graph.SCOPE_NAMES[scope]}</button>
-              ))}
-              <button className="danger" onClick={data.onDelete}>删除</button>
-            </span>
-          ) : graph.SCOPE_NAMES[data.scope]}
-        </div>
-      </EdgeLabelRenderer>
+      <BaseEdge id={id} path={path} markerEnd={markerEnd} className={same ? 'edge-same' : 'edge-all'} interactionWidth={18} />
+      {label && (
+        <EdgeLabelRenderer>
+          <div className={`flow-edge-label nodrag nopan${same ? ' same' : ''}${data.hint ? ' hint' : ''}`}
+               style={{transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`}} title={data.hint || ''}>
+            {tools ? (
+              <span className="edge-tools">
+                {graph.SCOPES.map(scope => (
+                  <button key={scope} className={scope === data.scope ? 'on' : ''} onClick={() => data.onScope(scope)}>{graph.SCOPE_NAMES[scope]}</button>
+                ))}
+                <button className="danger" onClick={data.onDelete}>删除</button>
+              </span>
+            ) : data.hint && !same ? '可省' : graph.SCOPE_NAMES[data.scope]}
+          </div>
+        </EdgeLabelRenderer>
+      )}
     </>
   );
 }
@@ -69,25 +88,18 @@ function Canvas(props) {
   const flow = useReactFlow();
   const initialized = useNodesInitialized();
   const placedView = useRef(false);
-  // First view: the whole flow if it stays readable, otherwise a readable zoom from the top (first steps).
-  useEffect(() => {
-    if (!initialized || placedView.current) return;
-    placedView.current = true;
-    flow.fitView();
-    if (flow.getZoom() < READABLE_ZOOM) flow.setViewport({x: 24, y: 72, zoom: READABLE_ZOOM + 0.1});   // below the toolbar panel
-  }, [initialized, flow]);
+  const [help, setHelp] = useState(false);
   const targetNames = binding.targetNames || {};
   const placed = useMemo(() => graph.positions(recipe, layout), [recipe, layout]);
   const checkNodes = useMemo(() => recipe.cards.flatMap(card => card.checks.map(c => {
     const roles = binding.roles?.[c.targets] || [];
-    const requirement = c.requirement?.type === 'count' ? `至少 ${c.requirement.count} 次` : `覆盖 ${roles.length} 处`;
+    const requirement = c.requirement?.type === 'count' ? `累计 ${c.requirement.count} 次` : `每处一次 · ${roles.length} 处`;
+    const tone = c.recognition ? 'ok' : (c.evidenceSources || []).includes('manual') ? 'manual' : 'none';
     return {
       id: c.id, type: 'check', position: placed[c.id], draggable: !readOnly, deletable: false,
       initialWidth: graph.NODE_W, initialHeight: graph.NODE_H,
-      data: {title: c.title || c.id, cardNo: card.title.split(' · ')[0], atom: atomNames[c.atom] || c.atom,
-        targets: roles.map(t => targetNames[t] || t), requirement, recognition: !!c.recognition,
-        manual: (c.evidenceSources || []).includes('manual'), badge: badges[c.id], state: states?.[c.id],
-        readOnly, selected: selectedCheck === c.id},
+      data: {title: c.title || c.id, atom: atomNames[c.atom] || c.atom, targets: roles.map(t => targetNames[t] || t),
+        requirement, tone, badge: badges[c.id], state: states?.[c.id], readOnly, selected: selectedCheck === c.id},
     };
   })), [recipe, binding, placed, badges, atomNames, states, readOnly, selectedCheck]);
   const [nodes, setNodes] = useState(checkNodes);
@@ -99,6 +111,15 @@ function Canvas(props) {
   const current = useMemo(() => Object.fromEntries(nodes.map(n => [n.id, n.position])), [nodes]);
   const frames = useMemo(() => graph.cardFrames(recipe, current), [recipe, current]);
   const framesAtDragStart = useRef(frames);
+  // First view: the whole flow if it stays readable, otherwise a readable zoom from the top-left (first steps).
+  useEffect(() => {
+    if (!initialized || placedView.current || !frames.length) return;
+    placedView.current = true;
+    flow.fitView({padding: 0.06});
+    if (flow.getZoom() >= READABLE_ZOOM) return;
+    const zoom = READABLE_ZOOM + 0.1, x0 = Math.min(...frames.map(f => f.x)), y0 = Math.min(...frames.map(f => f.y));
+    flow.setViewport({x: 20 - x0 * zoom, y: 56 - y0 * zoom, zoom});   // below the toolbar
+  }, [initialized, flow, frames]);
   const hintByEdge = Object.fromEntries(hints.filter(h => h.edge).map(h => [h.edge, h.text]));
 
   const edit = useCallback(change => {
@@ -115,6 +136,8 @@ function Canvas(props) {
   }, []);
   const edges = useMemo(() => graph.edgesOf(recipe).map(e => ({
     id: e.id, source: e.source, target: e.target, type: 'prereq', deletable: !readOnly, selected: e.id === selectedEdge,
+    markerEnd: {type: MarkerType.ArrowClosed, width: 14, height: 14,
+      color: e.id === selectedEdge ? '#3158bf' : e.scope === 'same_target' ? '#c58a2c' : '#8795ab'},
     data: {scope: e.scope, readOnly, hint: hintByEdge[e.id],
       onScope: scope => edit(r => graph.setEdgeScope(r, binding, e.source, e.target, scope)),
       onDelete: () => edit(r => graph.removeEdge(r, e.source, e.target))},
@@ -174,14 +197,25 @@ function Canvas(props) {
       onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }} onDrop={readOnly ? undefined : onDrop}
       nodesConnectable={!readOnly} edgesFocusable={!readOnly} deleteKeyCode={readOnly ? null : ['Backspace', 'Delete']}
       minZoom={0.2} maxZoom={1.8} proOptions={{hideAttribution: false}}>
-      <Background gap={20} />
-      <MiniMap pannable zoomable nodeColor={n => n.type === 'card' ? 'transparent' : '#9fb4e8'} />
-      <Controls showInteractive={false} />
+      <Background gap={22} size={1.4} color="#d3dbe6" />
+      <MiniMap pannable zoomable className="flow-minimap" nodeBorderRadius={6}
+        nodeColor={n => n.type === 'card' ? 'transparent' : TONE_COLORS[n.data?.tone] || '#a3adbd'}
+        nodeStrokeColor={n => n.type === 'card' ? '#c9d3e3' : 'transparent'} />
+      <Controls showInteractive={false} className="flow-controls" />
       {!readOnly && (
-        <Panel position="top-left" className="flow-panel">
-          <button onClick={() => { onLayout?.({nodes: graph.autoLayout(recipe)}); setTimeout(() => flow.fitView({duration: 300}), 50); }}>自动排布</button>
-          <button onClick={() => flow.fitView({duration: 300})}>适应窗口</button>
-          <span>从节点右侧拖到另一节点左侧即新增前置；点连线可改“全部／对应位置”或删除</span>
+        <Panel position="top-left" className="flow-toolbar">
+          <button onClick={() => { onLayout?.({nodes: graph.autoLayout(recipe)}); setTimeout(() => flow.fitView({padding: 0.06, duration: 300}), 50); }}
+            title="按先后关系从左往右重新排列（只影响显示）">自动排布</button>
+          <button onClick={() => flow.fitView({padding: 0.06, duration: 300})} title="让整条流程装进画布">适应窗口</button>
+          <button className={`icon${help ? ' on' : ''}`} onClick={() => setHelp(open => !open)} aria-expanded={help} title="画布操作说明">?</button>
+          {help && (
+            <div className="flow-help" role="note">
+              <p>连线：从节点<b>右侧</b>圆点拖到另一节点，表示“先完成前者”。</p>
+              <p>改连线：点选连线，可切换“全部／对应位置”，或删除。</p>
+              <p>移动：拖动节点；拖进另一张卡片即改到那张卡片。</p>
+              <p>新增：把左侧动作拖到卡片里，会打开新增工步向导。</p>
+            </div>
+          )}
         </Panel>
       )}
     </ReactFlow>

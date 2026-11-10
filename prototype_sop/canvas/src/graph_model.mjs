@@ -105,41 +105,93 @@ export function moveCheck(recipe, checkId, cardId) {
   return true;
 }
 
-/** Depth of each check: 0 without prerequisites, else 1 + deepest prerequisite. */
-export function depths(recipe) {
+/** Longest-path rank of each id over its parents (0 without parents); a cycle is cut where it closes, so layout
+ *  still terminates (validation reports cycles). */
+function longestPaths(ids, parentsOf) {
   const memo = {};
-  const depth = (id, stack = new Set()) => {
+  const rank = (id, stack = new Set()) => {
     if (id in memo) return memo[id];
-    if (stack.has(id)) return 0;   // cycles are reported by validation; layout still terminates
+    if (stack.has(id)) return 0;
     stack.add(id);
-    const check = findCheck(recipe, id);
-    const parents = (check?.requires || []).flatMap(g => g.from).filter(p => findCheck(recipe, p));
-    memo[id] = parents.length ? 1 + Math.max(...parents.map(p => depth(p, stack))) : 0;
+    const parents = parentsOf(id);
+    const value = parents.length ? 1 + Math.max(...parents.map(p => rank(p, stack))) : 0;
     stack.delete(id);
-    return memo[id];
+    return (memo[id] = value);
   };
-  for (const c of checksOf(recipe)) depth(c.id);
+  for (const id of ids) rank(id);
   return memo;
 }
 
-export const NODE_W = 230, NODE_H = 110, GAP_X = 70, GAP_Y = 26, BAND_GAP = 70;
+/** Depth of each check: 0 without prerequisites, else 1 + deepest prerequisite. */
+export function depths(recipe) {
+  return longestPaths(checksOf(recipe).map(c => c.id),
+    id => (findCheck(recipe, id).requires || []).flatMap(g => g.from).filter(p => findCheck(recipe, p)));
+}
 
-/** Deterministic layout: each card is its own horizontal band, top to bottom in card order (so card frames
- *  never overlap); inside a band, x follows dependency depth relative to the card's shallowest check and
- *  checks of equal depth stack downwards. */
+export const NODE_W = 220, NODE_H = 96;
+const STEP_GAP_X = 56, STEP_GAP_Y = 18, CARD_PAD = 16, CARD_HEAD = 34, CARD_GAP_X = 80, CARD_GAP_Y = 28;
+
+const mean = values => values.reduce((a, b) => a + b, 0) / values.length;
+
+/** Steps inside one card: columns by in-card dependency depth (left to right), each column centred vertically,
+ *  ordered by where its in-card prerequisites sit. Positions are relative to the card's body. */
+function cardBlock(card) {
+  const ids = new Set(card.checks.map(c => c.id)), byId = Object.fromEntries(card.checks.map(c => [c.id, c]));
+  const inCard = id => (byId[id].requires || []).flatMap(g => g.from).filter(p => ids.has(p));
+  const depth = longestPaths([...ids], inCard), columns = [], row = {};
+  for (const c of card.checks) (columns[depth[c.id]] ??= []).push(c.id);
+  const used = columns.filter(Boolean);
+  used.forEach((column, i) => {
+    if (i) column.sort((a, b) => mean(inCard(a).map(p => row[p] ?? 0)) - mean(inCard(b).map(p => row[p] ?? 0)));
+    column.forEach((id, j) => { row[id] = j; });
+  });
+  const tallest = Math.max(...used.map(column => column.length));
+  const innerH = tallest * NODE_H + (tallest - 1) * STEP_GAP_Y, local = {};
+  used.forEach((column, i) => {
+    const top = (innerH - (column.length * NODE_H + (column.length - 1) * STEP_GAP_Y)) / 2;
+    column.forEach((id, j) => { local[id] = {x: i * (NODE_W + STEP_GAP_X), y: top + j * (NODE_H + STEP_GAP_Y)}; });
+  });
+  return {local, w: used.length * NODE_W + (used.length - 1) * STEP_GAP_X + 2 * CARD_PAD, h: innerH + 2 * CARD_PAD + CARD_HEAD};
+}
+
+/** Deterministic left-to-right layout. Cards form columns by cross-card dependency depth, so a card sits right
+ *  of every card it waits for and edges always run left to right. A card with no cross-card relation joins the
+ *  column of the card before it (keeping reading order). Cards in a column stack downwards: the first column in
+ *  card order, later ones aligned with their prerequisites, unrelated cards last. Each card moves right only as
+ *  far as its prerequisites and the cards beside it require, so one wide card does not push everything away,
+ *  and frames never overlap. */
 export function autoLayout(recipe) {
-  const d = depths(recipe), nodes = {};
-  let top = 0;
-  for (const card of recipe.cards) {
-    const rows = {}, base = Math.min(...card.checks.map(c => d[c.id]));
-    for (const c of card.checks) {
-      const column = d[c.id] - base;
-      rows[column] = rows[column] || 0;
-      nodes[c.id] = {x: column * (NODE_W + GAP_X), y: top + rows[column] * (NODE_H + GAP_Y)};
-      rows[column] += 1;
+  const cards = recipe.cards.filter(card => card.checks.length), home = {};
+  for (const card of cards) for (const c of card.checks) home[c.id] = card.id;
+  const parentsOf = card => card.checks.flatMap(c => (c.requires || []).flatMap(g => g.from));
+  const waitsFor = Object.fromEntries(cards.map(card =>
+    [card.id, [...new Set(parentsOf(card).map(p => home[p]).filter(p => p && p !== card.id))]]));
+  const related = new Set(Object.entries(waitsFor).filter(([, ps]) => ps.length).flatMap(([id, ps]) => [id, ...ps]));
+  const rank = longestPaths(cards.map(card => card.id), id => waitsFor[id]), columns = [], nodes = {}, boxes = {};
+  let previous = 0;
+  for (const card of cards) {
+    const column = related.has(card.id) ? rank[card.id] : previous;
+    previous = column;
+    (columns[column] ??= []).push(card);
+  }
+  for (const [index, column] of columns.entries()) {
+    if (!column) continue;
+    const blocks = column.map(card => {
+      const parents = parentsOf(card).filter(p => nodes[p] && home[p] !== card.id);
+      return {card, block: cardBlock(card), wanted: parents.length ? mean(parents.map(p => nodes[p].y + NODE_H / 2)) : null};
+    });
+    if (index) blocks.sort((a, b) => (a.wanted ?? Infinity) - (b.wanted ?? Infinity));
+    let cursor = 0;
+    for (const {card, block, wanted} of blocks) {
+      const top = wanted === null ? cursor : Math.max(cursor, wanted - CARD_HEAD - (block.h - CARD_HEAD) / 2);
+      const beside = Object.entries(boxes).filter(([id, b]) => waitsFor[card.id].includes(id)
+        || (b.y < top + block.h + CARD_GAP_Y && top < b.y + b.h + CARD_GAP_Y));
+      const left = Math.max(0, ...beside.map(([, b]) => b.x + b.w + CARD_GAP_X));
+      for (const c of card.checks)
+        nodes[c.id] = {x: left + CARD_PAD + block.local[c.id].x, y: top + CARD_HEAD + CARD_PAD + block.local[c.id].y};
+      boxes[card.id] = {x: left, y: top, w: block.w, h: block.h};
+      cursor = top + block.h + CARD_GAP_Y;
     }
-    const height = Math.max(1, ...Object.values(rows));
-    top += height * (NODE_H + GAP_Y) - GAP_Y + BAND_GAP;
   }
   return nodes;
 }
@@ -150,8 +202,8 @@ export function positions(recipe, layout) {
   return Object.fromEntries(checksOf(recipe).map(c => [c.id, saved[c.id] || auto[c.id]]));
 }
 
-/** Card frames around their checks' node boxes. */
-export function cardFrames(recipe, nodePositions, pad = 18, title = 30) {
+/** Card frames around their checks' node boxes (a header strip on top for the card's title). */
+export function cardFrames(recipe, nodePositions, pad = CARD_PAD, title = CARD_HEAD) {
   return recipe.cards.map(card => {
     const boxes = card.checks.map(c => nodePositions[c.id]).filter(Boolean);
     if (!boxes.length) return null;

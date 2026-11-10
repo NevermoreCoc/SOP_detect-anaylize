@@ -77,6 +77,18 @@ main{padding:0 16px 14px}
 .workbench{display:grid;grid-template-columns:200px minmax(300px,1fr) 360px;gap:12px;align-items:stretch}
 .library,.canvas,.inspector{background:white;border:1px solid var(--border);border-radius:10px;padding:14px;min-width:0;min-height:0}
 .library,.inspector{overflow:auto}
+.panel-rail{display:none}.panel-head{display:flex;gap:6px;align-items:stretch;margin-bottom:6px}.panel-head .add-step{flex:1;margin-bottom:0}
+.panel-toggle{flex:none;width:28px;padding:0;border:1px solid var(--border);background:#fff;color:var(--muted);border-radius:7px;font-size:14px;line-height:1}
+.panel-toggle:hover,.rail-button:hover{color:var(--blue);border-color:#bfd0f3;background:#f2f6ff}
+.inspector .inspector-toggle{float:right;height:26px;margin:0 0 6px 8px}
+.rail-button{width:30px;height:30px;padding:0;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--muted);font-size:15px;line-height:1}
+.rail-button.primary{background:var(--blue);color:#fff;border-color:var(--blue);font-size:18px}.rail-button.primary:hover{background:#294ba7;color:#fff}
+.workbench.library-collapsed{grid-template-columns:48px minmax(300px,1fr) 360px}
+.workbench.inspector-collapsed{grid-template-columns:200px minmax(300px,1fr) 48px}
+.workbench.library-collapsed.inspector-collapsed{grid-template-columns:48px minmax(300px,1fr) 48px}
+.library-collapsed .library,.inspector-collapsed .inspector{padding:8px;overflow:hidden}
+.library-collapsed .library>.panel-body,.inspector-collapsed .inspector>.panel-body{display:none}
+.library-collapsed .library>.panel-rail,.inspector-collapsed .inspector>.panel-rail{display:flex;flex-direction:column;gap:8px;align-items:center}
 .canvas{display:flex;flex-direction:column}
 .library p{font-size:12px}
 .atom-tile{display:block;width:100%;margin-top:6px;padding:7px 10px;text-align:left;background:#f9faff;border-color:#e7ebf5}.atom-tile strong{font-weight:500}.atom-tile small{display:none}
@@ -102,8 +114,9 @@ main{padding:0 16px 14px}
 .inspector-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .guide{display:grid;gap:12px}.guide h2{margin:0}.guide ol{margin:0;padding-left:20px;font-size:13px;color:#4b5a70}.guide li{margin:6px 0}
 .legend{display:grid;gap:6px;font-size:12px;color:#5d6b80;border-top:1px solid var(--border);padding-top:10px}
-.legend span{display:flex;gap:8px;align-items:center}.legend i{width:26px;height:0;border-top:2px solid #5a6a85;flex:none}.legend i.dash{border-top:2px dashed #96631b}
-.legend i.frame{height:12px;border:1.5px dashed #b8c4da;border-radius:4px;background:rgba(234,240,255,.5)}
+.legend span{display:flex;gap:8px;align-items:center}.legend i{width:26px;height:0;border-top:2px solid #8795ab;flex:none}.legend i.dash{border-top:2px dashed #c58a2c}
+.legend i.frame{height:12px;border:1px solid #d6deeb;border-radius:4px;background:rgba(236,241,250,.8)}
+.legend i.stripe{width:5px;height:16px;border-top:0;border-radius:3px;margin:0 11px 0 10px}.legend i.stripe.ok{background:#2f9e6b}.legend i.stripe.manual{background:#d68c14}.legend i.stripe.none{background:#b4bdcb}
 .legend b{font-size:11px;border-radius:4px;padding:0 6px;font-weight:400;flex:none}.legend b.ok{background:#e6f4ec;color:var(--green)}.legend b.manual{background:#fdf1e1;color:var(--amber)}.legend b.none{background:#f1f3f6;color:var(--muted)}
 .field{display:grid;gap:4px;margin:10px 0;font-size:12px;color:#637087}.field input,.field select{font-size:13px;color:#263349}
 .check-editor{margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}
@@ -335,7 +348,8 @@ pre{font-size:11px;background:#f6f8fc;padding:14px;border-radius:7px;max-height:
 
 /* ── 窄屏或矮屏：恢复整页滚动 ── */
 @media (max-width:1099px),(max-height:559px){
-  .workbench{grid-template-columns:180px minmax(280px,1fr)}.inspector{grid-column:1/-1}
+  .workbench,.workbench.inspector-collapsed{grid-template-columns:180px minmax(280px,1fr)}.inspector{grid-column:1/-1}
+  .workbench.library-collapsed,.workbench.library-collapsed.inspector-collapsed{grid-template-columns:48px minmax(280px,1fr)}
   .workbench .flow-host{height:max(520px,calc(100vh - 200px));flex:none}
   .runs-layout{grid-template-columns:1fr;height:auto}#run-list{max-height:260px}
   .jobs-layout,.job-body{grid-template-columns:1fr;height:auto}#job-list,#model-list{max-height:260px}.job-log-panel pre{max-height:360px}
