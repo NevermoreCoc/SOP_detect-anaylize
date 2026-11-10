@@ -3,7 +3,7 @@
 // view produce the same `requires`; the server's validation remains authoritative.
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Background, BaseEdge, Controls, EdgeLabelRenderer, Handle, MarkerType, MiniMap, Panel, Position, ReactFlow,
+import {Background, BaseEdge, Controls, EdgeLabelRenderer, Handle, MarkerType, MiniMap, NodeToolbar, Panel, Position, ReactFlow,
   ReactFlowProvider, applyNodeChanges, getSmoothStepPath, useNodesInitialized, useReactFlow} from '@xyflow/react';
 
 const READABLE_ZOOM = 0.55;
@@ -19,12 +19,19 @@ const TONE_COLORS = {ok: '#2f9e6b', manual: '#d68c14', none: '#a3adbd'};
 const MAX_TARGETS = 3;
 
 function CheckNode({data}) {
-  const {title, atom, targets, requirement, tone, badge, state, readOnly, selected} = data;
+  const {title, atom, targets, requirement, tone, badge, state, readOnly, selected, path, onAction} = data;
   const shown = targets.slice(0, MAX_TARGETS), more = targets.length - shown.length;
   const alert = badge?.errors ? 'error' : badge?.warnings ? 'warn' : '';
   const alertText = [badge?.errors && `${badge.errors} 个错误`, badge?.warnings && `${badge.warnings} 条提示`].filter(Boolean).join('，');
   return (
-    <div className={`flow-node tone-${tone}${state ? ` state-${state}` : ''}${selected ? ' selected' : ''}${alert ? ` has-${alert}` : ''}${readOnly ? ' read-only' : ''}`}>
+    <div className={`flow-node tone-${tone}${state ? ` state-${state}` : ''}${selected ? ' selected' : ''}${alert ? ` has-${alert}` : ''}${readOnly ? ' read-only' : ''}${path ? ` path-${path}` : ''}`}>
+      {onAction && (
+        <NodeToolbar isVisible={selected} position={Position.Top} offset={8} className="flow-node-tools">
+          <button onClick={() => onAction('add-after')} title="新增一个以本步骤为前置的工步（打开向导）">＋ 后续步骤</button>
+          <button onClick={() => onAction('copy')} title="以本步骤为底稿打开向导，改动位置或对象后添加">复制</button>
+          <button className="danger" onClick={() => onAction('delete')} title="删除本步骤（卡片只剩它时删除整张卡片）；Ctrl+Z 可撤销">删除</button>
+        </NodeToolbar>
+      )}
       <Handle type="target" position={Position.Left} isConnectable={!readOnly} />
       <div className="fn-kicker"><span className="fn-atom">{atom}</span><span>{requirement}</span></div>
       <div className="fn-title" title={title}>{title}</div>
@@ -62,7 +69,7 @@ function PrereqEdge({id, sourceX, sourceY, targetX, targetY, sourcePosition, tar
       <BaseEdge id={id} path={path} markerEnd={markerEnd} className={same ? 'edge-same' : 'edge-all'} interactionWidth={18} />
       {label && (
         <EdgeLabelRenderer>
-          <div className={`flow-edge-label nodrag nopan${same ? ' same' : ''}${data.hint ? ' hint' : ''}`}
+          <div className={`flow-edge-label nodrag nopan${same ? ' same' : ''}${data.hint ? ' hint' : ''}${data.dim ? ' dim' : ''}`}
                style={{transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`}} title={data.hint || ''}>
             {tools ? (
               <span className="edge-tools">
@@ -84,12 +91,18 @@ const edgeTypes = {prereq: PrereqEdge};
 
 function Canvas(props) {
   const {recipe, binding, layout, badges = {}, atomNames = {}, states, readOnly = false, selectedCheck, hints = [],
-    onChange, onLayout, onSelect, onMessage, onAddAtom} = props;
+    onChange, onLayout, onSelect, onDeselect, onMessage, onAddAtom, onNodeAction, flowId} = props;
   const flow = useReactFlow();
   const initialized = useNodesInitialized();
   const placedView = useRef(false);
   const [help, setHelp] = useState(false);
   const targetNames = binding.targetNames || {};
+  const chain = useMemo(() => {
+    if (!selectedCheck || !graph.checksOf(recipe).some(c => c.id === selectedCheck)) return null;
+    const {up, down} = graph.lineage(recipe, selectedCheck);
+    return {up: new Set([...up, selectedCheck]), down: new Set([...down, selectedCheck])};
+  }, [recipe, selectedCheck]);
+  const pathOf = id => !chain || id === selectedCheck ? '' : chain.up.has(id) ? 'up' : chain.down.has(id) ? 'down' : 'dim';
   const placed = useMemo(() => graph.positions(recipe, layout), [recipe, layout]);
   const checkNodes = useMemo(() => recipe.cards.flatMap(card => card.checks.map(c => {
     const roles = binding.roles?.[c.targets] || [];
@@ -99,9 +112,10 @@ function Canvas(props) {
       id: c.id, type: 'check', position: placed[c.id], draggable: !readOnly, deletable: false,
       initialWidth: graph.NODE_W, initialHeight: graph.NODE_H,
       data: {title: c.title || c.id, atom: atomNames[c.atom] || c.atom, targets: roles.map(t => targetNames[t] || t),
-        requirement, tone, badge: badges[c.id], state: states?.[c.id], readOnly, selected: selectedCheck === c.id},
+        requirement, tone, badge: badges[c.id], state: states?.[c.id], readOnly, selected: selectedCheck === c.id,
+        path: pathOf(c.id), onAction: readOnly || !onNodeAction ? null : action => onNodeAction(action, c.id)},
     };
-  })), [recipe, binding, placed, badges, atomNames, states, readOnly, selectedCheck]);
+  })), [recipe, binding, placed, badges, atomNames, states, readOnly, selectedCheck, chain, onNodeAction]);
   const [nodes, setNodes] = useState(checkNodes);
   // New props replace positions and data but keep React Flow's measured sizes (nodes stay hidden until measured).
   useEffect(() => setNodes(previous => {
@@ -134,14 +148,22 @@ function Canvas(props) {
   const onEdgesChange = useCallback(changes => {
     for (const c of changes) if (c.type === 'select') setSelectedEdge(current => c.selected ? c.id : current === c.id ? null : current);
   }, []);
-  const edges = useMemo(() => graph.edgesOf(recipe).map(e => ({
-    id: e.id, source: e.source, target: e.target, type: 'prereq', deletable: !readOnly, selected: e.id === selectedEdge,
-    markerEnd: {type: MarkerType.ArrowClosed, width: 14, height: 14,
-      color: e.id === selectedEdge ? '#3158bf' : e.scope === 'same_target' ? '#c58a2c' : '#8795ab'},
-    data: {scope: e.scope, readOnly, hint: hintByEdge[e.id],
-      onScope: scope => edit(r => graph.setEdgeScope(r, binding, e.source, e.target, scope)),
-      onDelete: () => edit(r => graph.removeEdge(r, e.source, e.target))},
-  })), [recipe, binding, readOnly, edit, hints, selectedEdge]);
+  // Edge looks: on the selected step's chain (blue) or off it (faded); in replay, out of a finished step (green),
+  // with moving dashes into the step in progress.
+  const edges = useMemo(() => graph.edgesOf(recipe).map(e => {
+    const onChain = !!chain && ((chain.up.has(e.source) && chain.up.has(e.target)) || (chain.down.has(e.source) && chain.down.has(e.target)));
+    const done = states?.[e.source] === 'done';
+    const color = e.id === selectedEdge || onChain ? '#3158bf' : done ? '#2f9e6b' : e.scope === 'same_target' ? '#c58a2c' : '#8795ab';
+    return {
+      id: e.id, source: e.source, target: e.target, type: 'prereq', deletable: !readOnly, selected: e.id === selectedEdge,
+      className: [onChain && 'on-chain', chain && !onChain && 'dim', done && 'from-done'].filter(Boolean).join(' '),
+      animated: done && states?.[e.target] === 'active',
+      markerEnd: {type: MarkerType.ArrowClosed, width: 14, height: 14, color},
+      data: {scope: e.scope, readOnly, hint: hintByEdge[e.id], dim: !!chain && !onChain,
+        onScope: scope => edit(r => graph.setEdgeScope(r, binding, e.source, e.target, scope)),
+        onDelete: () => edit(r => graph.removeEdge(r, e.source, e.target))},
+    };
+  }), [recipe, binding, readOnly, edit, hints, selectedEdge, chain, states]);
 
   const frameNodes = frames.map(f => ({id: `card:${f.id}`, type: 'card', position: {x: f.x, y: f.y}, data: f,
     width: f.w, height: f.h, measured: {width: f.w, height: f.h},
@@ -190,10 +212,11 @@ function Canvas(props) {
   }, [flow, frames, onAddAtom]);
 
   return (
-    <ReactFlow nodes={[...frameNodes, ...nodes]} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
+    <ReactFlow id={flowId} nodes={[...frameNodes, ...nodes]} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
       onNodesChange={onNodesChange} onNodeDragStart={onNodeDragStart} onNodeDragStop={onNodeDragStop}
       onConnect={onConnect} onConnectEnd={onConnectEnd} isValidConnection={isValidConnection}
       onEdgesChange={onEdgesChange} onEdgesDelete={onEdgesDelete} onNodeClick={(e, n) => n.type === 'check' && onSelect?.(graph.cardOf(recipe, n.id)?.id, n.id)}
+      onPaneClick={() => onDeselect?.()}
       onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }} onDrop={readOnly ? undefined : onDrop}
       nodesConnectable={!readOnly} edgesFocusable={!readOnly} deleteKeyCode={readOnly ? null : ['Backspace', 'Delete']}
       minZoom={0.2} maxZoom={1.8} proOptions={{hideAttribution: false}}>
@@ -213,7 +236,8 @@ function Canvas(props) {
               <p>连线：从节点<b>右侧</b>圆点拖到另一节点，表示“先完成前者”。</p>
               <p>改连线：点选连线，可切换“全部／对应位置”，或删除。</p>
               <p>移动：拖动节点；拖进另一张卡片即改到那张卡片。</p>
-              <p>新增：把左侧动作拖到卡片里，会打开新增工步向导。</p>
+              <p>新增：把左侧动作拖到卡片里，会打开新增工步向导；选中节点后，上方也有“＋ 后续步骤／复制／删除”。</p>
+              <p>查看关系：选中节点后，它的前置链和后续链高亮，其余变淡；点空白处取消。</p>
             </div>
           )}
         </Panel>
@@ -222,11 +246,14 @@ function Canvas(props) {
   );
 }
 
-/** Mount the canvas into an element; returns {update(props), destroy()}. */
+let mounted = 0;
+
+/** Mount the canvas into an element; returns {update(props), destroy()}. Each mount gets its own flow id, so the
+ *  editor's and the replay's canvases on one page never share marker or handle ids. */
 export function mountCanvas(element, props) {
-  const root = createRoot(element);
+  const root = createRoot(element), flowId = `sop-flow-${++mounted}`;
   let current = props;
-  const draw = () => root.render(<ReactFlowProvider><Canvas {...current} /></ReactFlowProvider>);
+  const draw = () => root.render(<ReactFlowProvider><Canvas {...current} flowId={flowId} /></ReactFlowProvider>);
   draw();
   return {update(next) { current = {...current, ...next}; draw(); }, destroy() { root.unmount(); }};
 }

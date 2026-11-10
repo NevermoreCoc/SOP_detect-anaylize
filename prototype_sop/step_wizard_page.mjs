@@ -16,7 +16,7 @@ let W = null;
 
 export function openStepWizard(ctx, preset = {}) {
   const library = ctx.library();
-  W = {ctx, preset, form: initialForm({recipe: ctx.recipe(), atoms: library.atoms}, preset)};
+  W = {ctx, preset, form: preset.form || initialForm({recipe: ctx.recipe(), atoms: library.atoms}, preset)};
   render();
   dialog('step-dialog').showModal();
 }

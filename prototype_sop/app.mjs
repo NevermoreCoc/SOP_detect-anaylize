@@ -2,7 +2,7 @@
 import {applyBindingAction,applyBindingInput,applyRecognitionAction,applyRecognitionInput,bindingEditor,counts,fold,messagesFor,recognitionSection,recognitionSummary,tabs} from './config_editor.mjs';
 import {AUTOSAVE_MS,checkCounts,checkSummary,configChecks} from './config_checks.mjs';
 import {openAtomForm,openStepWizard} from './step_wizard_page.mjs';
-import {sentence} from './step_wizard.mjs';
+import {formFromCheck,sentence} from './step_wizard.mjs';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const statusNames={complete:'已完成',review:'待复核',partial:'部分完成',missing:'缺失',unknown:'无法观测',waiting:'未开始'};
@@ -68,6 +68,32 @@ function toast(message){lastToast=message;noticeDismissed='';showNotice(message)
 function wizardContext(){return {recipe:()=>state.draft,binding:()=>state.binding,library:()=>({atoms:ATOMS,subjects:SUBJECTS}),
   apply:applyNewStep,newAtom:addLibraryAtom};}
 function addAtom(atom,cardId=null,position=null){openStepWizard(wizardContext(),{atom,card:cardId,after:cardId?null:state.selected,position});return null;}
+// Quick actions on a selected canvas node. A step added next to a hand-arranged flow is placed beside its source;
+// a flow without saved positions is simply re-laid out.
+function nearNode(checkId,dx,dy){
+  if(!Object.keys(state.layout?.nodes||{}).length||!flowModule)return null;
+  const p=flowModule.graph.positions(state.draft,state.layout)[checkId];
+  return p&&{x:p.x+dx,y:p.y+dy};
+}
+function nodeAction(action,checkId){
+  const recipe=state.draft,card=recipe.cards.find(c=>c.checks.some(x=>x.id===checkId)),check=card?.checks.find(x=>x.id===checkId);
+  if(!check)return;
+  const {NODE_W,NODE_H}=flowModule.graph;
+  if(action==='add-after')openStepWizard(wizardContext(),{after:card.id,requires:[checkId],position:nearNode(checkId,NODE_W+110,0)});
+  else if(action==='copy')openStepWizard(wizardContext(),{form:formFromCheck({recipe,atoms:ATOMS},checkId),position:nearNode(checkId,0,NODE_H+40)});
+  else if(action==='delete'){
+    if(recipe.cards.length===1&&card.checks.length===1){toast('工艺至少保留一个工步，不能删除最后一个。');return;}
+    const whole=card.checks.length===1,name=check.title||labelOf(check.atom);
+    edit(()=>{
+      const ids=new Set(whole?card.checks.map(c=>c.id):[checkId]);
+      if(whole)state.draft.cards=state.draft.cards.filter(c=>c.id!==card.id);
+      else{const own=state.draft.cards.find(c=>c.id===card.id);own.checks=own.checks.filter(c=>c.id!==checkId);}
+      for(const c of checksOf(state.draft))c.requires=(c.requires||[]).map(d=>({...d,from:d.from.filter(id=>!ids.has(id))})).filter(d=>d.from.length);
+      state.selected=null;state.selectedCheck=null;
+    });
+    toast(`已删除「${name}」${whole?'（连同它所在的卡片）':''}，以它为前置的关系也一并去掉；按 Ctrl+Z 可撤销。`);
+  }
+}
 function applyNewStep(out,position){
   edit(()=>{state.draft=out.recipe;state.binding=out.binding;});
   if(position)state.layout={...state.layout,nodes:{...state.layout.nodes,[out.checkId]:position}};
@@ -304,6 +330,8 @@ async function renderFlow(){
     onLayout:layout=>{state.layout={...state.layout,nodes:layout.nodes};renderFlow();renderDraftBar();scheduleAutosave();},
     onSelect:(cardId,checkId)=>{state.selected=cardId;state.selectedCheck=checkId;setPanel('inspector',true);renderDetails();renderFlow();
       document.querySelector(`#details [data-check="${CSS.escape(checkId)}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'});},
+    onDeselect:()=>{if(!state.selectedCheck&&!state.selected)return;state.selected=null;state.selectedCheck=null;renderDetails();renderFlow();},
+    onNodeAction:nodeAction,
     onMessage:toast,
     onAddAtom:(atom,cardId,position)=>addAtom(atom,cardId,position)};
   if(flow)flow.update(props);else flow=flowModule.mountCanvas($('flow'),props);

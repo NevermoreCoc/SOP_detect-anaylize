@@ -76,3 +76,23 @@
 .flow-controls .react-flow__controls-button{width:28px;height:28px;padding:6px}
 .react-flow__minimap.flow-minimap{border:1px solid #dfe5ee;border-radius:10px;overflow:hidden;box-shadow:0 2px 8px rgba(16,24,40,.08)}
 .react-flow__attribution{font-size:10px;opacity:.55}
+
+/* Selected step's chain: what it waits for and what waits for it stay sharp, the rest fades. */
+.flow-node{transition:box-shadow .15s,border-color .15s,opacity .2s}
+.flow-node.path-dim{opacity:.35}.flow-node.path-up,.flow-node.path-down{border-color:#a9bce8}
+.react-flow__edge{transition:opacity .2s}.react-flow__edge.dim{opacity:.22}.flow-edge-label.dim{opacity:.3}
+.react-flow__edge.on-chain .react-flow__edge-path{stroke:#3158bf;stroke-width:2.2}
+
+/* Quick actions above the selected step. */
+.flow-node-tools{display:flex;gap:2px;background:#fff;border:1px solid #dfe5ee;border-radius:9px;padding:3px;
+  box-shadow:0 4px 14px rgba(16,24,40,.12);font-family:"Microsoft YaHei",system-ui,sans-serif}
+.flow-node-tools button{font:inherit;font-size:12px;padding:3px 10px;border:0;border-radius:6px;background:transparent;color:#33435c;cursor:pointer;white-space:nowrap}
+.flow-node-tools button:hover{background:#f1f4fa;color:#3158bf}.flow-node-tools button.danger{color:#b3261e}.flow-node-tools button.danger:hover{background:#fdeceb;color:#b3261e}
+
+/* Replay: finished steps hand over in green; the step in progress pulses and its incoming edges flow. */
+.react-flow__edge.from-done .react-flow__edge-path{stroke:#2f9e6b}
+.react-flow__edge.animated .react-flow__edge-path{stroke-dasharray:6 4;animation:flow-dash .6s linear infinite}
+.flow-node.state-active{animation:flow-pulse 1.8s ease-out infinite}
+@keyframes flow-dash{to{stroke-dashoffset:-10}}
+@keyframes flow-pulse{0%{box-shadow:0 0 0 0 rgba(47,110,220,.38)}70%{box-shadow:0 0 0 9px rgba(47,110,220,0)}100%{box-shadow:0 0 0 0 rgba(47,110,220,0)}}
+@media (prefers-reduced-motion:reduce){.flow-node.state-active,.react-flow__edge.animated .react-flow__edge-path{animation:none}}

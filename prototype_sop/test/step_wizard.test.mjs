@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {applyStep, atomErrors, checksOf, initialForm, sentence, similarAtoms, stepProblems, suggestedRequires} from '../step_wizard.mjs';
+import {applyStep, atomErrors, checksOf, formFromCheck, initialForm, sentence, similarAtoms, stepProblems, suggestedRequires} from '../step_wizard.mjs';
 
 const json = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const recipe = json('../recipes/oil-tank/v4.json');
@@ -61,4 +61,19 @@ test('applying adds the card, the step, a new position group in both recipe and 
     role: 'seal', mode: 'count', count: 2}, ctx);
   assert.deepEqual(into.recipe.cards[0].checks.at(-1).requirement, {type: 'count', count: 2});
   assert.equal(into.recipe.cards.length, recipe.cards.length);
+});
+
+test('node quick actions: a follow-up step depends on exactly that step, and a copy must differ before it is added', () => {
+  const after = initialForm(ctx, {after: 'seal', requires: ['wipe-seal']});
+  assert.deepEqual([after.after, after.requires, after.cardMode], ['seal', ['wipe-seal'], 'new']);
+  const copy = formFromCheck(ctx, 'mark-couplings');
+  assert.deepEqual([copy.atom, copy.subject, copy.role, copy.card, copy.cardMode, copy.recognition],
+    [check('mark-couplings').atom, check('mark-couplings').subject, check('mark-couplings').targets, 'mark', 'existing', 'copy:mark-couplings']);
+  assert.deepEqual([copy.requires, copy.scope], [['dip'], 'all'], 'the all-scope prerequisite group is kept');
+  assert.match(copy.title, /（副本）$/);
+  assert.match(stepProblems(copy, ctx).errors.join(), /完全相同/, 'an unchanged copy is refused');
+  const moved = {...copy, roleMode: 'new', newRoleName: '接头C', newTargets: '接头C'};
+  assert.deepEqual(stepProblems(moved, ctx).errors, []);
+  assert.equal(applyStep(moved, ctx).recipe.cards.find(c => c.id === 'mark').checks.length, 4);
+  assert.equal(formFromCheck(ctx, 'nope').atom, '', 'an unknown step falls back to an empty form');
 });

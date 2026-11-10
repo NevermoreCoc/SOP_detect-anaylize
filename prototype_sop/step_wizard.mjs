@@ -131,12 +131,26 @@ export function applyStep(form, {recipe, binding}) {
   return {recipe: r, binding: b, cardId, checkId};
 }
 
-/** A sensible starting form: the chosen action, after the selected (or last) card, depending on its steps. */
-export function initialForm({recipe, atoms}, {atom, card, after} = {}) {
+/** A sensible starting form: the chosen action, after the selected (or last) card, depending on its steps
+ *  (or on exactly `requires`, e.g. the step whose “＋ 后续步骤” was clicked). */
+export function initialForm({recipe, atoms}, {atom, card, after, requires} = {}) {
   const a = atoms[atom];
   const last = after || recipe.cards.at(-1)?.id;
   return {atom: atom || '', title: a?.name || '', subject: a?.defaultSubject || '', roleMode: 'existing',
     role: Object.keys(recipe.roles || {})[0] || '', newRoleName: '', newTargets: '', mode: a?.defaultMode || 'coverage',
     count: 1, cardMode: card ? 'existing' : 'new', card: card || recipe.cards[0]?.id || '', cardTitle: a?.name || '',
-    after: last, requires: card ? [] : suggestedRequires(recipe, last), scope: 'all', recognition: 'none'};
+    after: last, requires: requires ? [...requires] : card ? [] : suggestedRequires(recipe, last), scope: 'all', recognition: 'none'};
+}
+
+/** Start from an existing step (the node's “复制”): same action, object, positions, completion, prerequisites and
+ *  recognition, in the same card. Left unchanged it is refused as a duplicate, so the user changes what differs.
+ *  The form holds one prerequisite group: the step's “all” group, else its first one. */
+export function formFromCheck({recipe, atoms}, checkId) {
+  const found = checksOf(recipe).find(x => x.check.id === checkId);
+  if (!found) return initialForm({recipe, atoms});
+  const {check, card} = found, group = (check.requires || []).find(g => g.scope === 'all') || (check.requires || [])[0];
+  return {...initialForm({recipe, atoms}, {atom: check.atom, card: card.id}), title: `${check.title || atoms[check.atom]?.name || ''}（副本）`,
+    subject: check.subject, role: check.targets, mode: check.requirement?.type === 'count' ? 'count' : 'coverage',
+    count: check.requirement?.count || 1, requires: group ? [...group.from] : [], scope: group?.scope || 'all',
+    recognition: check.recognition ? `copy:${check.id}` : 'none'};
 }

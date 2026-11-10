@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {addEdge, autoLayout, canConnect, cardAt, cardFrames, checksOf, depths, edgesOf, graphHints, moveCheck,
+import {addEdge, autoLayout, canConnect, cardAt, cardFrames, checksOf, depths, edgesOf, graphHints, lineage, moveCheck,
   positions, relations, removeEdge, setEdgeScope} from '../src/graph_model.mjs';
 
 const root = new URL('../../', import.meta.url);
@@ -93,4 +93,16 @@ test('hints: manual-only by default and redundant all-scope edges', () => {
   addEdge(r, 'wet-pad', 'install-seal', 'all');   // already implied by wet-pad → wipe-seal → install-seal
   assert.ok(graphHints(r).some(h => h.edge === 'wet-pad->install-seal'));
   assert.ok(!graphHints(recipe()).some(h => h.edge));
+});
+
+test('lineage: what a step waits for and what waits for it', () => {
+  const sorted = set => [...set].sort();
+  const tighten = lineage(recipe(), 'tighten-couplings');
+  assert.deepEqual(sorted(tighten.up), ['install-couplings']);
+  assert.deepEqual(sorted(tighten.down), ['mark-couplings']);
+  assert.deepEqual(sorted(lineage(recipe(), 'install-seal').up), ['air-mount', 'wet-pad', 'wipe-seal']);
+  assert.deepEqual(sorted(lineage(recipe(), 'inspect-body').up), []);
+  const looped = recipe();
+  addEdge(looped, 'mark-couplings', 'install-couplings', 'all');   // a cycle (validation refuses it) still terminates
+  assert.ok(lineage(looped, 'install-couplings').up.has('dip'));
 });

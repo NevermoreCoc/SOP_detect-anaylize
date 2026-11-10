@@ -219,6 +219,17 @@ export function cardAt(frames, point) {
     .find(f => point.x >= f.x && point.x <= f.x + f.w && point.y >= f.y && point.y <= f.y + f.h)?.id ?? null;
 }
 
+/** Everything a step waits for (up, transitively) and everything that waits for it (down), via any edge. */
+export function lineage(recipe, id) {
+  const edges = edgesOf(recipe), walk = (start, next) => {
+    const seen = new Set(), stack = [start];
+    while (stack.length) for (const n of next(stack.pop())) if (!seen.has(n) && n !== start) { seen.add(n); stack.push(n); }
+    return seen;
+  };
+  return {up: walk(id, n => edges.filter(e => e.target === n).map(e => e.source)),
+    down: walk(id, n => edges.filter(e => e.source === n).map(e => e.target))};
+}
+
 /** Advisory notes (never block publishing): manual-only by default, empty cards, redundant edges. */
 export function graphHints(recipe) {
   const hints = [];
