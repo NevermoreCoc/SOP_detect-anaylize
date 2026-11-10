@@ -1,6 +1,6 @@
 // Runs and replay: start a run on a registered recording, play it back with the kernel's node states, confirm by hand.
 // Everything shown comes from the service (recognition_engine + sop_kernel); this module only displays and submits.
-import {SHORTCUTS,SPEEDS,alertsBetween,boundaries,findings,jumpTarget,keyAction,stepSpeed,summarize} from './replay_model.mjs';
+import {SHORTCUTS,SPEEDS,alertsBetween,boundaries,findings,jumpTarget,keyAction,rulerTicks,snapPoints,snapTime,stepSpeed,summarize} from './replay_model.mjs';
 import {RESERVED,TRUTH_KEYS,createEditor,dragEdge,fillGaps,finishDrag,isDirty,laneOf,laneScore,moveEdge,payload as truthRows,problem,redo as redoTruth,removeRow,setFields,setLabel,startHere,truthKey,undo as undoTruth} from './truth_model.mjs';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -22,7 +22,7 @@ const fmt=t=>`${String(Math.floor(t/60)).padStart(2,'0')}:${(t%60).toFixed(1).pa
 const remember={get(k){try{return localStorage.getItem(k)||'';}catch{return '';}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
 
 const S={videos:[],catalog:null,runs:[],id:null,recipe:null,onlyRecipe:true,detail:null,overlays:[],node:null,poll:null,shown:'',frame:0,view:'cards',layout:null,atomNames:null,
-  findings:[],edges:[],lastT:null,alertTimer:0,speed:1,lmode:'recognized',truth:null,ed:null,savedRows:[],lane:null,truthError:''};
+  findings:[],edges:[],lastT:null,alertTimer:0,speed:1,lmode:'recognized',truth:null,ed:null,savedRows:[],lane:null,truthError:'',scrub:null};
 // Read-only flow view uses the same canvas bundle as the editor; node colors come from the kernel snapshot.
 let flowModule=null,flow=null,flowEl=null;
 let built=false;
@@ -268,8 +268,7 @@ function update(force){
   if(S.lastT!==null)showAlerts(alertsBetween(J.observations,S.lastT,t));
   S.lastT=t;
   $('rv-clock').textContent=fmt(t);
-  const head=$('rv-playhead');
-  if(head)head.style.left=`${Math.min(Math.max((t-J.window.start_s)/(J.window.end_s-J.window.start_s),0),1)*100}%`;
+  placePlayhead(S.scrub?S.scrub.t:t);
 }
 
 function renderNodes(states,thumbs,snap){
@@ -328,7 +327,18 @@ function drawOverlay(t,segment){
 
 const LANE_HEAD=mode=>`<div class="lanes-head"><h3>时间轴</h3><div class="view-toggle" role="group" aria-label="时间轴内容">
     <button type="button" data-lmode="recognized" class="${mode==='recognized'?'active':''}">识别结果</button>
-    <button type="button" data-lmode="truth" class="${mode==='truth'?'active':''}" title="人工核对每个工步实际发生的时间段，作为评测识别的真值">真值修正</button></div>`;
+    <button type="button" data-lmode="truth" class="${mode==='truth'?'active':''}" title="人工核对每个工步实际发生的时间段，作为评测识别的真值">真值修正</button></div>
+    <button type="button" class="snap-toggle ${snapOn()?'on':''}" data-snap aria-pressed="${snapOn()}" title="拖动红色播放头时，靠近片段边界自动吸附（拖动时按住 Alt 临时不吸附）">吸附${snapOn()?'：开':'：关'}</button>`;
+// Above the lanes: a time ruler with the red playhead's grip; drag it (or anywhere on the ruler) to scrub.
+const RULER=`<div class="ruler" id="rv-ruler" title="拖动红色播放头或在刻度上拖动来定位；靠近片段边界会吸附，按住 Alt 不吸附"><div class="ruler-ticks" id="rv-ticks"></div>
+    <div class="playhead-grip" id="rv-grip"><span class="grip-label" id="rv-grip-label"></span></div></div>`;
+const snapOn=()=>remember.get('sop-timeline-snap')!=='off';
+// Header actions shared by both timeline modes; true when the click was one of them.
+function laneHeadAction(e){
+  const mode=e.target.closest('[data-lmode]');if(mode){setLaneMode(mode.dataset.lmode);return true;}
+  if(e.target.closest('[data-snap]')){remember.set('sop-timeline-snap',snapOn()?'off':'on');renderLanes();return true;}
+  return false;
+}
 
 function renderLanes(){
   $('rv-lanes').classList.toggle('truth-mode',S.lmode==='truth');
@@ -340,19 +350,20 @@ function renderLanes(){
   const gaps=(J.uncertain||[]).filter(u=>u.reason==='未覆盖的时间段');
   const root=$('rv-lanes');
   root.innerHTML=`${LANE_HEAD('recognized')}<small>绿＝可信（含开发信任） · 橙＝候选 · 蓝＝人工确认 · 红框＝顺序异常 · 灰斜纹＝无证据时段 · 点色块跳转、点工步名查看</small></div>
-    <div class="lanes-body"><div id="rv-playhead" class="playhead"></div>
+    <div class="lanes-body">${RULER}<div id="rv-playhead" class="playhead"></div>
     ${gaps.length?`<div class="lane gap-lane"><span class="lane-name">无证据时段</span><div class="lane-track">${gaps.map(u=>
       `<button class="bar gap" data-seek="${u.start_s}" title="${esc(fmt(u.start_s))}～${esc(fmt(u.end_s))} · 没有任何证据" style="${place(u.start_s,u.end_s)}"></button>`).join('')}</div></div>`:''}
     ${J.nodes.map((n,i)=>`<div class="lane"><button type="button" class="lane-name" data-lane="${i}" title="查看 ${esc(n.name)} 的证据">${esc(n.name)}</button><div class="lane-track">${
       n.observations.map(id=>S.obs[id]).map(o=>`<button class="bar ${color(o)}${flag(o)}" data-seek="${o.start_s}" title="${esc(fmt(o.start_s))}～${esc(fmt(o.end_s))} · ${esc(DECISION[o.decision]||o.decision||'')}${o.message?` · ${esc(o.message)}`:''}"
         style="${place(o.start_s,o.end_s)}"></button>`).join('')}</div></div>`).join('')}</div>`;
   root.onclick=e=>{
-    const mode=e.target.closest('[data-lmode]');if(mode){setLaneMode(mode.dataset.lmode);return;}
+    if(laneHeadAction(e))return;
     const lane=e.target.closest('[data-lane]');
     if(lane){S.node=Number(lane.dataset.lane);S.detailTab='evidence';S.prefill=null;renderDetail();update(true);return;}
     const bar=e.target.closest('[data-seek]');if(bar)seek(Number(bar.dataset.seek));
   };
   root.onpointerdown=null;root.onchange=null;root.ondblclick=null;
+  bindRuler();
   if($('rv-video'))update(true);
 }
 
@@ -440,12 +451,12 @@ function renderTruthLanes(){
         <button type="button" class="primary small-button" data-tact="save" ${dirty&&!issue?'':'disabled'}>保存为 v${next}</button></span>
     </div>
     <p class="truth-compare">${compare}</p>${S.truthError?`<p class="form-error" role="alert">${esc(S.truthError)}</p>`:''}
-    <div class="lanes-body"><div id="rv-playhead" class="playhead"></div>
+    <div class="lanes-body">${RULER}<div id="rv-playhead" class="playhead"></div>
     ${LANES.map(k=>laneRow(k,RESERVED[k],`选中“${RESERVED[k]}”`,null,'')).join('')}
     ${J.nodes.map((n,i)=>laneRow(i,n.name,`选中 ${n.name}，按 I 让它从播放位置开始`,laneScore(T.compare,n),
       n.observations.map(id=>S.obs[id]).map(o=>`<button class="ghost ${color(o)}" data-seek="${o.end_s}" title="识别 ${esc(fmt(o.start_s))}～${esc(fmt(o.end_s))}，点击跳到其结束" style="${place(o.start_s,o.end_s)}"></button>`).join(''))).join('')}</div>`;
   root.onclick=async e=>{
-    const mode=e.target.closest('[data-lmode]');if(mode){setLaneMode(mode.dataset.lmode);return;}
+    if(laneHeadAction(e))return;
     const lane=e.target.closest('[data-tlane]');
     if(lane){const k=lane.dataset.tlane;S.lane=RESERVED[k]?k:Number(k);S.ed={...S.ed,selected:null};renderLanes();return;}
     const act=e.target.closest('[data-tact]');if(act){await truthAction(act.dataset.tact);return;}
@@ -476,7 +487,64 @@ function renderTruthLanes(){
     const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);S.ed=finishDrag(S.ed,before);renderLanes();};
     window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);
   };
+  bindRuler();
   if($('rv-video'))update(true);
+}
+
+// ── Timeline ruler and red playhead: drag to scrub, snapping to segment edges like an editing timeline ──
+const SNAP_PX=8;
+function placePlayhead(t){
+  const w=S.detail.judgment.window,left=`${Math.min(Math.max((t-w.start_s)/(w.end_s-w.start_s),0),1)*100}%`;
+  for(const id of ['rv-playhead','rv-grip']){const el=$(id);if(el)el.style.left=left;}
+}
+function drawRuler(){
+  const ruler=$('rv-ruler'),ticks=$('rv-ticks');if(!ruler||!ticks||!S.detail)return;
+  const w=S.detail.judgment.window,span=w.end_s-w.start_s;
+  ticks.innerHTML=rulerTicks(w,ruler.clientWidth).map(k=>`<span class="tick ${k.major?'major':''}" style="left:${(k.t-w.start_s)/span*100}%">${k.major?`<b>${fmt(k.t).replace(/\.0$/,'')}</b>`:''}</span>`).join('');
+}
+// What the playhead can snap to: recognized segments, and in truth mode the truth segments first.
+function scrubPoints(){
+  const J=S.detail.judgment;
+  const recognized=J.nodes.flatMap(n=>n.observations.map(id=>({start_s:S.obs[id].start_s,end_s:S.obs[id].end_s,name:n.name})));
+  const truth=S.lmode==='truth'&&S.ed?S.ed.rows.map(r=>({start_s:r.start_s,end_s:r.end_s,kind:'真值',
+    name:RESERVED[r.check]||J.nodes[laneOf(J.nodes,r)]?.name||r.check})):[];
+  return snapPoints([...truth,...recognized],J.window);
+}
+let rulerSize=null;
+function bindRuler(){
+  drawRuler();
+  const ruler=$('rv-ruler');if(!ruler)return;
+  // Ticks depend on the ruler's width, which changes with the window and the panels around the timeline.
+  rulerSize?.disconnect();rulerSize=new ResizeObserver(drawRuler);rulerSize.observe(ruler);
+  ruler.onpointerdown=e=>{
+    if(e.button!==0)return;
+    e.preventDefault();
+    const video=$('rv-video'),w=S.detail.judgment.window,span=w.end_s-w.start_s,points=scrubPoints();
+    const resume=video&&!video.paused;video?.pause();
+    try{ruler.setPointerCapture(e.pointerId);}catch{}
+    let frame=0;
+    const move=ev=>{
+      const box=ruler.getBoundingClientRect(),raw=w.start_s+Math.min(Math.max((ev.clientX-box.left)/box.width,0),1)*span;
+      S.scrub=snapOn()&&!ev.altKey?snapTime(raw,points,SNAP_PX/box.width*span):{t:raw,point:null};
+      placePlayhead(S.scrub.t);
+      $('rv-grip').classList.toggle('flip',(S.scrub.t-w.start_s)/span>0.65);
+      $('rv-grip-label').textContent=`${fmt(S.scrub.t)}${S.scrub.point?` · ${S.scrub.point.label}`:''}`;
+      for(const id of ['rv-grip','rv-playhead'])$(id).classList.toggle('snapped',!!S.scrub.point);
+      // At most one seek per frame, so the video keeps up with the pointer.
+      if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(video&&S.scrub)video.currentTime=S.scrub.t;});
+    };
+    const up=()=>{
+      ruler.removeEventListener('pointermove',move);ruler.removeEventListener('pointerup',up);ruler.removeEventListener('pointercancel',up);
+      cancelAnimationFrame(frame);
+      const t=S.scrub?.t;S.scrub=null;
+      $('rv-grip').classList.remove('dragging','snapped');$('rv-playhead').classList.remove('dragging','snapped');
+      if(t!=null)seek(t);
+      if(resume)video.play();
+    };
+    $('rv-grip').classList.add('dragging');$('rv-playhead').classList.add('dragging');
+    ruler.addEventListener('pointermove',move);ruler.addEventListener('pointerup',up);ruler.addEventListener('pointercancel',up);
+    move(e);
+  };
 }
 
 async function truthAction(action){

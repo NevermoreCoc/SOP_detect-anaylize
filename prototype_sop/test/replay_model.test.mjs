@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {alertsBetween, boundaries, findings, jumpTarget, keyAction, notDoneReason, stepSpeed, summarize} from '../replay_model.mjs';
+import {alertsBetween, boundaries, findings, jumpTarget, keyAction, notDoneReason, rulerTicks, snapPoints, snapTime, stepSpeed, summarize} from '../replay_model.mjs';
 
 const node = (check, state, extra = {}) => ({check, name: check, target: null, observations: [],
   final: {state, kernelStatus: {status: 'x', reasons: []}}, ...extra});
@@ -94,4 +94,27 @@ test('keys map to player actions unless typing', () => {
   assert.equal(key(' ', {target: {tagName: 'INPUT'}}), null);
   assert.equal(key('k', {ctrlKey: true}), null);
   assert.deepEqual(key(' ', {target: {tagName: 'VIDEO'}}), {type: 'toggle'}, 'the player handles keys on the video too');
+});
+
+test('timeline snapping: window ends and span edges, nearest within tolerance, Alt-free otherwise', () => {
+  const w = {start_s: 150, end_s: 346};
+  const points = snapPoints([{start_s: 160, end_s: 170.25, name: '紧固接头'}, {start_s: 170.25, end_s: 400, name: '蘸漆'},
+    {start_s: 120, end_s: 155, name: '真值行', kind: '真值'}], w);
+  assert.deepEqual(points.map(p => p.t), [150, 155, 160, 170.25, 346]);
+  assert.equal(points.find(p => p.t === 170.25).label, '紧固接头 · 识别结束', 'the first label at a shared time is kept');
+  assert.equal(points.find(p => p.t === 155).label, '真值行 · 真值完成');
+  assert.deepEqual(snapTime(169.9, points, 0.5), {t: 170.25, point: points[3]});
+  assert.deepEqual(snapTime(165, points, 0.5), {t: 165, point: null});
+  assert.equal(snapTime(157.6, points, 3).t, 160, 'the nearer of two points wins');
+});
+
+test('ruler ticks: labelled majors far enough apart, minors between', () => {
+  const ticks = rulerTicks({start_s: 150, end_s: 346}, 980);
+  const majors = ticks.filter(t => t.major).map(t => t.t);
+  assert.deepEqual(majors.slice(0, 3), [150, 165, 180]);
+  assert.ok((majors[1] - majors[0]) / 196 * 980 >= 64);
+  assert.equal(ticks[1].t, 153, 'a 15 s major step has 3 s minors');
+  assert.ok(ticks.every(t => t.t >= 150 && t.t <= 346));
+  assert.deepEqual(rulerTicks({start_s: 0, end_s: 0}, 900), []);
+  assert.ok(rulerTicks({start_s: 0, end_s: 8}, 900).some(t => t.t === 0.5 || t.t === 1));
 });

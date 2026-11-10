@@ -141,4 +141,50 @@ export function keyAction(e) {
 export const SHORTCUTS = [
   ['空格 / K', '播放／暂停'], ['← →', '后退／前进 0.1 秒'], ['Shift + ← →', '后退／前进 1 秒'],
   ['J / L', '后退／前进 5 秒'], ['[ ]', '上一个／下一个证据边界'], ['- / +', '减速／加速'],
+  ['拖时间尺', '拖动红色播放头，靠近片段边界自动吸附；按住 Alt 拖动不吸附'],
 ];
+
+// ── Timeline scrubbing: snap points, snapping and ruler ticks ──
+
+/** Snap points from labelled spans ({start_s, end_s, name, kind?}) plus the window's own ends, sorted by time.
+ *  When several spans share a time, the first one's label is kept. */
+export function snapPoints(spans, window) {
+  const byTime = new Map();
+  const add = (t, label) => {
+    if (!(t >= window.start_s - EPS && t <= window.end_s + EPS)) return;
+    const key = Math.round(t * 1000) / 1000;
+    if (!byTime.has(key)) byTime.set(key, {t: key, label});
+  };
+  add(window.start_s, '窗口起点');
+  add(window.end_s, '窗口终点');
+  for (const s of spans) {
+    const kind = s.kind || '识别';
+    add(s.start_s, `${s.name} · ${kind}开始`);
+    add(s.end_s, `${s.name} · ${kind}${kind === '真值' ? '完成' : '结束'}`);
+  }
+  return [...byTime.values()].sort((a, b) => a.t - b.t);
+}
+
+/** The nearest snap point within `tolerance` seconds of t, else t itself: {t, point}. */
+export function snapTime(t, points, tolerance) {
+  let best = null;
+  for (const p of points) if (Math.abs(p.t - t) <= tolerance && (!best || Math.abs(p.t - t) < Math.abs(best.t - t))) best = p;
+  return best ? {t: best.t, point: best} : {t, point: null};
+}
+
+const TICK_STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+
+/** Ruler ticks for a window drawn `width` pixels wide: labelled major ticks at least `minGap` pixels apart and
+ *  unlabelled minor ticks between them. */
+export function rulerTicks(window, width, minGap = 64) {
+  const span = window.end_s - window.start_s;
+  if (!(span > 0) || !(width > 0)) return [];
+  const major = TICK_STEPS.find(s => s / span * width >= minGap) ?? TICK_STEPS.at(-1);
+  const minor = major / (major % 5 === 0 && major >= 5 ? 5 : 2);
+  const ticks = [];
+  for (let i = Math.ceil(window.start_s / minor - EPS); i * minor <= window.end_s + EPS; i++) {
+    const t = Math.round(i * minor * 1000) / 1000;
+    ticks.push({t, major: Math.abs(t / major - Math.round(t / major)) < 1e-6});
+  }
+  return ticks;
+}

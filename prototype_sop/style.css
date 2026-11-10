@@ -274,7 +274,21 @@ table.objects input{width:100%}.add-row{display:flex;gap:6px;flex-wrap:wrap;marg
 .lane-name{width:140px;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
 .lane-track{position:relative;flex:1;height:10px;background:#eef1f5;border-radius:3px}
 .bar{position:absolute;top:0;height:10px;padding:0;border:0;border-radius:2px;min-width:3px}.bar.trusted{background:#22a05a}.bar.candidate{background:#e0a03c}.bar.manual{background:#3158bf}
-.playhead{position:absolute;top:0;bottom:0;width:2px;background:#e03131;z-index:1;pointer-events:none}
+.playhead{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#e03131;z-index:3;pointer-events:none}
+.playhead.snapped{width:3px;margin-left:-1.5px;box-shadow:0 0 0 2px rgba(224,49,49,.22)}
+/* 回放：时间尺与可拖动的红色播放头（剪辑软件式，靠近片段边界吸附） */
+.ruler{position:sticky;top:-8px;z-index:4;height:22px;margin-bottom:3px;background:#fff;border-bottom:1px solid #dfe5ee;cursor:ew-resize;touch-action:none;user-select:none}
+.ruler-ticks{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.tick{position:absolute;bottom:0;width:1px;height:4px;background:#c3cbd8}
+.tick.major{height:8px;background:#8a96aa}.tick b{position:absolute;left:3px;bottom:5px;font-size:10px;font-weight:400;color:#6b788d;white-space:nowrap;line-height:1}
+.playhead-grip{position:absolute;top:2px;width:13px;height:16px;margin-left:-6.5px;cursor:grab}
+.playhead-grip:before{content:'';position:absolute;inset:0;background:#e03131;clip-path:polygon(0 0,100% 0,100% 62%,50% 100%,0 62%)}
+.playhead-grip:before{transition:transform .1s}.ruler:hover .playhead-grip:before,.playhead-grip.dragging:before{transform:scaleX(1.15)}.playhead-grip.dragging{cursor:grabbing}
+.grip-label{display:none;position:absolute;left:15px;top:0;padding:1px 6px;border-radius:4px;background:#e03131;color:#fff;font-size:11px;line-height:15px;white-space:nowrap;pointer-events:none}
+.playhead-grip.dragging .grip-label{display:block}.playhead-grip.flip .grip-label{left:auto;right:15px}
+.playhead-grip.snapped .grip-label{background:#b3261e;box-shadow:0 0 0 2px rgba(224,49,49,.25)}
+.snap-toggle{font-size:12px;padding:1px 10px;border-radius:12px;border:1px solid var(--border);background:#fff;color:var(--muted)}
+.snap-toggle.on{border-color:#f0b4b4;background:#fff3f3;color:#c62828}
 button.lane-name{border:0;background:none;padding:0;border-radius:0;text-align:left;line-height:17px}button.lane-name:hover{color:var(--blue);background:none;text-decoration:underline}
 .gap-lane .lane-name{font-style:italic}.bar.gap{background:repeating-linear-gradient(45deg,#c3cad5 0 3px,#eef1f5 3px 6px)}
 .bar.flag-error{outline:2px solid #d9342b;outline-offset:1px;z-index:1}.bar.flag-warn{outline:2px dashed #d68c14;outline-offset:1px}.bar.flag-info{outline:2px dotted #3158bf;outline-offset:1px}
