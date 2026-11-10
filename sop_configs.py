@@ -95,3 +95,56 @@ def save_layout(recipe_id, layout, root=CONFIG_ROOT):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
     return data
+
+# ── the action library (atoms): shared by every recipe, grows by appending ──────────
+
+LIBRARY_PATH = ROOT / 'config/atoms/library.v1.json'
+MODES = ('coverage', 'count')
+
+
+def library_path(root=CONFIG_ROOT):
+    """The library beside a config root (a sandbox copy has its own), else the project's."""
+    local = Path(root) / 'atoms/library.v1.json'
+    return local if local.exists() else LIBRARY_PATH
+
+
+def load_library(root=CONFIG_ROOT):
+    return json.loads(library_path(root).read_text(encoding='utf-8'))
+
+
+def add_atom(name, description, unit, mode, subject, by, subject_name=None, root=CONFIG_ROOT):
+    """Append an action to the library; existing actions are never changed or removed.
+
+    subject: an existing subject id, or None with subject_name to add a new subject.
+    Returns (atom id, atom). The library file is in git: review and commit it.
+    """
+    import datetime
+    name, unit, by = str(name or '').strip(), str(unit or '').strip(), str(by or '').strip()
+    if not name or not unit or not by:
+        raise ValueError('请填写动作名称、计数单位和添加人')
+    if mode not in MODES:
+        raise ValueError('完成方式须是“每个位置做一次”或“累计次数”')
+    path = library_path(root)
+    data = json.loads(path.read_text(encoding='utf-8'))
+    if any(a['name'] == name for a in data['atoms'].values()):
+        raise ValueError(f'动作库里已有“{name}”')
+    if subject is None:
+        subject_name = str(subject_name or '').strip()
+        if not subject_name:
+            raise ValueError('请选择或填写操作对象')
+        if subject_name in data['subjects'].values():
+            raise ValueError(f'操作对象“{subject_name}”已存在，请直接选择')
+        subject = next(f'custom_{n}' for n in range(1, 10000) if f'custom_{n}' not in data['subjects'])
+        data['subjects'][subject] = subject_name
+    elif subject not in data['subjects']:
+        raise ValueError('操作对象不在动作库中')
+    atom_id = next(f'custom.a{n}' for n in range(1, 10000) if f'custom.a{n}' not in data['atoms'])
+    atom = {'name': name, 'description': str(description or '').strip() or name, 'defaultSubject': subject,
+            'defaultMode': mode, 'unit': unit,
+            'added': {'by': by, 'at': datetime.datetime.now().isoformat(timespec='seconds')}}
+    data['atoms'][atom_id] = atom
+    data['version'] = data.get('version', 1) + 1
+    tmp = path.with_suffix('.json.tmp')
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
+    tmp.replace(path)
+    return atom_id, atom

@@ -30,7 +30,7 @@
   <div class="viewbar"><p id="view-intro" class="view-intro"></p><div id="draft-bar" class="draft-bar"></div></div>
   <section id="home" class="view home" hidden></section>
   <section id="editor" class="view workbench" hidden>
-    <aside class="library"><h2>动作库</h2><p class="secondary">拖到画布上（或点击）新增一个检查项。同一动作可在不同工艺里复用。</p><div id="atoms"></div><div class="library-footer"><strong>小提示</strong><p>节点之间的连线表示“先做完前一个，才能做后一个”；没有连线的节点可以任意先后。</p></div></aside>
+    <aside class="library"><button class="primary add-step" id="add-step">＋ 新增工步</button><p class="secondary">按提示回答 5 个问题即可加一步，边填边预览，加错了按 Ctrl+Z 撤销。</p><h2>动作库</h2><p class="micro">也可以点一个动作、或把它拖到画布上的卡片里，会带着这个动作打开同样的向导。</p><div id="atoms"></div><button class="link" id="new-atom">库里没有？新建动作…</button><div class="library-footer"><strong>小提示</strong><p>节点之间的连线表示“先做完前一个，才能做后一个”；没有连线的节点可以任意先后。</p></div></aside>
     <section class="canvas"><div class="section-title"><div class="recipe-head"><h2 id="recipe-title"></h2><p id="recipe-subtitle"></p></div><div class="title-actions"><div class="view-toggle" role="group" aria-label="视图"><button data-view="flow" class="active">流程画布</button><button data-view="list">列表</button></div><button id="reset" title="编辑区恢复为已发布版本；已保存的草稿仍保留">恢复已发布版本</button></div></div><div id="flow" class="flow-host"></div><div id="cards" class="card-list" hidden></div><div id="drop-zone" class="drop-zone" hidden>＋ 从左侧拖入一个动作</div></section>
     <aside class="inspector"><div id="details"></div></aside>
   </section>

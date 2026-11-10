@@ -1,6 +1,8 @@
 // Editor and replay only: validation, judgment and evidence adaptation run in the Python kernel.
 import {applyBindingAction,applyBindingInput,applyRecognitionAction,applyRecognitionInput,bindingEditor,counts,fold,messagesFor,recognitionSection,recognitionSummary,tabs} from './config_editor.mjs';
 import {AUTOSAVE_MS,checkCounts,checkSummary,configChecks} from './config_checks.mjs';
+import {openAtomForm,openStepWizard} from './step_wizard_page.mjs';
+import {sentence} from './step_wizard.mjs';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const statusNames={complete:'已完成',review:'待复核',partial:'部分完成',missing:'缺失',unknown:'无法观测',waiting:'未开始'};
@@ -45,7 +47,16 @@ const targetName=t=>state.binding.targetNames[t]||t;
 const checkName=(recipe,id)=>{const card=recipe.cards.find(c=>c.checks.some(a=>a.id===id));return `${card?.title||id} / ${labelOf(checksOf(recipe).find(c=>c.id===id)?.atom)}`;};
 // Action messages stay until the next edit; validation errors use the same line and take precedence.
 let lastToast='';
-function edit(change){lastToast='';change();state.draft.version++;render();}
+// Undo/redo: every edit of the recipe or binding draft is a step back (node positions are not).
+const undoStack={past:[],future:[]},HISTORY_MAX=60;
+const snapshot=()=>JSON.stringify({draft:state.draft,binding:state.binding});
+function remember_(){const now=snapshot();if(undoStack.past.at(-1)!==now){undoStack.past.push(now);if(undoStack.past.length>HISTORY_MAX)undoStack.past.shift();}undoStack.future=[];}
+function restore(text){const s=JSON.parse(text);state.draft=s.draft;state.binding=s.binding;
+  if(!state.draft.cards.some(c=>c.id===state.selected)){state.selected=null;state.selectedCheck=null;}render();}
+function undo(){if(!undoStack.past.length)return;undoStack.future.push(snapshot());restore(undoStack.past.pop());toast('已撤销上一步修改（Ctrl+Y 重做）。');}
+function redo(){if(!undoStack.future.length)return;undoStack.past.push(snapshot());restore(undoStack.future.pop());toast('已重做。');}
+function clearHistory(){undoStack.past=[];undoStack.future=[];}
+function edit(change){lastToast='';remember_();change();state.draft.version++;render();}
 let noticeDismissed='',noticeTimer=0;
 function showNotice(text,kind=''){
   const n=$('notice');$('notice-text').textContent=text||'';n.className=`toast ${kind}`;n.hidden=!text||text===noticeDismissed;
@@ -53,13 +64,21 @@ function showNotice(text,kind=''){
 }
 $('notice-close').onclick=()=>{noticeDismissed=$('notice-text').textContent;$('notice').hidden=true;};
 function toast(message){lastToast=message;noticeDismissed='';showNotice(message);}
-function addAtom(atom,cardId=null){
-  let created=null;
-  edit(()=>{const id=`instance-${Date.now()}`;created=id;const check={id,title:labelOf(atom),atom,subject:ATOMS[atom].defaultSubject,targets:Object.keys(state.draft.roles)[0],requirement:{type:ATOMS[atom].defaultMode,...(ATOMS[atom].defaultMode==='count'?{count:1}:{})},requires:[]};
-    if(atom==='fastener.tighten')check.measurement={quantity:'torque',value:10,unit:'N·m',requiredForCompletion:false};
-    const card=state.draft.cards.find(c=>c.id===cardId);
-    if(card)card.checks.push(check);else{state.draft.cards.push({id:`card-${Date.now()}`,title:labelOf(atom),note:'新增实例：请配置对象、目标与前置条件。',checks:[check]});state.selected=state.draft.cards.at(-1).id;}});
-  return created;
+// Every way of adding a step (click, drag onto the canvas or list, “组合到此卡片”) opens the new-step guide.
+function wizardContext(){return {recipe:()=>state.draft,binding:()=>state.binding,library:()=>({atoms:ATOMS,subjects:SUBJECTS}),
+  apply:applyNewStep,newAtom:addLibraryAtom};}
+function addAtom(atom,cardId=null,position=null){openStepWizard(wizardContext(),{atom,card:cardId,after:cardId?null:state.selected,position});return null;}
+function applyNewStep(out,position){
+  edit(()=>{state.draft=out.recipe;state.binding=out.binding;});
+  if(position)state.layout={...state.layout,nodes:{...state.layout.nodes,[out.checkId]:position}};
+  state.selected=out.cardId;state.selectedCheck=out.checkId;state.mode==='editor'||setMode('editor');render();scheduleAutosave();
+  const title=out.recipe.cards.find(c=>c.id===out.cardId).checks.find(c=>c.id===out.checkId).title;
+  toast(`已添加「${title}」，已选中并在右侧打开；不对可以按 Ctrl+Z 撤销。`);
+}
+async function addLibraryAtom(form){
+  const result=await api('/api/library/atoms',form);
+  Object.assign(ATOMS,result.library.atoms);Object.assign(SUBJECTS,result.library.subjects);render();
+  return result;
 }
 function moveCard(id,before){if(id===before)return;edit(()=>{const cards=state.draft.cards;const index=cards.findIndex(c=>c.id===id);if(index<0)return;const [card]=cards.splice(index,1);const dest=cards.findIndex(c=>c.id===before);cards.splice(dest<0?cards.length:dest,0,card);});}
 let runsModule=null,jobsModule=null,modelsModule=null,compareModule=null;
@@ -107,7 +126,7 @@ function render(){
   if(state.mode==='home')renderHome();
   document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===state.mode));
   $('recipe-title').textContent=recipe.title;$('recipe-subtitle').textContent=recipe.subtitle;
-  $('atoms').innerHTML=Object.entries(ATOMS).map(([id,a])=>`<button class="atom-tile" draggable="true" data-atom="${id}" title="${id}"><strong>＋ ${a.name}</strong><small>${id}</small></button>`).join('');
+  $('atoms').innerHTML=Object.entries(ATOMS).map(([id,a])=>`<button class="atom-tile" draggable="true" data-atom="${id}" title="${esc(a.description)}"><strong>＋ ${esc(a.name)}</strong><small>${esc(a.description)}</small></button>`).join('');
   $('cards').innerHTML=recipe.cards.map((card,index)=>`<article class="step-card ${card.id===state.selected?'selected':''}" data-card="${esc(card.id)}" draggable="true"><div class="step-head"><span class="handle" aria-hidden="true">⠿</span><span class="step-name">${esc(card.title)}</span><div class="card-tools"><button data-up="${esc(card.id)}" aria-label="上移 ${esc(card.title)}" ${index===0?'disabled':''}>↑</button><button data-down="${esc(card.id)}" aria-label="下移 ${esc(card.title)}" ${index===recipe.cards.length-1?'disabled':''}>↓</button></div></div><p>${esc(card.note)}</p><div class="atom-tags">${card.checks.map(c=>`<span class="tag">${labelOf(c.atom)}</span><span class="tag blue">${c.requirement.type==='count'?`${c.requirement.count}${ATOMS[c.atom]?.unit||'次'}`:`${targetsOf(c).length}处`}</span>`).join('')}</div></article>`).join('');
   renderDetails();renderObjects();renderReplay();renderReuse();renderDraftBar();renderFlow();validate();scheduleAutosave();
 }
@@ -131,7 +150,9 @@ const HELP={
   editor:{title:'工序编排怎么用',steps:['中间是流程画布：虚线框是工序卡片，框里的方块是要核对的动作（检查项）。',
       '点一个节点，右侧显示它的设置：基本设置（对象、目标位置、完成条件）、前置关系、识别配置。',
       '从节点右侧的圆点拖线到另一个节点左侧，表示“先完成前者”。点选连线可切换“全部完成在前／对应位置完成在前”，或删除。',
-      '从左侧动作库把动作拖进某个卡片框，即在该卡片下新增检查项。',
+      '漏了工步时点左上角“＋ 新增工步”：向导按顺序问做什么、在哪里、怎样算完成、在谁之后、怎么判断，右侧实时预览加进去的样子和一句话说明，有问题时不能添加。点动作库里的动作或把它拖进卡片框，也会带着这个动作打开向导。',
+      '动作库里没有合适的动作：点“新建动作…”。动作库是所有工艺共用的，添加后立即生效，不能在页面上删除；输入名称时会提示库里相近的动作，避免重复。',
+      '改错了按 Ctrl+Z 撤销、Ctrl+Y 重做（顶部也有按钮）；“恢复已发布版本”之后也能用 Ctrl+Z 找回草稿。',
       '拖动节点只改变摆放位置，不改变执行顺序；“自动排布”可一键整理。',
       '修改会自动存为草稿（停下约 1.5 秒后保存，顶部显示“草稿已自动保存”）；没有错误时点“发布新版本…”。',
       '顶部“配置检查”列出还缺什么：错误（须修正才能发布）、待补（可以发布，但相应检查项识别不了或结果需复核）和说明。点一条会打开要改的地方；未选节点时右侧也会列出。',
@@ -221,10 +242,10 @@ async function renderHome(){
 function inspectorGuide(recipe){
   const n=state.errors.length,w=state.messages.warnings.length;
   return `<div class="guide"><h2>怎么修改工艺</h2>
-    <ol><li>在画布上<b>点一个节点</b>，这里会显示它的设置：目标位置、完成条件、前置关系、识别方式。</li>
-      <li>从左侧动作库<b>拖一个动作</b>到某个卡片框里，新增检查项。</li>
+    <ol><li><b>漏了一步？</b>点左上角<b>“＋ 新增工步”</b>，按顺序回答做什么、在哪里、怎样算完成、在谁之后、怎么判断；右边实时预览，有问题时不让添加。动作库里没有的动作可以在向导里新建。</li>
+      <li>在画布上<b>点一个节点</b>，这里会显示它的设置；最上面一句话说明按当前设置这一步要求什么。</li>
       <li>从节点右侧圆点<b>拖线</b>到另一个节点，表示“先完成前者”；点选连线可改关联方式或删除。</li>
-      <li>改完点顶部的<b>保存草稿</b>；没有错误时再<b>发布新版本</b>。</li></ol>
+      <li>改动会自动保存为草稿；<b>改错了按 Ctrl+Z 撤销</b>（顶部也有“撤销／重做”）。没有错误时<b>发布新版本</b>。</li></ol>
     <div class="legend"><strong>图例</strong><span><i class="frame"></i>工序卡片（只分组，不影响判定）</span><span><i></i>全部完成在前</span><span><i class="dash"></i>对应位置完成在前</span>
       <span><b class="ok">已配置识别</b>能从视频自动判断</span><span><b class="manual">只认人工确认</b>由人确认完成</span><span><b class="none">未配置识别</b>暂时只能人工确认</span></div>
     <p class="micro">「${esc(recipe.title)}」：${recipe.cards.length} 张卡片、${checksOf(recipe).length} 个检查项${n?`，<span class="rec-error">${n} 个错误</span>`:''}${w?`，${w} 条提示`:''}。</p>
@@ -258,7 +279,14 @@ document.addEventListener('click',e=>{
   // A click that re-rendered the bar leaves its target detached: that click was inside.
   if(state.checksOpen&&e.target.isConnected&&!e.target.closest('#draft-bar')){state.checksOpen=false;renderDraftBar();}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state.checksOpen){state.checksOpen=false;renderDraftBar();}});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&state.checksOpen){state.checksOpen=false;renderDraftBar();}
+  // Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) on the editing pages, unless typing in a field or a dialog is open.
+  const typing=e.target.closest?.('input,textarea,select,[contenteditable="true"]')||document.querySelector('dialog[open]');
+  if(!['editor','objects'].includes(state.mode)||typing||!(e.ctrlKey||e.metaKey))return;
+  const key=e.key.toLowerCase();
+  if(key==='z'&&!e.shiftKey){e.preventDefault();undo();}else if(key==='y'||key==='z'&&e.shiftKey){e.preventDefault();redo();}
+});
 
 // The flow canvas (canvas.bundle.js, React Flow) is loaded on first use; it receives copies and returns edits.
 let flow=null,flowModule=null;
@@ -277,7 +305,7 @@ async function renderFlow(){
     onSelect:(cardId,checkId)=>{state.selected=cardId;state.selectedCheck=checkId;renderDetails();renderFlow();
       document.querySelector(`#details [data-check="${CSS.escape(checkId)}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'});},
     onMessage:toast,
-    onAddAtom:(atom,cardId,position)=>{const id=addAtom(atom,cardId);if(id){state.layout={...state.layout,nodes:{...state.layout.nodes,[id]:position}};state.selectedCheck=id;renderFlow();renderDraftBar();scheduleAutosave();}}};
+    onAddAtom:(atom,cardId,position)=>addAtom(atom,cardId,position)};
   if(flow)flow.update(props);else flow=flowModule.mountCanvas($('flow'),props);
 }
 // The scene whose recipe and binding are in `state` (the top-bar select may already show the next one).
@@ -302,7 +330,8 @@ function renderDraftBar(){
   const {errors,gaps}=checkCounts(state.checks);
   bar.innerHTML=`<button type="button" class="link checks-link ${errors?'err':gaps?'warn':''}" id="show-checks" aria-expanded="${state.checksOpen}">配置检查：${esc(checkSummary(state.checks))}</button>
     <span class="draft-state">${parts.join(' · ')}</span>
-    <div class="draft-actions"><button id="save-draft" ${unsaved&&!autosave.saving?'':'disabled'} title="编辑停下 ${AUTOSAVE_MS/1000} 秒后会自动保存">立即保存</button>
+    <div class="draft-actions"><button id="undo" ${undoStack.past.length?'':'disabled'} title="撤销上一步修改（Ctrl+Z）">↶ 撤销</button><button id="redo" ${undoStack.future.length?'':'disabled'} title="重做（Ctrl+Y）">↷ 重做</button>
+    <button id="save-draft" ${unsaved&&!autosave.saving?'':'disabled'} title="编辑停下 ${AUTOSAVE_MS/1000} 秒后会自动保存">立即保存</button>
     <button id="discard-draft" ${changes.length||hasDraft?'':'disabled'}>${state.discarding?'确认放弃？':'放弃草稿'}</button>
     <button id="open-compare" ${changes.length&&!state.errors.length?'':'disabled'} title="发布前，先在回归集上对比草稿和已发布版本">回归对比</button>
     <button id="open-publish" class="primary" ${changes.length&&!state.errors.length?'':'disabled'} title="${state.errors.length?'有错误，不能发布':changes.length?'':'没有需要发布的改动'}">发布新版本…</button></div>
@@ -311,6 +340,7 @@ function renderDraftBar(){
   $('discard-draft').onclick=discardDraft;
   $('open-publish').onclick=()=>openPublish(changes);
   $('open-compare').onclick=()=>setMode('compare');
+  $('undo').onclick=undo;$('redo').onclick=redo;
   $('show-checks').onclick=()=>{state.checksOpen=!state.checksOpen;renderDraftBar();};
 }
 // Drafts save themselves once edits pause, always for the scene being edited.
@@ -355,7 +385,7 @@ async function discardDraft(confirmed=false){
   clearTimeout(autosave.timer);
   const {o}=draftStatus();state.discarding=false;
   try{await api(`/api/configs/recipes/${o.recipe.id}/draft`,undefined,'DELETE');await api(`/api/configs/bindings/${o.binding.id}/draft`,undefined,'DELETE');
-    o.recipeDraft=null;o.bindingDraft=null;loadScene(scene());render();toast('已放弃草稿，恢复为已发布版本。若节点位置与所属卡片不符，可在画布上点“自动排布”。');}
+    remember_();o.recipeDraft=null;o.bindingDraft=null;loadScene(scene());render();toast('已放弃草稿，恢复为已发布版本；按 Ctrl+Z 可以找回刚才的草稿。若节点位置与所属卡片不符，可在画布上点“自动排布”。');}
   catch(error){toast(`放弃失败：${error.message}`);renderDraftBar();}
 }
 async function publishDrafts(e){
@@ -383,6 +413,7 @@ function renderDetails(){
   $('details').innerHTML=`<div class="inspector-head"><h2>卡片配置</h2><button class="small-button" id="close-details" title="回到使用说明">关闭</button></div>${fold(`card:${card.id}`,`<strong>${esc(card.title)}</strong><span class="fold-note">${card.checks.length} 个检查项 · 名称、组合、复制、删除</span>`,cardTools,folds,false,'card-fold')}`+
     (card.checks.length>1?tabs('check',card.checks.map(x=>[x.id,esc(x.title||labelOf(x.atom)),badge(x)]),c.id):'')+
     `<section class="check-editor" data-check="${esc(c.id)}"><div class="check-heading"><div><strong>${esc(c.title||labelOf(c.atom))}</strong><p class="micro">${labelOf(c.atom)} · ${esc(c.atom)} · 实例 ${esc(c.id)}</p></div><button class="small-button" data-delete-check="${esc(c.id)}" ${card.checks.length===1?'disabled':''}>移除原子</button></div>`+
+    `<p class="check-sentence" title="按当前设置，判定时这一步的要求">${esc(sentence(c,{recipe,binding:state.binding,atoms:ATOMS,subjects:SUBJECTS}))}</p>`+
     fold(`basic:${c.id}`,`基本设置<span class="fold-note">${esc(SUBJECTS[c.subject]||c.subject)} · ${esc(roles.map(targetName).join('、')||'未绑定')} · ${esc(reqText)}</span>`,basic,folds,true)+
     fold(`deps:${c.id}`,`前置关系<span class="fold-note">${depNames.length?esc(depNames.join('、')):'无，可最先进行'}</span>`,deps,folds,false)+
     fold(`rec:${c.id}`,`识别配置<span class="fold-note">${esc(rs.text)}</span>${counts(rs.errors,rs.warnings)}`,recognitionSection(c,ctx()),folds,rs.errors>0)+
@@ -434,6 +465,8 @@ function renderReuse(){
 }
 async function refreshReplay(){await evaluateRun();renderReplay();}
 $('atoms').onclick=e=>{const b=e.target.closest('[data-atom]');if(b)addAtom(b.dataset.atom);};
+$('add-step').onclick=()=>addAtom(null);
+$('new-atom').onclick=()=>openAtomForm(wizardContext(),'',atomId=>addAtom(atomId));
 $('atoms').ondragstart=e=>{const b=e.target.closest('[data-atom]');if(b){drag={atom:b.dataset.atom};e.dataTransfer.setData('text/plain',JSON.stringify(drag));}};
 $('cards').onclick=e=>{const up=e.target.closest('[data-up]'),down=e.target.closest('[data-down]');if(up){const i=state.draft.cards.findIndex(c=>c.id===up.dataset.up);if(i>0)moveCard(up.dataset.up,state.draft.cards[i-1].id);return;}if(down){const cards=state.draft.cards,i=cards.findIndex(c=>c.id===down.dataset.down);moveCard(down.dataset.down,cards[i+2]?.id||null);return;}const card=e.target.closest('[data-card]');if(card){state.selected=card.dataset.card;render();}};
 $('cards').ondragstart=e=>{const card=e.target.closest('[data-card]');if(card){drag={card:card.dataset.card};e.dataTransfer.setData('text/plain',JSON.stringify(drag));}};
@@ -478,9 +511,9 @@ $('scene').onchange=async()=>{
   // Finish saving the scene being left before loading the next one.
   if(draftStatus().unsaved||autosave.saving){while(autosave.saving)await new Promise(r=>setTimeout(r,100));await runAutosave();}
   if(autosave.error&&!window.confirm(`当前工艺的草稿未能保存（${autosave.error}），切换会丢失这些改动，确定吗？`)){$('scene').value=loadedScene;return;}
-  loadScene($('scene').value);state.classes={};for(const k in classWeights)delete classWeights[k];state.run=null;state.result=null;state.queue=[];state.cursor=0;render();
+  loadScene($('scene').value);clearHistory();state.classes={};for(const k in classWeights)delete classWeights[k];state.run=null;state.result=null;state.queue=[];state.cursor=0;render();
   if(state.mode==='objects')loadClasses();if(state.mode==='runs')runsModule?.open({recipe:scene()});};
-$('reset').onclick=()=>{if(window.confirm('恢复为已发布版本会清除当前草稿（草稿会自动保存，无法再单独保留），确定吗？'))discardDraft(true);};
+$('reset').onclick=()=>{if(window.confirm('恢复为已发布版本会清除当前草稿，确定吗？（之后可以按 Ctrl+Z 找回）'))discardDraft(true);};
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{state.view=b.dataset.view;renderFlow();});
 $('objects').onchange=e=>{const el=e.target;if(el.dataset.bind)edit(()=>applyBindingInput(el,ctx()));};
 $('objects').onclick=e=>{const t=e.target.closest('[data-tab="binding"]');if(t){state.bindingTab=t.dataset.tabId;renderObjects();return;}

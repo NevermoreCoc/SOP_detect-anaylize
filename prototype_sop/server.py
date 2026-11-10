@@ -125,12 +125,19 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
     # existing editor / synthetic replay ------------------------------------
     @app.get('/api/library')
     def library():
-        return platform_api.library()
+        return platform_api.library(configs)
+
+    @app.post('/api/library/atoms')
+    async def add_atom(request: Request):
+        data = await body(request)
+        atom_id, atom = sop_configs.add_atom(data.get('name'), data.get('description'), data.get('unit'), data.get('mode'),
+                                             data.get('subject') or None, data.get('by'), data.get('subjectName'), configs)
+        return {'id': atom_id, 'atom': atom, 'library': platform_api.library(configs)}
 
     @app.post('/api/validate')
     async def validate(request: Request):
         data = await body(request)
-        errors = platform_api.validate(data['recipe'], data['binding'])
+        errors = platform_api.validate(data['recipe'], data['binding'], platform_api.library(configs)['atoms'])
         warnings = []
         if not errors:
             errors, warnings = recognition_errors(data['recipe'], data['binding'])
@@ -139,7 +146,8 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
     @app.post('/api/evaluate')
     async def evaluate(request: Request):
         data = await body(request)
-        return platform_api.evaluate_run(data['recipe'], data['binding'], data['run'], data['observations'])
+        return platform_api.evaluate_run(data['recipe'], data['binding'], data['run'], data['observations'],
+                                         platform_api.library(configs)['atoms'])
 
     @app.post('/api/simulate')
     async def simulate(request: Request):

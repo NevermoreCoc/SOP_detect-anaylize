@@ -16,12 +16,11 @@ import sop_configs
 from recognition_engine import recognition_errors
 from sop_kernel import recipe_errors
 
-ATOMS_PATH = sop_configs.ROOT / 'config/atoms/library.v1.json'
 META_KEYS = ('version', 'published')
 
 
-def atoms():
-    return json.loads(ATOMS_PATH.read_text(encoding='utf-8'))['atoms']
+def atoms(configs=sop_configs.CONFIG_ROOT):
+    return sop_configs.load_library(configs)['atoms']
 
 
 def content(config):
@@ -62,9 +61,9 @@ class Drafts:
             path.unlink()
 
 
-def validate_pair(recipe, binding):
+def validate_pair(recipe, binding, configs=sop_configs.CONFIG_ROOT):
     """(errors, warnings) for a recipe with its station binding, including recognition."""
-    errors = recipe_errors(recipe, binding, atoms())
+    errors = recipe_errors(recipe, binding, atoms(configs))
     if errors:
         return errors, []
     return recognition_errors(recipe, binding)
@@ -97,7 +96,7 @@ def publish(recipe=None, binding=None, by='', drafts=None, configs=sop_configs.C
         raise ValueError(f'工艺 {recipe_id} 没有任何工位绑定，无法校验识别配置')
     errors, warnings = [], []
     for b in targets:
-        found, notes = validate_pair(pair_recipe, b)
+        found, notes = validate_pair(pair_recipe, b, configs)
         prefix = '' if len(targets) == 1 else f'[{b["id"]}] '
         errors += [prefix + e for e in found]
         warnings += [prefix + w for w in notes]

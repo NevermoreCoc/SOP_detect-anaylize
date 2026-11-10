@@ -7,6 +7,8 @@ existing recordings, labels and model files.
 import json
 from pathlib import Path
 
+import sop_configs
+
 from evidence_adapter import event_observation, load_adapter, observation_from_dict
 from sop_analysis import read_events
 from sop_kernel import compile_recipe, evaluate, recipe_errors
@@ -14,7 +16,6 @@ from video_registry import source_for
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
-ATOMS_PATH = PROJECT / 'config/atoms/library.v1.json'
 ADAPTERS = PROJECT / 'config/adapters'
 REFERENCE = PROJECT / 'outputs/paint_action_review_20261014_01/reference'
 CANDIDATES = PROJECT / 'outputs/paint_temporal_trial_20261014_01/candidate_events.csv'
@@ -28,17 +29,17 @@ def read_json(path):
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
 
-def library():
-    return read_json(ATOMS_PATH)
+def library(root=sop_configs.CONFIG_ROOT):
+    return sop_configs.load_library(root)
 
 
-def validate(recipe, binding):
-    return recipe_errors(recipe, binding, library()['atoms'])
+def validate(recipe, binding, atoms=None):
+    return recipe_errors(recipe, binding, atoms if atoms is not None else library()['atoms'])
 
 
-def evaluate_run(recipe, binding, run, observations):
+def evaluate_run(recipe, binding, run, observations, atoms=None):
     """Judge a run against the recipe/binding snapshot fixed when it started."""
-    atoms = library()['atoms']
+    atoms = atoms if atoms is not None else library()['atoms']
     plan = compile_recipe(recipe, binding, atoms)
     if run['source'] not in plan.sources:
         raise ValueError('本轮的证据来源不属于该工位绑定')

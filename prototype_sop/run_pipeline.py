@@ -21,7 +21,6 @@ from sop_kernel import recipe_errors
 from sop_run_view import EPS, banner_segments, build_run, crop_box, final_summary, node_boxes, timeline
 from video_registry import REGISTRY, file_sha256, find, source_for, training_lineage, video_file
 
-ATOMS_PATH = ROOT / 'config/atoms/library.v1.json'
 # Why a confirmation was needed (after Ultralytics' advice to classify operator corrections), so
 # reviews show whether to fix the model, the rule, the mapping or the camera, or whether the assembly was wrong.
 CAUSES = {'confirmOnly': '识别没错，只是确认', 'model': '模型认错或漏认', 'rule': '识别规则不合适',
@@ -30,8 +29,11 @@ DECISIONS = {'accepted', 'extra', 'duplicate', 'rework', 'wrong_order', 'review'
              'unbound_target', 'observed', 'rejected', 'outside'}
 
 
-def atoms():
-    return json.loads(ATOMS_PATH.read_text(encoding='utf-8'))['atoms']
+def atoms(run=None):
+    """The actions a run's recipe uses, as fixed when it was created; the project library for older runs."""
+    if run is not None and run.get('atoms'):
+        return run['atoms']
+    return sop_configs.load_library()['atoms']
 
 
 def video_meta(path):
@@ -53,7 +55,7 @@ def create_run(store, recipe_id, recipe_version, binding_id, binding_version, vi
     recipe = sop_configs.load('recipes', recipe_id, recipe_version, configs)
     binding = sop_configs.load('bindings', binding_id, binding_version, configs)
     return queue_run(store, recipe, binding, video_sha, start_s, end_s, development_trust, cycle_start_observed,
-                     interval, registry)
+                     interval, registry, library=sop_configs.load_library(configs)['atoms'])
 
 
 def create_shadow_run(store, recipe, binding, label, basis, video_sha, start_s, end_s, development_trust=(),
@@ -66,10 +68,11 @@ def create_shadow_run(store, recipe, binding, label, basis, video_sha, start_s, 
 
 
 def queue_run(store, recipe, binding, video_sha, start_s, end_s, development_trust=(), cycle_start_observed=True,
-              interval=0.1, registry=REGISTRY, shadow=None):
+              interval=0.1, registry=REGISTRY, shadow=None, library=None):
     if binding.get('recipeId') != recipe['id']:
         raise ValueError('工位绑定不属于该工艺')
-    errors = recipe_errors(recipe, binding, atoms()) + recognition_errors(recipe, binding)[0]
+    library = library if library is not None else atoms()
+    errors = recipe_errors(recipe, binding, library) + recognition_errors(recipe, binding)[0]
     if errors:
         raise ValueError('；'.join(errors))
     source = source_for(video_sha, binding, registry)
@@ -90,7 +93,8 @@ def queue_run(store, recipe, binding, video_sha, start_s, end_s, development_tru
         'video': {'sha256': video_sha, 'path': entry['path'], 'source': source, 'purpose': entry.get('purpose'), **meta},
         'window': {'start_s': start_s, 'end_s': end_s}, 'intervalS': interval,
         'cycleStartObserved': bool(cycle_start_observed), 'developmentTrust': sorted(set(development_trust)),
-        'trainingLineage': training_lineage(video_sha, binding), 'factsDir': None, 'result': None}
+        'trainingLineage': training_lineage(video_sha, binding), 'factsDir': None, 'result': None,
+        'atoms': {c['atom']: library[c['atom']] for card in recipe['cards'] for c in card['checks']}}
         | ({'shadow': shadow} if shadow else {}))
 
 
@@ -226,7 +230,7 @@ def recognize_run(store, run_id):
     write_json(folder / 'frame_states.json', encode_states(per_frame))
     (folder / 'observations.jsonl').write_text(''.join(json.dumps(o, ensure_ascii=False) + '\n' for o in observations),
                                                encoding='utf-8', newline='\n')
-    view = build_run(run_spec(run), recipe, binding, atoms(), observations, run['video']['source'])
+    view = build_run(run_spec(run), recipe, binding, atoms(run), observations, run['video']['source'])
     write_json(folder / 'overlays.json', overlays(view, frames))
     by_time = {f.time_s: f for f in frames}
     times = sorted(by_time)
@@ -274,7 +278,7 @@ def recognition_judgment(store, run_id):
     Per node: final state and when it first showed as done.
     """
     run = store.read_run(run_id)
-    view = build_run(run_spec(run), run['recipe'], run['binding'], atoms(),
+    view = build_run(run_spec(run), run['recipe'], run['binding'], atoms(run),
                      read_jsonl(store.run_dir(run_id) / 'observations.jsonl'), run['video']['source'])
     summary = final_summary(view)
     done_at = {}
@@ -296,7 +300,7 @@ def rejudge(store, run_id):
     records = store.confirmations(run_id)
     manual = [confirmation_observation(run, r) for r in active_confirmations(records)]
     observations = read_jsonl(folder / 'observations.jsonl') + manual
-    view = build_run(run_spec(run), run['recipe'], run['binding'], atoms(), observations, run['video']['source'])
+    view = build_run(run_spec(run), run['recipe'], run['binding'], atoms(run), observations, run['video']['source'])
     summary = final_summary(view)
     decisions = {e['id']: e for e in summary.pop('log')}
     judgment = {
