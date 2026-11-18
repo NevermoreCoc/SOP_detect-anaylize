@@ -465,7 +465,7 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
         recognized = [o for o in judgment['observations'] if o['status'] != 'manual']
         return {'checks': truth_timeline.check_targets(run['recipe'], run['binding']), 'window': window,
                 'truth': latest, 'versions': truth.versions(sha, run['recipe']['id']),
-                'draft': truth_timeline.draft_from_observations(judgment['observations'], window),
+                'drafts': (drafts := truth_timeline.drafts(judgment['observations'], window)), 'draft': drafts['recognized'],
                 'compare': truth_timeline.compare(latest['rows'], recognized, window, recognizable={
                     c['id'] for card in run['recipe']['cards'] for c in card['checks'] if c.get('recognition')})
                 if latest else None,

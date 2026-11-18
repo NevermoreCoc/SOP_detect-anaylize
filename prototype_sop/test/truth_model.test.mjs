@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createEditor, dragEdge, fillGaps, finishDrag, isDirty, laneOf, laneScore, moveEdge, normalize, payload, problem,
-  redo, removeRow, setFields, setLabel, startHere, truthKey, undo} from '../truth_model.mjs';
+import {completeHere, createEditor, dragEdge, fillGaps, finishDrag, followView, isDirty, laneOf, laneScore, missingNodes, moveEdge,
+  nextNode, normalize, orderIssues, panView, payload, problem, progress, redo, removeRow, replaceAll, restorable, rowAfter, setFields,
+  setLabel, startHere, truthKey, undo, viewOf, zoomView} from '../truth_model.mjs';
 
 const W = {start_s: 100, end_s: 200};
 const row = (check, start_s, end_s, extra = {}) => ({check, target: null, start_s, end_s, occluded: false, note: '', ...extra});
@@ -103,4 +104,89 @@ test('lanes and keys', () => {
   const compare = {perCheck: {dip: {matched: 2, truth: 3, missed: [{}], missedOccluded: [], extra: [{}, {}], medianError_s: 0.4}}};
   assert.deepEqual(laneScore(compare, {check: 'dip'}), {matched: 2, truth: 3, missed: 1, occluded: 0, extra: 2, median: 0.4});
   assert.equal(laneScore(null, {check: 'dip'}), null);
+});
+
+const NODES = [{check: 'wipe'}, {check: 'seal'}, {check: 'dip'}];
+
+test('Enter marks the next step done at the playhead, in recipe order, starting from a blank track', () => {
+  let s = createEditor([row('idle', 100, 200)], W);
+  assert.equal(nextNode(s.rows, NODES, 120), 0);
+  s = completeHere(s, NODES[nextNode(s.rows, NODES, 120)], 120, W);
+  assert.deepEqual(shape(s), [['wipe', 100, 120], ['idle', 120, 200]]);
+  assert.equal(s.rows[0].checked, true, 'seen while watching');
+  assert.equal(s.selected, null);
+  assert.equal(nextNode(s.rows, NODES, 150), 1);
+  assert.equal(nextNode(s.rows, NODES, 110), 0, 'before the first completion the first step is still next');
+  s = completeHere(s, NODES[1], 150, W);
+  s = completeHere(s, NODES[2], 180, W);
+  assert.deepEqual(shape(s), [['wipe', 100, 120], ['seal', 120, 150], ['dip', 150, 180], ['idle', 180, 200]]);
+  assert.equal(nextNode(s.rows, NODES, 190), null, 'after the last step nothing is next');
+  assert.equal(completeHere(s, NODES[0], 150.01, W), s, 'on a row start nothing changes');
+  s = undo(s);
+  assert.deepEqual(shape(s).at(-1), ['idle', 150, 200]);
+});
+
+test('marking inside a step row keeps that step done at its own end', () => {
+  let s = createEditor([row('idle', 100, 120), row('dip', 120, 200)], W);
+  s = completeHere(s, {check: 'seal', target: 'A'}, 160, W);
+  assert.deepEqual(shape(s), [['idle', 100, 120], ['seal', 120, 160], ['dip', 160, 200]]);
+  assert.equal(s.rows[1].target, 'A');
+});
+
+test('another draft replaces the track in one undoable step; checked rows are saved and count as edits', () => {
+  let s = createEditor([row('idle', 100, 200)], W);
+  s = replaceAll(s, [row('dip', 100, 150), row('idle', 150, 200)], W);
+  assert.deepEqual(shape(s), [['dip', 100, 150], ['idle', 150, 200]]);
+  assert.deepEqual(shape(undo(s)), [['idle', 100, 200]]);
+  const saved = payload(s);
+  s = setFields(s, s.rows[0].uid, {checked: true});
+  assert.ok(isDirty(s, saved));
+  assert.deepEqual(payload(s).map(r => r.checked), [true, undefined]);
+  assert.deepEqual(progress(s.rows), {checked: 1, total: 2});
+  assert.equal(rowAfter(s.rows, s.rows[0].uid), s.rows[1]);
+  assert.equal(rowAfter(s.rows, s.rows[1].uid), null);
+});
+
+test('hints: steps never marked, and steps done before their prerequisites', () => {
+  const rows = createEditor([row('seal', 100, 120, {target: 'A'}), row('wipe', 120, 140, {target: 'B'}),
+    row('seal', 140, 160, {target: 'B'}), row('idle', 160, 200)], W).rows;
+  assert.deepEqual(missingNodes(rows, NODES), [2]);
+  const recipe = {cards: [{checks: [{id: 'wipe'}, {id: 'seal', requires: [{from: ['wipe'], scope: 'same_target'}]}, {id: 'dip',
+    requires: [{from: ['wipe', 'seal'], scope: 'all'}]}]}]};
+  assert.deepEqual(orderIssues(rows, recipe).map(x => [x.index, x.check, x.missing]), [[0, 'seal', ['wipe']]]);
+  const all = createEditor([row('dip', 100, 110), row('wipe', 110, 200)], W).rows;
+  assert.deepEqual(orderIssues(all, recipe).map(x => x.missing), [['wipe', 'seal']]);
+});
+
+test('new keys: Enter, E, C, R and nudges; Enter on a button stays a click', () => {
+  const k = (key, extra = {}) => truthKey({key, target: {tagName: 'BODY'}, ...extra});
+  assert.equal(k('Enter'), 'complete-next');
+  assert.equal(truthKey({key: 'Enter', target: {tagName: 'BUTTON'}}), null);
+  assert.equal(k('e'), 'end-here');
+  assert.equal(k('c'), 'check-next');
+  assert.equal(k('r'), 'loop');
+  assert.equal(k(','), 'nudge-back');
+  assert.equal(k('<', {shiftKey: true}), 'nudge-back-1');
+  assert.equal(k('>', {shiftKey: true}), 'nudge-on-1');
+});
+
+test('zoom keeps the anchor in place, stays inside the window and follows the playhead', () => {
+  const v = zoomView(null, W, 4, 150);
+  assert.deepEqual(v, {start_s: 137.5, end_s: 162.5});
+  assert.equal(zoomView(v, W, 1 / 8, 150), null, 'zooming out past the window is the whole window');
+  assert.equal(zoomView(null, W, 1000, 150).end_s - zoomView(null, W, 1000, 150).start_s, 4, 'at most 4 s on screen');
+  assert.deepEqual(panView(v, W, 100), {start_s: 175, end_s: 200});
+  assert.equal(panView(null, W, 5), null);
+  assert.equal(followView(v, W, 150), v);
+  assert.deepEqual(followView(v, W, 162), {start_s: 159.5, end_s: 184.5});
+  assert.deepEqual(viewOf(null, W), {start_s: 100, end_s: 200});
+});
+
+test('an unsaved copy is offered only on the version it was based on', () => {
+  const rows = [row('dip', 100, 200)];
+  assert.equal(restorable({basedOn: null, rows}, []).rows, rows);
+  assert.equal(restorable({basedOn: 1, rows}, [1, 2]), null);
+  assert.equal(restorable({basedOn: 2, rows}, [1, 2]).rows, rows);
+  assert.equal(restorable({basedOn: null, rows: []}, []), null);
+  assert.equal(restorable(null, []), null);
 });

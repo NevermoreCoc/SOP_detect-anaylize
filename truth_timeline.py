@@ -29,6 +29,7 @@ EPS = 1e-6
 JOIN = 0.01            # rows must meet within this (seconds)
 MIN_LEN = 0.05
 DRAFT_GAP_S = 0.3      # recognized pieces of one action closer than this are one completion
+DRAFT_MIN_S = 1.0      # a draft completion this soon after the previous one is left out
 GRACE_S = 1.0          # a recognized completion this long after the true one still matches it
 RESERVED = {'idle': '空闲（无人操作）', 'off_sop': '非SOP动作'}
 # Observation decisions that say nothing about what happened in this recording.
@@ -60,6 +61,8 @@ def normalize(rows):
                  'start_s': _r(row['start_s']), 'end_s': _r(row['end_s']),
                  'occluded': bool(row.get('occluded')) and row['check'] not in RESERVED,
                  'note': str(row.get('note') or '').strip()}
+        if row.get('checked'):
+            clean['checked'] = True
         last = out[-1] if out else None
         if last and last['check'] == clean['check'] in RESERVED and abs(last['end_s'] - clean['start_s']) <= JOIN \
                 and not last['note'] and not clean['note']:
@@ -128,16 +131,33 @@ def completions(observations, window):
     return sorted(inside, key=lambda m: (m['end_s'], m['start_s']))
 
 
-def draft_from_observations(observations, window):
+DRAFT_MODES = ('recognized', 'sequence', 'blank')
+
+
+def draft_from_observations(observations, window, mode='recognized'):
     """A timeline to start from: recognized completions cut the window, after the last one it is idle.
 
     Like EricPomerantz/SOP's cut(): each step runs from the previous
-    completion to its own. Nearly simultaneous completions keep the first.
+    completion to its own. Drafts are cleaned so a person reviews steps,
+    not recognition noise: the same step reported back to back is one step
+    done at its last report, and a completion less than DRAFT_MIN_S after the
+    previous one is left out (the earlier one is kept). Modes:
+      recognized  every cleaned completion;
+      sequence    one segment per step and target, at its last completion;
+      blank       one idle row, to be marked while watching.
     """
+    if mode not in DRAFT_MODES:
+        raise ValueError(f'未知的起草方式 {mode!r}')
+    found = [] if mode == 'blank' else completions(observations, window)
+    if mode == 'sequence':
+        last = {(c['check'], c['target']): c for c in found}
+        found = sorted(last.values(), key=lambda c: (c['end_s'], c['start_s']))
     rows, start = [], window['start_s']
-    for c in completions(observations, window):
+    for c in found:
         end = min(c['end_s'], window['end_s'])
-        if end - start >= MIN_LEN:
+        if rows and (rows[-1]['check'], rows[-1]['target']) == (c['check'], c['target']):
+            rows[-1]['end_s'] = start = end
+        elif end - start >= max(DRAFT_MIN_S, MIN_LEN):
             rows.append({'check': c['check'], 'target': c['target'], 'start_s': start, 'end_s': end})
             start = end
     if window['end_s'] - start >= MIN_LEN or not rows:
@@ -145,6 +165,11 @@ def draft_from_observations(observations, window):
     else:
         rows[-1]['end_s'] = window['end_s']
     return normalize(rows)
+
+
+def drafts(observations, window):
+    """Every draft mode of a run, for the editor to choose from."""
+    return {mode: draft_from_observations(observations, window, mode) for mode in DRAFT_MODES}
 
 
 def _compatible(row, c):

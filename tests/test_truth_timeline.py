@@ -8,7 +8,7 @@ from pathlib import Path
 
 import sop_configs
 import video_registry
-from truth_timeline import (TruthStore, check_targets, compare, completions, draft_from_observations, normalize,
+from truth_timeline import (TruthStore, check_targets, compare, completions, draft_from_observations, drafts, normalize,
                             row_errors)
 
 WINDOW = {'start_s': 0.0, 'end_s': 100.0}
@@ -59,15 +59,32 @@ class DraftTests(unittest.TestCase):
     def test_completions_cut_the_window_and_the_rest_is_idle(self):
         rows = draft_from_observations([
             obs('d1', 'dip', 10, 11), obs('d2', 'dip', 11.2, 12),           # 0.2 s apart: one dip, done at 12
-            obs('d3', 'dip', 20, 21),                                         # the same step again is a new segment
             obs('m1', 'mark', 30, 31, options=['coupling_B']),               # a single option is the target
-            obs('m2', 'mark', 30.5, 31.02, target='coupling_A'),             # done at nearly the same time: dropped
-            obs('x', 'dip', 40, 41, decision='rejected'),
-            obs('y', None, 50, 51)], WINDOW)
+            obs('m2', 'mark', 30.5, 31.8, target='coupling_A'),              # done under 1 s later: dropped
+            obs('d3', 'dip', 40, 41),                                         # the same step after another one is new
+            obs('x', 'dip', 50, 51, decision='rejected'),
+            obs('y', None, 60, 61)], WINDOW)
         self.assertEqual([(r['check'], r['target'], r['start_s'], r['end_s']) for r in rows],
-                         [('dip', None, 0, 12), ('dip', None, 12, 21), ('mark', 'coupling_B', 21, 31),
-                          ('idle', None, 31, 100)])
+                         [('dip', None, 0, 12), ('mark', 'coupling_B', 12, 31), ('dip', None, 31, 41),
+                          ('idle', None, 41, 100)])
         self.assertEqual(row_errors(rows, CHECKS, WINDOW), [])
+
+    def test_back_to_back_reports_of_one_step_draft_as_one_done_at_the_last(self):
+        noisy = [obs('a', 'dip', 10, 11), obs('b', 'dip', 14, 15), obs('c', 'dip', 18, 19),
+                 obs('m', 'mark', 30, 31, target='coupling_A'), obs('e', 'dip', 40, 41), obs('f', 'dip', 50, 51)]
+        shape = lambda rows: [(r['check'], r['start_s'], r['end_s']) for r in rows]
+        self.assertEqual(shape(draft_from_observations(noisy, WINDOW)),
+                         [('dip', 0, 19), ('mark', 19, 31), ('dip', 31, 51), ('idle', 51, 100)])
+        self.assertEqual(shape(draft_from_observations(noisy, WINDOW, 'sequence')),
+                         [('mark', 0, 31), ('dip', 31, 51), ('idle', 51, 100)], 'one segment per step, at its last')
+        self.assertEqual(shape(draft_from_observations(noisy, WINDOW, 'blank')), [('idle', 0, 100)])
+        self.assertEqual(set(drafts(noisy, WINDOW)), {'recognized', 'sequence', 'blank'})
+        with self.assertRaises(ValueError):
+            draft_from_observations(noisy, WINDOW, 'other')
+
+    def test_checked_rows_keep_the_flag_and_others_have_none(self):
+        rows = normalize([seg('dip', 0, 10) | {'checked': True}, seg('idle', 10, 100) | {'checked': False}])
+        self.assertEqual([r.get('checked') for r in rows], [True, None])
 
     def test_no_recognition_is_one_idle_row_and_a_last_completion_at_the_end_closes_it(self):
         self.assertEqual([(r['check'], r['start_s'], r['end_s']) for r in draft_from_observations([], WINDOW)],
@@ -193,6 +210,9 @@ class TruthApiTests(unittest.TestCase):
         self.assertEqual(view['versions'], [])
         self.assertEqual(view['draft'][0]['check'], 'dip', 'the synthetic dip ends the first segment')
         self.assertEqual((view['draft'][0]['start_s'], view['draft'][-1]['end_s']), (0, 3))
+        self.assertEqual(view['drafts']['recognized'], view['draft'])
+        self.assertEqual(view['drafts']['blank'], [{'check': 'idle', 'target': None, 'start_s': 0, 'end_s': 3,
+                                                    'occluded': False, 'note': ''}])
         bad = self.client.post(f'/api/runs/{run_id}/truth', json={'rows': view['draft'][:1], 'by': '张三', 'basedOn': None})
         self.assertEqual(bad.status_code, 400)
         self.assertIn('最后一行', bad.json()['error'])
