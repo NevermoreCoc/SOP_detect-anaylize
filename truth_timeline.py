@@ -1,19 +1,20 @@
 """Reviewed step timelines ("truth") of a recording, drafted from a run and corrected by a person.
 
-A truth timeline is one track of contiguous segments covering the reviewed
-window, following EricPomerantz/SOP (src/sopvision/builder/timelines.py,
-commit 3f004fd): a step's segment runs from the previous completion to its
-own completion, so fetching the next part counts as working on it. The end
-of a segment is the moment the step was completed. Besides recipe checks a
-segment can be ``idle`` (nobody working) or ``off_sop`` (work that is not
-in the SOP). The same check done again is a new segment, never merged.
-``occluded`` marks a completion the person knows happened but the camera
-cannot show; scoring keeps those apart.
+A truth timeline marks only the recipe steps a person cares about: each
+segment runs from the moment the step was started to the moment it was
+completed, segments never overlap, and the time between them (transition
+work, idle, anything outside the recipe) is left unmarked. Unmarked time
+inside the reviewed window means "no step was completed here", so a
+recognized completion there counts as a false alarm (user decision
+2026-11-18; before, schema v2 was one contiguous track after
+EricPomerantz/SOP). The same check done again is a new segment, never
+merged. ``occluded`` marks a completion the person knows happened but the
+camera cannot show; scoring keeps those apart.
 
 Truth is ground truth for evaluating recognition, never evidence for a
 run's judgment. Files are versioned and never rewritten (git tracks them
 like published configs):
-  <root>/<video sha256[:16]>/<recipe id>/v<n>.json   schema sop.truth.v2
+  <root>/<video sha256[:16]>/<recipe id>/v<n>.json   schema sop.truth.v3
 A save names the version it was based on, so two people cannot silently
 overwrite each other. No computer-vision dependencies.
 """
@@ -23,15 +24,14 @@ from pathlib import Path
 
 from project_config import ROOT
 
-SCHEMA = 'sop.truth.v2'
+SCHEMA = 'sop.truth.v3'
 TRUTH_ROOT = ROOT / 'data' / 'truth'
 EPS = 1e-6
-JOIN = 0.01            # rows must meet within this (seconds)
+JOIN = 0.01            # overlaps and window edges are tolerated within this (seconds)
 MIN_LEN = 0.05
 DRAFT_GAP_S = 0.3      # recognized pieces of one action closer than this are one completion
 DRAFT_MIN_S = 1.0      # a draft completion this soon after the previous one is left out
 GRACE_S = 1.0          # a recognized completion this long after the true one still matches it
-RESERVED = {'idle': '空闲（无人操作）', 'off_sop': '非SOP动作'}
 # Observation decisions that say nothing about what happened in this recording.
 NOT_OCCURRENCES = {'rejected', 'outside', 'unmatched', 'observed'}
 
@@ -43,8 +43,6 @@ def check_targets(recipe, binding):
     for card in recipe['cards']:
         number = card['title'].split(' · ')[0]
         for c in card['checks']:
-            if c['id'] in RESERVED:
-                raise ValueError(f'检查项编号 {c["id"]} 与真值保留标签冲突')
             out[c['id']] = {'title': f"{number} {c.get('title', c['id'])}", 'targets': list(roles.get(c.get('targets'), []))}
     return out
 
@@ -54,56 +52,41 @@ def _r(t):
 
 
 def normalize(rows):
-    """Rounded rows sorted by time, unknown keys dropped; back-to-back idle (or off-SOP) rows become one."""
-    out = []
-    for row in sorted(rows, key=lambda r: (float(r['start_s']), float(r['end_s']))):
-        clean = {'check': row['check'], 'target': None if row['check'] in RESERVED else (row.get('target') or None),
-                 'start_s': _r(row['start_s']), 'end_s': _r(row['end_s']),
-                 'occluded': bool(row.get('occluded')) and row['check'] not in RESERVED,
-                 'note': str(row.get('note') or '').strip()}
-        if row.get('checked'):
-            clean['checked'] = True
-        last = out[-1] if out else None
-        if last and last['check'] == clean['check'] in RESERVED and abs(last['end_s'] - clean['start_s']) <= JOIN \
-                and not last['note'] and not clean['note']:
-            last['end_s'] = clean['end_s']
-            continue
-        out.append(clean)
-    return out
+    """Rounded rows sorted by time, unknown keys dropped."""
+    return [{'check': row['check'], 'target': row.get('target') or None,
+             'start_s': _r(row['start_s']), 'end_s': _r(row['end_s']),
+             'occluded': bool(row.get('occluded')), 'note': str(row.get('note') or '').strip()}
+            for row in sorted(rows, key=lambda r: (float(r['start_s']), float(r['end_s'])))]
 
 
 def row_errors(rows, checks, window):
     """Problems that make rows unusable as a truth timeline of the window, as messages with 1-based row numbers."""
+    if not rows:
+        return ['还没有标任何工步']
     errors, previous = [], None
-    title = lambda c: checks[c]['title'] if c in checks else RESERVED.get(c, c)
+    title = lambda c: checks[c]['title'] if c in checks else c  # noqa: E731
     for n, row in enumerate(rows, 1):
         if not isinstance(row, dict):
             errors.append(f'第{n}行不是对象')
-            previous = None
             continue
         check = row.get('check')
-        if check not in checks and check not in RESERVED:
+        if check not in checks:
             errors.append(f'第{n}行：工艺里没有检查项 {check!r}')
         try:
             start, end = float(row['start_s']), float(row['end_s'])
         except (KeyError, TypeError, ValueError):
             errors.append(f'第{n}行：开始和结束须是秒数')
-            previous = None
             continue
         if end - start < MIN_LEN - 1e-6:
-            errors.append(f'第{n}行（{title(check)}）：结束须晚于开始')
-        if previous is None and n == 1 and abs(start - window['start_s']) > JOIN:
-            errors.append(f'第1行须从 {window["start_s"]:g} 秒开始，现在是 {start:g} 秒')
-        if previous is not None and abs(start - previous) > JOIN:
-            errors.append(f'第{n}行（{title(check)}）从 {start:g} 秒开始，但上一行在 {previous:g} 秒结束')
+            errors.append(f'第{n}行（{title(check)}）：完成须晚于开始')
+        if start < window['start_s'] - JOIN or end > window['end_s'] + JOIN:
+            errors.append(f'第{n}行（{title(check)}）须在 {window["start_s"]:g}～{window["end_s"]:g} 秒之内')
+        if previous is not None and start < previous - JOIN:
+            errors.append(f'第{n}行（{title(check)}）从 {start:g} 秒开始，与上一行（到 {previous:g} 秒）重叠')
         target = row.get('target') or None
         if target is not None and check in checks and target not in checks[check]['targets']:
             errors.append(f'第{n}行（{title(check)}）：目标 {target!r} 不属于该检查项')
-        previous = end
-    if not rows:
-        errors.append('时间线是空的')
-    elif previous is not None and abs(previous - window['end_s']) > JOIN:
-        errors.append(f'最后一行须到 {window["end_s"]:g} 秒结束，现在是 {previous:g} 秒')
+        previous = end if previous is None else max(previous, end)
     return errors
 
 
@@ -135,16 +118,16 @@ DRAFT_MODES = ('recognized', 'sequence', 'blank')
 
 
 def draft_from_observations(observations, window, mode='recognized'):
-    """A timeline to start from: recognized completions cut the window, after the last one it is idle.
+    """Segments to start from: each recognized completion over its recognized span, the rest unmarked.
 
-    Like EricPomerantz/SOP's cut(): each step runs from the previous
-    completion to its own. Drafts are cleaned so a person reviews steps,
-    not recognition noise: the same step reported back to back is one step
-    done at its last report, and a completion less than DRAFT_MIN_S after the
-    previous one is left out (the earlier one is kept). Modes:
+    Drafts are cleaned so a person reviews steps, not recognition noise: the
+    same step reported back to back is one segment done at its last report,
+    and a completion less than DRAFT_MIN_S after the previous one is left out
+    (the earlier one is kept). A span that would overlap the previous segment
+    starts where that one ends. Modes:
       recognized  every cleaned completion;
       sequence    one segment per step and target, at its last completion;
-      blank       one idle row, to be marked while watching.
+      blank       nothing, to be marked while watching.
     """
     if mode not in DRAFT_MODES:
         raise ValueError(f'未知的起草方式 {mode!r}')
@@ -152,18 +135,15 @@ def draft_from_observations(observations, window, mode='recognized'):
     if mode == 'sequence':
         last = {(c['check'], c['target']): c for c in found}
         found = sorted(last.values(), key=lambda c: (c['end_s'], c['start_s']))
-    rows, start = [], window['start_s']
+    rows = []
     for c in found:
-        end = min(c['end_s'], window['end_s'])
-        if rows and (rows[-1]['check'], rows[-1]['target']) == (c['check'], c['target']):
-            rows[-1]['end_s'] = start = end
-        elif end - start >= max(DRAFT_MIN_S, MIN_LEN):
+        end, previous = min(c['end_s'], window['end_s']), rows[-1] if rows else None
+        if previous and (previous['check'], previous['target']) == (c['check'], c['target']):
+            previous['end_s'] = end
+            continue
+        start = max(c['start_s'], window['start_s'], previous['end_s'] if previous else window['start_s'])
+        if (previous is None or end - previous['end_s'] >= DRAFT_MIN_S) and end - start >= MIN_LEN:
             rows.append({'check': c['check'], 'target': c['target'], 'start_s': start, 'end_s': end})
-            start = end
-    if window['end_s'] - start >= MIN_LEN or not rows:
-        rows.append({'check': 'idle', 'target': None, 'start_s': start, 'end_s': window['end_s']})
-    else:
-        rows[-1]['end_s'] = window['end_s']
     return normalize(rows)
 
 
@@ -191,7 +171,9 @@ def compare(rows, observations, window, grace=GRACE_S, recognizable=None):
 
     A recognized completion matches a true step segment of the same check
     (and a compatible target) when it ends inside that segment, or at most
-    ``grace`` seconds after the true completion. The error is recognized
+    ``grace`` seconds after the true completion. Unmatched recognized
+    completions are extras (false alarms), including those in unmarked time;
+    ``during`` names the segment they fell in, or None for unmarked time. The error is recognized
     minus true completion time. Every attributed observation counts,
     candidates included: this scores recognition, not the kernel's verdict.
     True completions marked occluded that nothing matched are reported
@@ -203,8 +185,7 @@ def compare(rows, observations, window, grace=GRACE_S, recognizable=None):
     recognition config), unavailable counts true completions of checks that
     recognition cannot see at all.
     """
-    steps = [r for r in rows if r['check'] not in RESERVED
-             and window['start_s'] + EPS < r['end_s'] <= window['end_s'] + EPS]
+    steps = [r for r in rows if window['start_s'] + EPS < r['end_s'] <= window['end_s'] + EPS]
     detected = completions(observations, window)
     pairs = sorted((abs(c['end_s'] - r['end_s']), i, j) for i, r in enumerate(steps) for j, c in enumerate(detected)
                    if r['check'] == c['check'] and _compatible(r, c)

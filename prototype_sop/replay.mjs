@@ -1,7 +1,7 @@
 // Runs and replay: start a run on a registered recording, play it back with the kernel's node states, confirm by hand.
 // Everything shown comes from the service (recognition_engine + sop_kernel); this module only displays and submits.
 import {SHORTCUTS,SPEEDS,alertsBetween,boundaries,findings,jumpTarget,keyAction,rulerTicks,snapPoints,snapTime,stepSpeed,summarize} from './replay_model.mjs';
-import {RESERVED,TRUTH_KEYS,completeHere,createEditor,dragEdge,fillGaps,finishDrag,followView,isDirty,laneOf,laneScore,missingNodes,moveEdge,nextNode,orderIssues,panView,payload as truthRows,problem,progress,redo as redoTruth,removeRow,replaceAll,restorable,rowAfter,setFields,setLabel,startHere,truthKey,undo as undoTruth,viewOf,zoomView} from './truth_model.mjs';
+import {TRUTH_KEYS,begin,cancel,createEditor,dragEdge,finish,finishDrag,followView,isDirty,laneOf,missingNodes,moveEdge,nextNode,orderIssues,panView,payload as truthRows,problem,redo as redoTruth,removeRow,replaceAll,restorable,setFields,setLabel,truthKey,undo as undoTruth,viewOf,zoomView} from './truth_model.mjs';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,body){
@@ -22,8 +22,8 @@ const fmt=t=>`${String(Math.floor(t/60)).padStart(2,'0')}:${(t%60).toFixed(1).pa
 const remember={get(k){try{return localStorage.getItem(k)||'';}catch{return '';}},set(k,v){try{localStorage.setItem(k,v);}catch{}},del(k){try{localStorage.removeItem(k);}catch{}}};
 
 const S={videos:[],catalog:null,runs:[],id:null,recipe:null,onlyRecipe:true,detail:null,overlays:[],node:null,poll:null,shown:'',frame:0,view:'cards',layout:null,atomNames:null,
-  findings:[],edges:[],lastT:null,alertTimer:0,speed:1,lmode:'recognized',truth:null,ed:null,savedRows:[],lane:null,truthError:'',scrub:null,
-  zoom:null,tview:remember.get('sop-truth-view')==='list'?'list':'lanes',loop:false,nextPick:null,restored:null,baseRows:[]};
+  findings:[],edges:[],lastT:null,alertTimer:0,speed:1,lmode:'recognized',truth:null,ed:null,savedRows:[],truthError:'',scrub:null,
+  zoom:null,loop:false,nextPick:null,restored:null,baseRows:[]};
 // Read-only flow view uses the same canvas bundle as the editor; node colors come from the kernel snapshot.
 let flowModule=null,flow=null,flowEl=null;
 let built=false;
@@ -170,7 +170,7 @@ function renderList(){
 async function loadDetail(){
   const other=S.detail?.run.id!==S.id;
   S.detail=await api(`/api/runs/${S.id}`);
-  if(other){S.lmode='recognized';S.ed=null;S.truth=null;S.lane=null;S.truthError='';S.zoom=null;S.loop=false;}
+  if(other){S.lmode='recognized';S.ed=null;S.truth=null;S.truthError='';S.zoom=null;S.loop=false;}
   const run=S.detail.run;
   if(run.status!=='done'){renderProgress(run);return;}
   S.overlays=await api(`/api/runs/${S.id}/overlays`);
@@ -276,6 +276,7 @@ function update(force){
   const loop=loopSpan();if(loop&&!video.paused&&!S.scrub&&t>loop.b){video.currentTime=loop.a;S.lastT=null;}
   const pick=$('tb-next');
   if(pick&&S.nextPick==null&&document.activeElement!==pick){const k=nextNode(S.ed.rows,J.nodes,t),v=k==null?'':String(k);if(pick.value!==v)pick.value=v;}
+  placePending(t);
   placePlayhead(S.scrub?S.scrub.t:t);
 }
 
@@ -394,10 +395,10 @@ function renderLanes(){
   if($('rv-video'))update(true);
 }
 
-// ── Truth: one contiguous timeline, each step from the previous completion to its own (drafted from this run) ──
+// ── Truth: only the steps that matter, each from its start to its completion; time between them stays unmarked ──
 const truthDirty=()=>Boolean(S.ed)&&isDirty(S.ed,S.savedRows);
-// Edited since opened (an untouched draft is not); such edits are also kept in this browser until saved.
-const truthEdited=()=>Boolean(S.ed)&&isDirty(S.ed,S.baseRows);
+// Edited since opened; such edits are also kept in this browser until saved.
+const truthEdited=()=>Boolean(S.ed)&&(isDirty(S.ed,S.baseRows)||Boolean(S.ed.pending));
 function confirmDiscard(){return !truthEdited()||window.confirm('真值有未保存的修改（已暂存在本浏览器里，再打开真值修正可恢复），确定离开吗？');}
 window.addEventListener('beforeunload',e=>{if(truthEdited()){e.preventDefault();e.returnValue='';}});
 
@@ -411,14 +412,13 @@ async function setLaneMode(mode){
 // fresh: ignore a copy of unsaved edits kept in this browser (after saving, or when it is discarded).
 function loadTruth(view,{fresh=false}={}){
   const w=S.detail.judgment.window;
-  // This run's window is edited here (stretches never reviewed are filled from the draft); the rest stays in the file.
+  // This run's window is edited here; rows outside it stay in the file.
   const saved=view.truth?view.truth.rows.filter(r=>r.end_s>w.start_s&&r.start_s<w.end_s)
     .map(r=>({...r,start_s:Math.max(r.start_s,w.start_s),end_s:Math.min(r.end_s,w.end_s)})):[];
   S.truth=view;
   S.savedRows=saved;
-  S.ed=createEditor(view.truth?fillGaps(saved,view.draft,w):view.draft,w);
-  S.sameAsDraft=Boolean(view.truth)&&!isDirty(createEditor(view.draft,w),saved);
-  S.lane=null;S.nextPick=null;S.restored=null;S.baseRows=truthRows(S.ed);
+  S.ed=createEditor(saved,w);
+  S.nextPick=null;S.restored=null;S.baseRows=truthRows(S.ed);
   if(fresh)return;
   let stored=null;try{stored=JSON.parse(remember.get(unsavedKey())||'null');}catch{}
   const copy=restorable(stored,view.versions);
@@ -431,19 +431,11 @@ function persistUnsaved(){
   if(isDirty(S.ed,S.baseRows))remember.set(unsavedKey(),JSON.stringify({basedOn:S.truth.versions.at(-1)??null,rows:truthRows(S.ed),at:new Date().toISOString()}));
   else remember.del(unsavedKey());
 }
-const LANES=['idle','off_sop'];
-function laneLabel(key){
-  if(RESERVED[key])return {check:key,target:null};
-  const n=S.detail.judgment.nodes[key];return n?{check:n.check,target:n.target??null}:null;
-}
+function laneLabel(k){const n=S.detail.judgment.nodes[k];return n?{check:n.check,target:n.target??null}:null;}
 function labelName(check,target){
-  const J=S.detail.judgment;
-  if(RESERVED[check])return RESERVED[check];
-  const node=J.nodes[laneOf(J.nodes,{check,target})];
-  return (node?.name||S.truth.checks[check]?.title||check)+(target&&!node?.target?` · ${J.targetNames?.[target]||target}`:'');
+  const J=S.detail.judgment,k=laneOf(J.nodes,{check,target}),node=J.nodes[k];
+  return `${k>=0?`${k+1} `:''}${node?.name||S.truth?.checks[check]?.title||check}${target&&!node?.target?` · ${J.targetNames?.[target]||target}`:''}`;
 }
-
-const hue=i=>`hsl(${Math.round(i*137.5)%360} 52% 50%)`;
 // Loop review: the selected segment's completion from 2 s before to 1 s after, played over and over.
 function loopSpan(){
   if(!S.loop||S.lmode!=='truth'||!S.ed)return null;
@@ -451,125 +443,106 @@ function loopSpan(){
   return r?{a:Math.max(w.start_s,r.end_s-2),b:Math.min(w.end_s,r.end_s+1)}:null;
 }
 function selectRow(uid,seekEnd){
-  S.ed={...S.ed,selected:uid};S.lane=null;
+  S.ed={...S.ed,selected:uid};
   const r=S.ed.rows.find(x=>x.uid===uid),loop=loopSpan();
   if(loop){seek(loop.a);$('rv-video')?.play();}else if(seekEnd&&r)seek(r.end_s);
   renderLanes();
   $('rv-lanes').querySelector(`tr[data-uid="${uid}"]`)?.scrollIntoView({block:'nearest'});
 }
-const DRAFTS=[['recognized','按识别结果（已合并重复）'],['sequence','工艺骨架（每个工步一段）'],['blank','空白（边看边按 Enter 标）']];
+// The pending step grows with the playhead.
+function placePending(t){
+  const el=$('tb-pending'),p=S.ed?.pending;if(!el||!p)return;
+  el.style.cssText=placeAt(Math.min(p.start_s,t),Math.max(p.start_s,t),.25);
+}
+const DRAFTS=[['recognized','按本轮识别结果起草'],['sequence','按工艺骨架起草（每个工步一段）'],['blank','清空，重新标']];
 
 function renderTruthLanes(){
   persistUnsaved();
-  const {judgment:J,run}=S.detail,w=J.window,T=S.truth,ed=S.ed;
+  const {judgment:J,run}=S.detail,w=J.window,T=S.truth,ed=S.ed,t=now();
   const place=(a,b)=>placeAt(a,b,.25);
-  const color=o=>o.status==='manual'?'manual':o.trusted?'trusted':'candidate';
   const tname=x=>J.targetNames?.[x]||x;
-  const sel=ed.rows.findIndex(r=>r.uid===ed.selected),selected=ed.rows[sel];
-  const activeLane=selected?laneOf(J.nodes,selected):S.lane;
-  const lanes=new Map([...LANES.map(k=>[k,[]]),...J.nodes.map((_,i)=>[i,[]])]);
-  for(const r of ed.rows)lanes.get(laneOf(J.nodes,r))?.push(r);
-  const dirty=truthDirty(),next=(T.versions.at(-1)||0)+1,issue=problem(ed.rows,w),done=progress(ed.rows);
-  const status=`${T.truth?`真值 v${T.truth.version} · ${esc(T.truth.by)} · ${esc(T.truth.at.replace('T',' '))}`:'草稿，需逐段核对'} · 已核对 ${done.checked}/${done.total} 段`;
-  const totals=T.compare?.totals,pct=x=>x==null?'—':`${Math.round(x*100)}%`,sec=x=>x==null?'—':`${x.toFixed(1)} 秒`;
-  const compare=totals?`对照本轮识别（含候选，按已保存的 v${T.truth.version}）：真值完成 ${totals.truth} 次${totals.truth>totals.truthVisible?`（看不清 ${totals.truth-totals.truthVisible}）`:''} · 识别 ${totals.detected} 次 · 命中 ${totals.matched} · 召回 ${pct(totals.recall)} · 精确 ${pct(totals.precision)} · 完成时刻误差中位 ${sec(totals.medianError_s)}、最大 ${sec(totals.maxError_s)}${totals.reviewRate!=null?` · 命中中需复核 ${pct(totals.reviewRate)}`:''}${totals.unavailableRate!=null?` · 无识别配置 ${pct(totals.unavailableRate)}`:''}${totals.falseAlarms!=null?` · 误报 ${totals.falseAlarms}`:''}${T.trainingLineage.length?' · <span class="warn-text">训练回看录像，仅开发诊断</span>':''}${S.sameAsDraft?' · <span class="warn-text">真值与本轮识别起草的结果完全相同，还未修正，对照没有意义</span>':''}`
-    :'保存后显示与本轮识别的对照：识别出的完成时刻落在真值这一段内（或晚不超过 1 秒）算命中。';
-  const checkOptions=current=>[...LANES.map(k=>[k,RESERVED[k]]),...Object.entries(T.checks).map(([id,v])=>[id,v.title])]
-    .map(([id,title])=>`<option value="${esc(id)}" ${id===current?'selected':''}>${esc(title)}</option>`).join('');
-  const targetSelect=r=>{const c=T.checks[r.check];return c?.targets.length?`<select data-f="target"><option value="">未知</option>${c.targets.map(x=>`<option value="${esc(x)}" ${r.target===x?'selected':''}>${esc(tname(x))}</option>`).join('')}</select>`:'';};
-  let editor;
-  if(selected){
-    const last=sel===ed.rows.length-1,target=targetSelect(selected);
-    editor=`<strong>第 ${sel+1} 段</strong>
-      <label>工步<select data-f="check">${checkOptions(selected.check)}</select></label>
-      ${target?`<label>目标${target}</label>`:''}
-      <label title="上一段的完成时刻">开始<input type="number" step="0.1" data-f="start_s" value="${selected.start_s}" ${sel===0?'disabled':''}></label>
-      <label title="本段工步的完成时刻">完成<input type="number" step="0.1" data-f="end_s" value="${selected.end_s}" ${last?'disabled':''}></label>
-      ${RESERVED[selected.check]?'':`<label class="inline" title="确实做了，但画面看不到完成"><input type="checkbox" data-f="occluded" ${selected.occluded?'checked':''}> 看不清</label>`}
-      <label class="inline"><input type="checkbox" data-f="checked" ${selected.checked?'checked':''}> 已核对</label>
-      <input data-f="note" class="note" placeholder="备注" value="${esc(selected.note||'')}">
-      <button type="button" class="small-button" data-tact="end-here" ${last?'disabled':''} title="E；按 , . 微调 0.1 秒">完成＝播放位置（E）</button>
-      <button type="button" class="small-button" data-tact="check-next" title="C">核对并下一段（C）</button>
-      <button type="button" class="small-button" data-tact="go-end">跳到完成</button><button type="button" class="small-button" data-tact="delete" ${ed.rows.length>1?'':'disabled'}>删除</button>`;
+  const selected=ed.rows.find(r=>r.uid===ed.selected);
+  const dirty=truthDirty(),next=(T.versions.at(-1)||0)+1,issue=problem(ed.rows,w);
+  // One line of marking controls: what Enter does now.
+  let marking;
+  if(ed.pending){
+    marking=`<span class="tb-rec" title="再按 Enter 在播放位置完成，Esc 取消"><i></i>正在标 <b>${esc(labelName(ed.pending.check,ed.pending.target))}</b> · ${fmt(ed.pending.start_s)} 开始</span>
+      <button type="button" class="primary small-button" data-tact="mark">完成 <kbd>Enter</kbd></button><button type="button" class="small-button" data-tact="escape">取消</button>`;
   }else{
-    const lane=activeLane!=null&&activeLane!==-1?activeLane:null;
-    const k=S.nextPick??nextNode(ed.rows,J.nodes,now());
-    editor=`<span class="hint">在播放位置：</span>
-      <label class="next-pick" title="按工艺顺序自动给出；重复或返工时可先改">下一步<select id="tb-next">${J.nodes.map((n,i)=>`<option value="${i}" ${i===k?'selected':''}>${i+1} ${esc(n.name)}</option>`).join('')}<option value="" disabled ${k==null?'selected':''}>（已到最后）</option></select></label>
-      <button type="button" class="small-button primary-lite" data-tact="complete-next" title="Enter">完成（Enter）</button>
-      <button type="button" class="small-button" data-tact="start" ${lane===null||RESERVED[lane]?'disabled':''} title="I">${lane===null||RESERVED[lane]?'选中的工步':esc(J.nodes[lane].name)}开始（I）</button>
-      <button type="button" class="small-button" data-tact="idle" title="N">空闲（N）</button><button type="button" class="small-button" data-tact="off_sop" title="X">非SOP动作（X）</button>
-      <span class="hint">点色条选中一段可改工步、拖两端、按 E 定完成时刻</span>`;
+    const k=S.nextPick??nextNode(ed.rows,J.nodes,t);
+    marking=`<label class="tb-next" title="按工艺顺序自动给出；重复或返工时可先改">下一步<select id="tb-next">${J.nodes.map((n,i)=>`<option value="${i}" ${i===k?'selected':''}>${i+1} ${esc(n.name)}</option>`).join('')}<option value="" disabled ${k==null?'selected':''}>（已到最后）</option></select></label>
+      <button type="button" class="primary small-button" data-tact="mark" title="在播放位置开始这一步，完成时再按一次">开始 <kbd>Enter</kbd></button>`;
   }
+  const more=`<details class="tb-more"><summary title="更多">⋯</summary><div class="tb-menu">
+      ${DRAFTS.map(([k,v])=>`<button type="button" data-draft="${k}">${v}</button>`).join('')}
+      <hr><dl>${TRUTH_KEYS.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div></details>`;
+  // Status: one quiet line, details on hover.
   const missing=missingNodes(ed.rows,J.nodes),order=orderIssues(ed.rows,run.recipe);
-  const hints=[missing.length?`还没标：${missing.map(i=>esc(`${i+1} ${J.nodes[i].name}`)).join('、')}`:'',
-    order.length?`顺序提示 ${order.length} 处：${order.slice(0,4).map(o=>`<button type="button" class="link" data-pick="${o.uid}">第 ${o.index+1} 段 ${esc(labelName(o.check,null))} 早于 ${o.missing.map(c=>esc(T.checks[c]?.title||c)).join('、')}</button>`).join(' ')}${order.length>4?' …':''}`:''].filter(Boolean);
+  const totals=T.compare?.totals,pct=x=>x==null?'—':`${Math.round(x*100)}%`;
+  const status=[T.truth?`已保存 v${T.truth.version}（${esc(T.truth.by)}）`:'还没保存过',`已标 ${ed.rows.length} 段`,
+    missing.length?`<span title="${esc(missing.map(i=>`${i+1} ${J.nodes[i].name}`).join('\n'))}">还没标 ${missing.length} 步</span>`:'',
+    order.length?`<button type="button" class="link" data-pick="${order[0].uid}" title="${esc(order.map(o=>`第 ${o.index+1} 段 ${labelName(o.check,null)} 早于 ${o.missing.map(c=>T.checks[c]?.title||c).join('、')}`).join('\n'))}">顺序提示 ${order.length} 处</button>`:'',
+    totals?`<span title="对照本轮识别（含候选，按已保存的 v${T.truth.version}）：真值 ${totals.truth} 段，识别 ${totals.detected} 次，命中 ${totals.matched}；识别的完成落在真值段内或晚不超过 1 秒算命中，没标的时段里报的完成算误报">对照识别：召回 ${pct(totals.recall)} · 精确 ${pct(totals.precision)} · 误报 ${totals.falseAlarms}</span>`:'',
+    S.restored?`已恢复上次未保存的修改 <button type="button" class="link" data-tact="discard-restored">丢弃</button>`:'',
+    dirty?'<b>未保存</b>':''].filter(Boolean).join(' · ');
   const handles=r=>r.uid===ed.selected?'<span class="h" data-edge="start"></span><span class="h end" data-edge="end"></span>':'';
-  const rowTitle=r=>`${labelName(r.check,r.target)} ${fmt(r.start_s)}～${fmt(r.end_s)}${RESERVED[r.check]?'':` · ${fmt(r.end_s)} 完成`}${r.occluded?' · 看不清':''}${r.checked?' · 已核对':''}${r.note?` · ${r.note}`:''}`;
-  const allStyle=r=>{const k=laneOf(J.nodes,r);return place(r.start_s,r.end_s)+(!RESERVED[r.check]&&k>=0?`;background:${hue(k)}`:'');};
-  // All segments on one track, in order, coloured by step and numbered like the node cards.
-  const total=`<div class="lane lane-all"><span class="lane-name" title="全部真值段，按先后首尾相接；数字是工步序号">全部真值</span><div class="lane-track">${ed.rows.map(r=>{
-    const k=laneOf(J.nodes,r),step=!RESERVED[r.check]&&k>=0;
-    return `<div class="tbar all ${RESERVED[r.check]?`r-${r.check}`:'step'} ${r.uid===ed.selected?'sel':''} ${r.checked?'checked':''}" data-row="${r.uid}" title="${esc(rowTitle(r))}" style="${allStyle(r)}"><span class="lbl">${step?k+1:r.check==='idle'?'空':'非'}</span>${handles(r)}</div>`;}).join('')}</div></div>`;
-  const laneRow=(key,name,title,score,ghosts)=>`<div class="lane ${activeLane===key?'lane-on':''} ${RESERVED[key]?`lane-${key}`:''}">
-      <button type="button" class="lane-name" data-tlane="${key}" title="${esc(title)}">${RESERVED[key]?'':`<i class="dot" style="background:${hue(key)}"></i>`}${esc(name)}${score?` <em title="命中/真值；漏 ${score.missed}，看不清 ${score.occluded}，多出 ${score.extra}${score.median!=null?`；完成时刻误差中位 ${score.median.toFixed(1)} 秒`:''}">${score.matched}/${score.truth}</em>`:''}</button>
-      <div class="lane-track">${ghosts}
-        ${lanes.get(key).map(r=>`<div class="tbar ${RESERVED[r.check]?`r-${r.check}`:'step'} ${r.uid===ed.selected?'sel':''} ${r.occluded?'occluded':''} ${r.checked?'checked':''}" data-row="${r.uid}"
-          title="${esc(rowTitle(r))}" style="${place(r.start_s,r.end_s)}">${handles(r)}</div>`).join('')}</div></div>`;
-  const list=`<table class="truth-table"><thead><tr><th>#</th><th>工步</th><th>目标</th><th title="本段工步的完成时刻（秒）">完成</th><th>时长</th><th>看不清</th><th>已核对</th><th>备注</th></tr></thead><tbody>${ed.rows.map((r,i)=>{
-    const k=laneOf(J.nodes,r);
-    return `<tr data-uid="${r.uid}" class="${r.uid===ed.selected?'sel':''} ${r.checked?'checked':''}" title="点一行选中并跳到完成时刻">
-      <td><i class="dot" style="background:${RESERVED[r.check]||k<0?'#b9c1cd':hue(k)}"></i>${i+1}</td>
-      <td><select data-f="check">${checkOptions(r.check)}</select></td><td>${targetSelect(r)||'—'}</td>
-      <td><input type="number" step="0.1" data-f="end_s" value="${r.end_s}" ${i===ed.rows.length-1?'disabled':''}> <small>${fmt(r.end_s)}</small></td>
-      <td>${(r.end_s-r.start_s).toFixed(1)} 秒</td>
-      <td>${RESERVED[r.check]?'':`<input type="checkbox" data-f="occluded" ${r.occluded?'checked':''}>`}</td>
-      <td><input type="checkbox" data-f="checked" ${r.checked?'checked':''}></td>
-      <td><input data-f="note" class="note" value="${esc(r.note||'')}"></td></tr>`;}).join('')}</tbody></table>`;
+  const rowTitle=r=>`${labelName(r.check,r.target)} · ${fmt(r.start_s)} 开始 · ${fmt(r.end_s)} 完成${r.occluded?' · 看不清':''}${r.note?` · ${r.note}`:''}`;
+  const sameCheck=selected?.check;
+  const recognized=J.nodes.flatMap((n,i)=>n.observations.map(id=>S.obs[id]).filter(o=>o.status!=='manual').map(o=>
+    `<button class="ghost ${o.check===sameCheck?'on':''}" data-seek="${o.end_s}" title="识别：${esc(`${i+1} ${n.name}`)} ${esc(fmt(o.start_s))}～${esc(fmt(o.end_s))}，点击跳到其完成" style="${place(o.start_s,o.end_s)}"></button>`)).join('');
+  const list=ed.rows.length?ed.rows.map((r,i)=>{
+    const c=T.checks[r.check]||{targets:[]};
+    return `<tr data-uid="${r.uid}" class="${r.uid===ed.selected?'sel':''}">
+      <td class="n">${i+1}</td>
+      <td><select data-f="check">${J.nodes.map((n,k)=>[n.check,`${k+1} ${n.name}`]).filter(([id],k,a)=>a.findIndex(x=>x[0]===id)===k)
+        .map(([id,title])=>`<option value="${esc(id)}" ${id===r.check?'selected':''}>${esc(title)}</option>`).join('')}</select>
+        ${c.targets.length>1?`<select data-f="target"><option value="">目标未知</option>${c.targets.map(x=>`<option value="${esc(x)}" ${r.target===x?'selected':''}>${esc(tname(x))}</option>`).join('')}</select>`:''}</td>
+      <td><input type="number" step="0.1" data-f="start_s" value="${r.start_s}" title="${fmt(r.start_s)}"></td>
+      <td><input type="number" step="0.1" data-f="end_s" value="${r.end_s}" title="${fmt(r.end_s)}"></td>
+      <td class="muted">${(r.end_s-r.start_s).toFixed(1)}s</td>
+      <td><input type="checkbox" data-f="occluded" ${r.occluded?'checked':''} title="确实做了，但画面看不到完成"></td>
+      <td><input data-f="note" class="note" value="${esc(r.note||'')}" placeholder="—"></td>
+      <td><button type="button" class="icon" data-del="${r.uid}" title="删除这一段（变回未标）">×</button></td></tr>`;}).join('')
+    :`<tr class="empty-row"><td colspan="8">还没有标。播放视频，在一步开始时按 <kbd>Enter</kbd>，完成时再按一次；中间的过渡动作不用标。</td></tr>`;
   const root=$('rv-lanes');
-  root.innerHTML=`${LANE_HEAD('truth')}<small>色条＝真值，每段的右端是完成时刻 · 斜纹＝看不清 · 绿底线＝已核对 · 细条＝本轮识别 · 快捷键见 ⌨</small></div>
-    <div class="truth-bar">
-      <span class="truth-status ${T.truth?'':'draft'}">${status}${dirty?' · <b>有未保存的修改</b>':''}${issue?` · <b>${esc(issue)}</b>`:''}</span>
-      <span class="truth-tools">
-        <label title="换一种起草方式会替换整条时间线，可撤销">起草<select id="tb-draft"><option value="">换一种…</option>${DRAFTS.map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
-        <span class="view-toggle" role="group" aria-label="真值显示方式"><button type="button" data-tview="lanes" class="${S.tview==='lanes'?'active':''}">按工步分行</button><button type="button" data-tview="list" class="${S.tview==='list'?'active':''}">段列表</button></span>
-        <button type="button" class="small-button ${S.loop?'on':''}" data-tact="loop" aria-pressed="${S.loop}" title="R：反复播放选中段完成时刻前 2 秒到后 1 秒">循环核对（R）${S.loop?'：开':''}</button></span>
-      <span class="truth-edit">${editor}</span>
-      <span class="truth-save"><button type="button" class="small-button" data-tact="undo" ${ed.undo.length?'':'disabled'} title="Ctrl+Z">撤销</button>
-        <span class="keys" tabindex="0" aria-label="真值快捷键" title="${esc(TRUTH_KEYS.map(([k,v])=>`${k}：${v}`).join('\n'))}">⌨</span>
+  root.innerHTML=`${LANE_HEAD('truth')}</div>
+    <div class="tb">
+      <span class="tb-mark">${marking}</span>
+      <span class="tb-save"><button type="button" class="icon" data-tact="undo" ${ed.undo.length?'':'disabled'} title="撤销（Ctrl+Z）">↶</button>
+        <button type="button" class="icon ${S.loop?'on':''}" data-tact="loop" aria-pressed="${S.loop}" title="循环核对（R）：反复播放选中段完成前 2 秒到后 1 秒">⟳</button>
+        ${more}
         <input id="tb-by" placeholder="保存人" value="${esc(remember.get('sop-confirm-by'))}">
-        <button type="button" class="primary small-button" data-tact="save" ${dirty&&!issue?'':'disabled'}>保存为 v${next}</button></span>
+        <button type="button" class="primary small-button" data-tact="save" ${dirty&&!issue?'':'disabled'} title="${esc(issue||'')}">保存 v${next}</button></span>
     </div>
-    <p class="truth-compare" title="${esc(compare.replace(/<[^>]+>/g,''))}">${compare}</p>
-    ${hints.length?`<p class="truth-hints" title="${esc(hints.join(' · ').replace(/<[^>]+>/g,''))}">${hints.join(' · ')}</p>`:''}
-    ${S.restored?`<p class="truth-restored">已恢复 ${esc(new Date(S.restored).toLocaleString())} 未保存的修改（存在本浏览器里） <button type="button" class="link" data-tact="discard-restored">丢弃，回到${T.truth?`已保存的 v${T.truth.version}`:'草稿'}</button></p>`:''}
-    ${S.truthError?`<p class="form-error" role="alert">${esc(S.truthError)}</p>`:''}
-    <div class="lanes-body">${RULER}<div id="rv-playhead" class="playhead"></div>${total}
-    ${S.tview==='list'?'':`${LANES.map(k=>laneRow(k,RESERVED[k],`选中“${RESERVED[k]}”`,null,'')).join('')}
-    ${J.nodes.map((n,i)=>laneRow(i,`${i+1} ${n.name}`,`选中 ${n.name}，按 I 让它从播放位置开始`,laneScore(T.compare,n),
-      n.observations.map(id=>S.obs[id]).map(o=>`<button class="ghost ${color(o)}" data-seek="${o.end_s}" title="识别 ${esc(fmt(o.start_s))}～${esc(fmt(o.end_s))}，点击跳到其结束" style="${place(o.start_s,o.end_s)}"></button>`).join(''))).join('')}`}</div>
-    ${S.tview==='list'?list:''}`;
+    <p class="tb-status">${status}${S.truthError?` · <span class="form-error" role="alert">${esc(S.truthError)}</span>`:''}</p>
+    <div class="lanes-body">${RULER}<div id="rv-playhead" class="playhead"></div>
+      <div class="lane lane-truth"><span class="lane-name">真值</span><div class="lane-track">${ed.rows.map(r=>{const k=laneOf(J.nodes,r);
+        return `<div class="tbar ${r.uid===ed.selected?'sel':''} ${r.occluded?'occluded':''}" data-row="${r.uid}" title="${esc(rowTitle(r))}" style="${place(r.start_s,r.end_s)}"><span class="lbl">${k>=0?k+1:'?'}</span>${handles(r)}</div>`;}).join('')}
+        ${ed.pending?'<div class="tbar pending" id="tb-pending"></div>':''}</div></div>
+      <div class="lane lane-rec"><span class="lane-name" title="本轮识别出的完成；选中一段时，同一工步的识别会高亮">识别</span><div class="lane-track">${recognized}</div></div>
+    </div>
+    <table class="truth-table"><thead><tr><th>#</th><th>工步</th><th>开始</th><th>完成</th><th>时长</th><th title="确实做了，但画面看不到完成">看不清</th><th>备注</th><th></th></tr></thead><tbody>${list}</tbody></table>`;
+  placePending(t);
   root.onclick=async e=>{
     if(laneHeadAction(e))return;
-    const view=e.target.closest('[data-tview]');
-    if(view){S.tview=view.dataset.tview;remember.set('sop-truth-view',S.tview);renderLanes();return;}
+    const draft=e.target.closest('[data-draft]');
+    if(draft){const rows=draft.dataset.draft==='blank'?[]:T.drafts?.[draft.dataset.draft];
+      root.querySelector('.tb-more')?.removeAttribute('open');
+      if(!rows){S.truthError='服务端版本较旧，请重启平台服务';renderLanes();return;}
+      S.ed=replaceAll(S.ed,rows,w);S.restored=null;S.nextPick=null;S.truthError='';renderLanes();return;}
     const pick=e.target.closest('[data-pick]');if(pick){selectRow(pick.dataset.pick,true);return;}
-    const lane=e.target.closest('[data-tlane]');
-    if(lane){const k=lane.dataset.tlane;S.lane=RESERVED[k]?k:Number(k);S.ed={...S.ed,selected:null};renderLanes();return;}
+    const del=e.target.closest('[data-del]');if(del){S.ed=removeRow(S.ed,del.dataset.del);renderLanes();return;}
     const act=e.target.closest('[data-tact]');if(act){await truthAction(act.dataset.tact);return;}
     const bar=e.target.closest('[data-seek]');if(bar){seek(Number(bar.dataset.seek));return;}
-    const tr=e.target.closest('tr[data-uid]');if(tr&&!e.target.closest('input,select'))selectRow(tr.dataset.uid,true);
+    const tr=e.target.closest('tr[data-uid]');if(tr&&!e.target.closest('input,select,button'))selectRow(tr.dataset.uid,true);
   };
   root.ondblclick=e=>{const row=e.target.closest('[data-row]');const r=row&&S.ed.rows.find(x=>x.uid===row.dataset.row);if(r)seek(r.end_s);};
   root.onchange=e=>{
     if(e.target.id==='tb-next'){S.nextPick=e.target.value===''?null:Number(e.target.value);e.target.blur();return;}
-    if(e.target.id==='tb-draft'){const mode=e.target.value,rows=T.drafts?.[mode]||(mode==='recognized'?T.draft:null);
-      if(rows){S.ed=replaceAll(S.ed,rows,w);S.restored=null;S.nextPick=null;S.truthError='';}else S.truthError='服务端版本较旧，请重启平台服务后再换起草方式';
-      renderLanes();return;}
-    const f=e.target.dataset.f,uid=e.target.closest('[data-uid]')?.dataset.uid||selected?.uid;if(!f||!uid)return;
+    const f=e.target.dataset.f,uid=e.target.closest('[data-uid]')?.dataset.uid;if(!f||!uid)return;
     const v=e.target.type==='checkbox'?e.target.checked:e.target.value;
-    if(f==='check')S.ed=setLabel(S.ed,uid,{check:v,target:null},w);
-    else if(f==='start_s'||f==='end_s'){if(Number.isFinite(Number(v))&&v!=='')S.ed=moveEdge(S.ed,uid,f==='start_s'?'start':'end',Number(v));}
+    if(f==='check')S.ed=setLabel(S.ed,uid,{check:v,target:null});
+    else if(f==='start_s'||f==='end_s'){if(Number.isFinite(Number(v))&&v!=='')S.ed=moveEdge(S.ed,uid,f==='start_s'?'start':'end',Number(v),w);}
     else S.ed=setFields(S.ed,uid,{[f]:f==='target'?(v||null):v});
     renderLanes();
   };
@@ -582,10 +555,8 @@ function renderTruthLanes(){
     const track=bar.closest('.lane-track').getBoundingClientRect(),before=S.ed.rows,v=viewW();
     const at=x=>v.start_s+Math.min(Math.max((x-track.left)/track.width,0),1)*(v.end_s-v.start_s);
     const move=ev=>{
-      S.ed=dragEdge(S.ed,uid,edge,at(ev.clientX));
-      // The neighbour shares the moved completion: restyle both (on every track) without re-rendering under the pointer.
-      for(const r of S.ed.rows)for(const el of root.querySelectorAll(`[data-row="${r.uid}"]`))
-        el.style.cssText=el.classList.contains('all')?allStyle(r):place(r.start_s,r.end_s);
+      S.ed=dragEdge(S.ed,uid,edge,at(ev.clientX),w);
+      const r=S.ed.rows.find(x=>x.uid===uid);if(r)bar.style.cssText=place(r.start_s,r.end_s);
     };
     const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);S.ed=finishDrag(S.ed,before);renderLanes();};
     window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);
@@ -610,7 +581,7 @@ function scrubPoints(){
   const J=S.detail.judgment;
   const recognized=J.nodes.flatMap(n=>n.observations.map(id=>({start_s:S.obs[id].start_s,end_s:S.obs[id].end_s,name:n.name})));
   const truth=S.lmode==='truth'&&S.ed?S.ed.rows.map(r=>({start_s:r.start_s,end_s:r.end_s,kind:'真值',
-    name:RESERVED[r.check]||J.nodes[laneOf(J.nodes,r)]?.name||r.check})):[];
+    name:J.nodes[laneOf(J.nodes,r)]?.name||r.check})):[];
   return snapPoints([...truth,...recognized],J.window);
 }
 let rulerSize=null;
@@ -653,41 +624,33 @@ function bindRuler(){
 async function truthAction(action){
   const J=S.detail.judgment,w=J.window,t=now(),ed=S.ed;
   const selected=ed.rows.find(r=>r.uid===ed.selected);
-  const need=key=>{if(selected)return false;S.truthError=`先点一段色条（或段列表的一行）选中，再按 ${key}`;renderLanes();return true;};
-  if(action==='start'){
-    const label=S.lane!=null&&!RESERVED[S.lane]?laneLabel(S.lane):selected&&!RESERVED[selected.check]?{check:selected.check,target:selected.target}:null;
-    if(!label){S.truthError='先点左侧工步名选中一行，再按 I';renderLanes();return;}
-    S.truthError='';S.ed=startHere(ed,label,t,w);S.lane=null;
+  const need=key=>{if(selected)return false;S.truthError=`先点一段（色条或表格的一行）选中，再按 ${key}`;renderLanes();return true;};
+  if(action==='mark'){
+    if(ed.pending){
+      const after=finish(ed,t,w);
+      if(after===ed){S.truthError='太短了：往后播一点再按 Enter 完成';renderLanes();return;}
+      S.truthError='';S.ed=after;S.nextPick=null;
+    }else{
+      const k=S.nextPick??nextNode(ed.rows,J.nodes,t);
+      if(k==null){S.truthError='已经标到最后一个工步；重复或返工时先在“下一步”里选工步';renderLanes();return;}
+      S.truthError='';S.ed=begin(ed,laneLabel(k),t);
+    }
   }
-  else if(action==='complete-next'){
-    const k=S.nextPick??nextNode(ed.rows,J.nodes,t);
-    if(k==null){S.truthError='已经标到最后一个工步；重复或返工时先在“下一步”里选工步，再按 Enter';renderLanes();return;}
-    const after=completeHere(ed,laneLabel(k),t,w);
-    if(after===ed){S.truthError='播放位置就在一段的开头，往后播一点再按 Enter';renderLanes();return;}
-    S.truthError='';S.ed=after;S.nextPick=null;S.lane=null;
-  }
-  else if(action==='end-here'){if(need('E'))return;S.truthError='';S.ed=moveEdge(ed,selected.uid,'end',t);}
+  else if(action==='escape'){S.truthError='';S.ed=ed.pending?cancel(ed):{...ed,selected:null};}
+  else if(action==='start-here'||action==='end-here'){if(need(action==='start-here'?'S':'E'))return;S.truthError='';
+    S.ed=moveEdge(ed,selected.uid,action==='start-here'?'start':'end',t,w);}
   else if(action.startsWith('nudge')){
     if(need(', 或 .'))return;
     const by={'nudge-back':-0.1,'nudge-on':0.1,'nudge-back-1':-1,'nudge-on-1':1}[action];
-    S.truthError='';S.ed=moveEdge(ed,selected.uid,'end',selected.end_s+by);
+    S.truthError='';S.ed=moveEdge(ed,selected.uid,'end',selected.end_s+by,w);
     const moved=S.ed.rows.find(r=>r.uid===selected.uid);if(moved&&$('rv-video')?.paused&&!S.loop)seek(moved.end_s);
   }
-  else if(action==='check-next'){
-    if(need('C'))return;
-    S.truthError='';S.ed=setFields(ed,selected.uid,{checked:true});
-    const following=rowAfter(S.ed.rows,selected.uid);
-    if(following){selectRow(following.uid,true);return;}
-    S.ed={...S.ed,selected:null};
-  }
-  else if(action==='loop'){S.loop=!S.loop;const loop=loopSpan();if(loop){seek(loop.a);$('rv-video')?.play();}}
+  else if(action==='loop'){S.loop=!S.loop;const loop=loopSpan();if(loop){seek(loop.a);$('rv-video')?.play();}
+    else if(S.loop)S.truthError='循环核对已打开：选中一段后会反复播放它的完成时刻';}
   else if(action==='discard-restored'){remember.del(unsavedKey());loadTruth(S.truth,{fresh:true});}
-  else if(action==='idle'||action==='off_sop'){S.truthError='';S.ed=startHere(ed,{check:action},t,w);S.lane=null;}
-  else if(action==='delete'){if(selected)S.ed=removeRow(ed,selected.uid,w);}
-  else if(action==='escape')S.ed={...ed,selected:null};
+  else if(action==='delete'){if(selected)S.ed=removeRow(ed,selected.uid);}
   else if(action==='undo')S.ed=undoTruth(ed);
   else if(action==='redo')S.ed=redoTruth(ed);
-  else if(action==='go-end'){if(selected)seek(selected.end_s);return;}
   else if(action==='save'){
     const issue=problem(ed.rows,w);if(issue){S.truthError=issue;renderLanes();return;}
     const by=$('tb-by').value.trim();

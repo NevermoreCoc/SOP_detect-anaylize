@@ -27,26 +27,26 @@ def seg(check, start, end, target=None, occluded=False):
 
 
 class RowTests(unittest.TestCase):
-    def test_a_timeline_covers_the_window_without_gaps(self):
-        good = [seg('dip', 0, 12), seg('mark', 12, 31, 'coupling_A'), seg('idle', 31, 99.95), seg('dip', 99.95, 100)]
-        self.assertEqual(row_errors(good, CHECKS, WINDOW), [], 'the shortest row the page allows (0.05 s) is valid')
-        errors = row_errors([seg('dip', 1, 12), seg('nope', 12, 20), seg('mark', 21, 30, 'indicator'),
-                             seg('dip', 30, 30), seg('off_sop', 30, 90)], CHECKS, WINDOW)
+    def test_marked_steps_may_leave_gaps_but_never_overlap(self):
+        good = [seg('dip', 3, 12), seg('mark', 20, 31, 'coupling_A'), seg('dip', 99.95, 100)]
+        self.assertEqual(row_errors(good, CHECKS, WINDOW), [], 'gaps are unmarked time; 0.05 s is the shortest row')
+        errors = row_errors([seg('dip', -1, 12), seg('nope', 12, 20), seg('mark', 19, 30, 'indicator'),
+                             seg('dip', 30, 30), seg('mark', 40, 101)], CHECKS, WINDOW)
         self.assertEqual(len(errors), 6, errors)
-        self.assertIn('第1行须从 0 秒开始', errors[0])
+        self.assertIn('须在 0～100 秒之内', errors[0])
         self.assertIn("没有检查项 'nope'", errors[1])
-        self.assertIn('上一行在 20 秒结束', errors[2])
+        self.assertIn('与上一行（到 20 秒）重叠', errors[2])
         self.assertIn('不属于该检查项', errors[3])
-        self.assertIn('结束须晚于开始', errors[4])
-        self.assertIn('最后一行须到 100 秒结束', errors[5])
-        self.assertEqual(row_errors([], CHECKS, WINDOW), ['时间线是空的'])
+        self.assertIn('完成须晚于开始', errors[4])
+        self.assertIn('须在 0～100 秒之内', errors[5])
+        self.assertEqual(row_errors([], CHECKS, WINDOW), ['还没有标任何工步'])
 
-    def test_normalize_joins_idle_but_never_repeated_steps(self):
-        rows = normalize([seg('idle', 10, 20), seg('dip', 0, 5), seg('dip', 5, 10), seg('idle', 20, 30),
-                          {'check': 'off_sop', 'target': 'x', 'start_s': 30, 'end_s': 40, 'occluded': True, 'x': 1}])
+    def test_normalize_sorts_rounds_and_drops_unknown_keys(self):
+        rows = normalize([seg('mark', 10.123, 20), seg('dip', 0, 5),
+                          {'check': 'dip', 'target': '', 'start_s': 5, 'end_s': 8, 'occluded': 1, 'x': 1, 'note': ' a '}])
         self.assertEqual([(r['check'], r['start_s'], r['end_s']) for r in rows],
-                         [('dip', 0, 5), ('dip', 5, 10), ('idle', 10, 30), ('off_sop', 30, 40)])
-        self.assertEqual((rows[-1]['target'], rows[-1]['occluded']), (None, False), 'idle and off-SOP have no target')
+                         [('dip', 0, 5), ('dip', 5, 8), ('mark', 10.12, 20)])
+        self.assertEqual(rows[1], {'check': 'dip', 'target': None, 'start_s': 5, 'end_s': 8, 'occluded': True, 'note': 'a'})
 
     def test_check_targets_from_recipe_and_binding(self):
         recipe, binding = sop_configs.load('recipes', 'oil-tank'), sop_configs.load('bindings', 'oil-tank-station40-reference')
@@ -56,41 +56,31 @@ class RowTests(unittest.TestCase):
 
 
 class DraftTests(unittest.TestCase):
-    def test_completions_cut_the_window_and_the_rest_is_idle(self):
+    def test_each_completion_drafts_its_recognized_span_and_the_rest_is_unmarked(self):
         rows = draft_from_observations([
-            obs('d1', 'dip', 10, 11), obs('d2', 'dip', 11.2, 12),           # 0.2 s apart: one dip, done at 12
+            obs('d1', 'dip', 10, 11), obs('d2', 'dip', 11.2, 12),           # 0.2 s apart: one dip, 10 to 12
             obs('m1', 'mark', 30, 31, options=['coupling_B']),               # a single option is the target
             obs('m2', 'mark', 30.5, 31.8, target='coupling_A'),              # done under 1 s later: dropped
             obs('d3', 'dip', 40, 41),                                         # the same step after another one is new
             obs('x', 'dip', 50, 51, decision='rejected'),
             obs('y', None, 60, 61)], WINDOW)
         self.assertEqual([(r['check'], r['target'], r['start_s'], r['end_s']) for r in rows],
-                         [('dip', None, 0, 12), ('mark', 'coupling_B', 12, 31), ('dip', None, 31, 41),
-                          ('idle', None, 41, 100)])
+                         [('dip', None, 10, 12), ('mark', 'coupling_B', 30, 31), ('dip', None, 40, 41)])
         self.assertEqual(row_errors(rows, CHECKS, WINDOW), [])
 
     def test_back_to_back_reports_of_one_step_draft_as_one_done_at_the_last(self):
         noisy = [obs('a', 'dip', 10, 11), obs('b', 'dip', 14, 15), obs('c', 'dip', 18, 19),
-                 obs('m', 'mark', 30, 31, target='coupling_A'), obs('e', 'dip', 40, 41), obs('f', 'dip', 50, 51)]
-        shape = lambda rows: [(r['check'], r['start_s'], r['end_s']) for r in rows]
+                 obs('m', 'mark', 18.5, 31, target='coupling_A'), obs('e', 'dip', 40, 41), obs('f', 'dip', 50, 51)]
+        shape = lambda rows: [(r['check'], r['start_s'], r['end_s']) for r in rows]  # noqa: E731
         self.assertEqual(shape(draft_from_observations(noisy, WINDOW)),
-                         [('dip', 0, 19), ('mark', 19, 31), ('dip', 31, 51), ('idle', 51, 100)])
+                         [('dip', 10, 19), ('mark', 19, 31), ('dip', 40, 51)], 'an overlapping span starts where the last ends')
         self.assertEqual(shape(draft_from_observations(noisy, WINDOW, 'sequence')),
-                         [('mark', 0, 31), ('dip', 31, 51), ('idle', 51, 100)], 'one segment per step, at its last')
-        self.assertEqual(shape(draft_from_observations(noisy, WINDOW, 'blank')), [('idle', 0, 100)])
+                         [('mark', 18.5, 31), ('dip', 50, 51)], 'one segment per step, at its last')
+        self.assertEqual(draft_from_observations(noisy, WINDOW, 'blank'), [])
+        self.assertEqual(draft_from_observations([], WINDOW), [])
         self.assertEqual(set(drafts(noisy, WINDOW)), {'recognized', 'sequence', 'blank'})
         with self.assertRaises(ValueError):
             draft_from_observations(noisy, WINDOW, 'other')
-
-    def test_checked_rows_keep_the_flag_and_others_have_none(self):
-        rows = normalize([seg('dip', 0, 10) | {'checked': True}, seg('idle', 10, 100) | {'checked': False}])
-        self.assertEqual([r.get('checked') for r in rows], [True, None])
-
-    def test_no_recognition_is_one_idle_row_and_a_last_completion_at_the_end_closes_it(self):
-        self.assertEqual([(r['check'], r['start_s'], r['end_s']) for r in draft_from_observations([], WINDOW)],
-                         [('idle', 0, 100)])
-        rows = draft_from_observations([obs('d', 'dip', 90, 99.98)], WINDOW)
-        self.assertEqual([(r['check'], r['start_s'], r['end_s']) for r in rows], [('dip', 0, 100)])
 
     def test_completions_outside_the_window_are_left_out(self):
         self.assertEqual([c['ids'] for c in completions([obs('a', 'dip', 95, 105), obs('b', 'dip', 1, 2)], WINDOW)],
@@ -100,15 +90,15 @@ class DraftTests(unittest.TestCase):
 class CompareTests(unittest.TestCase):
     def test_completion_times_match_inside_the_segment_or_just_after(self):
         truth = normalize([seg('dip', 0, 12), seg('dip', 12, 22), seg('mark', 22, 32, 'coupling_A'),
-                           seg('mark', 32, 42, 'coupling_B', occluded=True), seg('off_sop', 42, 60), seg('idle', 60, 100)])
+                           seg('mark', 32, 42, 'coupling_B', occluded=True)])
         result = compare(truth, [obs('a', 'dip', 10, 12.5),                       # 0.5 s late: matches the first dip
-                                 obs('b', 'dip', 50, 51),                         # during off-SOP work: extra
+                                 obs('b', 'dip', 50, 51),                         # in unmarked time: a false alarm
                                  obs('c', 'mark', 30, 31.5, options=['coupling_A', 'coupling_B']),
                                  obs('d', 'mark', 33, 34, decision='outside')], WINDOW)
         dip, mark = result['perCheck']['dip'], result['perCheck']['mark']
         self.assertEqual((dip['truth'], dip['detected'], dip['matched']), (2, 2, 1))
         self.assertEqual([r['end_s'] for r in dip['missed']], [22])
-        self.assertEqual([(e['ids'], e['during']) for e in dip['extra']], [(['b'], 'off_sop')])
+        self.assertEqual([(e['ids'], e['during']) for e in dip['extra']], [(['b'], None)])
         self.assertEqual(dip['errors_s'], [0.5])
         self.assertEqual(mark['errors_s'], [-0.5], 'a target option compatible with the truth matches')
         self.assertEqual([r['target'] for r in mark['missedOccluded']], ['coupling_B'])
@@ -120,7 +110,7 @@ class CompareTests(unittest.TestCase):
         self.assertEqual((totals['medianError_s'], totals['maxError_s']), (0.5, 0.5))
 
     def test_review_unavailable_and_false_alarm_rates(self):
-        truth = normalize([seg('dip', 0, 10), seg('dip', 10, 20), seg('inspect', 20, 30), seg('idle', 30, 100)])
+        truth = normalize([seg('dip', 0, 10), seg('dip', 10, 20), seg('inspect', 20, 30)])
         result = compare(truth, [obs('a', 'dip', 8, 10, status='accepted'), obs('b', 'dip', 18, 20),
                                  obs('c', 'dip', 50, 51)], WINDOW, recognizable={'dip'})
         self.assertEqual((result['perCheck']['dip']['needsReview'], result['perCheck']['inspect']['unavailable']), (1, 1))
@@ -130,11 +120,11 @@ class CompareTests(unittest.TestCase):
         self.assertIsNone(compare(truth, [], WINDOW)['totals']['unavailableRate'], 'unknown without the recognizable set')
 
     def test_too_late_or_before_the_segment_is_not_a_match(self):
-        truth = normalize([seg('idle', 0, 10), seg('dip', 10, 20), seg('idle', 20, 100)])
+        truth = normalize([seg('dip', 10, 20)])
         late = compare(truth, [obs('a', 'dip', 19, 21.5)], WINDOW)['perCheck']['dip']
         early = compare(truth, [obs('a', 'dip', 5, 9)], WINDOW)['perCheck']['dip']
         self.assertEqual((late['matched'], early['matched']), (0, 0))
-        self.assertEqual(early['extra'][0]['during'], 'idle')
+        self.assertEqual(early['extra'][0]['during'], None, 'before the marked start is unmarked time')
         self.assertIsNone(late['medianError_s'])
 
 
@@ -148,26 +138,26 @@ class StoreTests(unittest.TestCase):
 
     def test_versions_are_appended_and_based_on_the_latest(self):
         first_window = {'start_s': 0, 'end_s': 50}
-        rows = [seg('dip', 0, 12), seg('idle', 12, 50)]
+        rows = [seg('dip', 2, 12), seg('mark', 30, 45, 'coupling_A')]
         with self.assertRaisesRegex(ValueError, '姓名'):
             self.store.save(SHA, 'oil-tank', 4, first_window, rows, CHECKS, '', None)
         with self.assertRaisesRegex(ValueError, '不能基于旧版本'):
             self.store.save(SHA, 'oil-tank', 4, first_window, rows, CHECKS, '张三', 1)
-        with self.assertRaisesRegex(ValueError, '最后一行须到 50 秒'):
-            self.store.save(SHA, 'oil-tank', 4, first_window, rows[:1], CHECKS, '张三', None)
+        with self.assertRaisesRegex(ValueError, '还没有标任何工步'):
+            self.store.save(SHA, 'oil-tank', 4, first_window, [], CHECKS, '张三', None)
         first = self.store.save(SHA, 'oil-tank', 4, first_window, rows, CHECKS, '张三', None, run_id='r1')
         self.assertEqual((first['version'], first['basedOn'], first['fromRun'], first['schemaVersion']),
-                         (1, None, 'r1', 'sop.truth.v2'))
+                         (1, None, 'r1', 'sop.truth.v3'))
         with self.assertRaisesRegex(ValueError, '更新的版本 v1'):
             self.store.save(SHA, 'oil-tank', 4, first_window, rows, CHECKS, '李四', None)
         # A later review of an overlapping window replaces it there and keeps the earlier part, cut at its edge.
         second = self.store.save(SHA, 'oil-tank', 4, {'start_s': 40, 'end_s': 100},
-                                 [seg('dip', 40, 61), seg('idle', 61, 100)], CHECKS, '李四', 1)
+                                 [seg('dip', 50, 61)], CHECKS, '李四', 1)
         self.assertEqual(second['reviewed'], [{'start_s': 0, 'end_s': 100}])
         self.assertEqual([(r['check'], r['start_s'], r['end_s']) for r in second['rows']],
-                         [('dip', 0, 12), ('idle', 12, 40), ('dip', 40, 61), ('idle', 61, 100)])
+                         [('dip', 2, 12), ('mark', 30, 40), ('dip', 50, 61)], 'the old mark is cut at the new window')
         self.assertEqual(self.store.versions(SHA, 'oil-tank'), [1, 2])
-        self.assertEqual(self.store.read(SHA, 'oil-tank', 1)['rows'][-1]['end_s'], 50, 'old versions stay as written')
+        self.assertEqual(self.store.read(SHA, 'oil-tank', 1)['rows'][-1]['end_s'], 45, 'old versions stay as written')
         self.assertTrue((self.tmp / SHA[:16] / 'oil-tank' / 'v2.json').read_bytes().endswith(b'}\n'))
 
     def test_rejects_unsafe_names(self):
@@ -208,14 +198,12 @@ class TruthApiTests(unittest.TestCase):
         view = self.client.get(f'/api/runs/{run_id}/truth').json()
         self.assertIsNone(view['truth'])
         self.assertEqual(view['versions'], [])
-        self.assertEqual(view['draft'][0]['check'], 'dip', 'the synthetic dip ends the first segment')
-        self.assertEqual((view['draft'][0]['start_s'], view['draft'][-1]['end_s']), (0, 3))
+        self.assertEqual(view['draft'][0]['check'], 'dip', 'the synthetic dip is drafted')
         self.assertEqual(view['drafts']['recognized'], view['draft'])
-        self.assertEqual(view['drafts']['blank'], [{'check': 'idle', 'target': None, 'start_s': 0, 'end_s': 3,
-                                                    'occluded': False, 'note': ''}])
-        bad = self.client.post(f'/api/runs/{run_id}/truth', json={'rows': view['draft'][:1], 'by': '张三', 'basedOn': None})
+        self.assertEqual(view['drafts']['blank'], [])
+        bad = self.client.post(f'/api/runs/{run_id}/truth', json={'rows': [], 'by': '张三', 'basedOn': None})
         self.assertEqual(bad.status_code, 400)
-        self.assertIn('最后一行', bad.json()['error'])
+        self.assertIn('还没有标任何工步', bad.json()['error'])
         saved = self.client.post(f'/api/runs/{run_id}/truth', json={'rows': view['draft'], 'by': '张三', 'basedOn': None}).json()
         self.assertEqual(saved['versions'], [1])
         self.assertEqual(saved['truth']['by'], '张三')
