@@ -1,0 +1,164 @@
+{
+  "schemaVersion": "sop.truth.v3",
+  "videoSha256": "c588fdcebca03d91538302f7eb562f3dfeebe79c038c047a239cb80eea1b675a",
+  "recipeId": "oil-tank",
+  "recipeVersion": 6,
+  "version": 1,
+  "basedOn": null,
+  "reviewed": [
+    {
+      "start_s": 150.0,
+      "end_s": 346.0
+    }
+  ],
+  "rows": [
+    {
+      "check": "step-2",
+      "target": null,
+      "start_s": 150.0,
+      "end_s": 155.61,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "wet-pad",
+      "target": null,
+      "start_s": 157.24,
+      "end_s": 161.59,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "step-1",
+      "target": null,
+      "start_s": 161.59,
+      "end_s": 178.28,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "wipe-seal",
+      "target": null,
+      "start_s": 184.22,
+      "end_s": 191.85,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "air-mount",
+      "target": null,
+      "start_s": 194.53,
+      "end_s": 200.19,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "install-seal",
+      "target": null,
+      "start_s": 201.27,
+      "end_s": 203.65,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "install-couplings",
+      "target": null,
+      "start_s": 210.98,
+      "end_s": 221.02,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "tighten-couplings",
+      "target": null,
+      "start_s": 223.0,
+      "end_s": 229.93,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "install-nuts",
+      "target": null,
+      "start_s": 230.61,
+      "end_s": 241.03,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "tighten-couplings",
+      "target": null,
+      "start_s": 247.62,
+      "end_s": 253.05,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "install-indicator",
+      "target": null,
+      "start_s": 279.72,
+      "end_s": 288.43,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "tighten-indicator",
+      "target": null,
+      "start_s": 302.38,
+      "end_s": 309.09,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "dip",
+      "target": null,
+      "start_s": 319.7,
+      "end_s": 323.14,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "mark-couplings",
+      "target": null,
+      "start_s": 324.06,
+      "end_s": 327.06,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "dip",
+      "target": null,
+      "start_s": 328.19,
+      "end_s": 330.48,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "mark-indicator",
+      "target": null,
+      "start_s": 330.92,
+      "end_s": 336.77,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "dip",
+      "target": null,
+      "start_s": 338.39,
+      "end_s": 341.14,
+      "occluded": false,
+      "note": ""
+    },
+    {
+      "check": "mark-couplings",
+      "target": null,
+      "start_s": 342.56,
+      "end_s": 346.0,
+      "occluded": false,
+      "note": ""
+    }
+  ],
+  "by": "吕文鑫",
+  "at": "2026-11-18T17:10:19",
+  "note": "",
+  "fromRun": "20261118-153308-948b"
+}
