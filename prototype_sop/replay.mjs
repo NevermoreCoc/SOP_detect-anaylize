@@ -272,7 +272,9 @@ function update(force){
   $('rv-clock').textContent=fmt(t);
   const video=$('rv-video');
   // Zoomed in: the view moves along with playback.
-  if(S.zoom&&!video.paused&&!S.scrub){const v=followView(S.zoom,J.window,t);if(v!==S.zoom){S.zoom=v;renderLanes();return;}}
+  // The redraw calls update again: `following` keeps that from following (and redrawing) once more.
+  if(S.zoom&&!video.paused&&!S.scrub&&!S.following){const v=followView(S.zoom,J.window,t);
+    if(v!==S.zoom){S.zoom=v;S.following=true;try{renderLanes();}finally{S.following=false;}return;}}
   const loop=loopSpan();if(loop&&!video.paused&&!S.scrub&&t>loop.b){video.currentTime=loop.a;S.lastT=null;}
   const pick=$('tb-next');
   if(pick&&S.nextPick==null&&document.activeElement!==pick){const k=nextNode(S.ed.rows,J.nodes,t),v=k==null?'':String(k);if(pick.value!==v)pick.value=v;}

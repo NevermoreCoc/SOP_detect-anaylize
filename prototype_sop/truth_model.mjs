@@ -221,11 +221,14 @@ export function panView(view, window, by) {
   return clampView(view.start_s + by, view.end_s - view.start_s, window);
 }
 // Keeps t on screen while playing: once it passes 95% of the view (or leaves it), it moves to 10%.
+// The same view object comes back whenever it would not move (e.g. already at the window's end), so callers can
+// redraw only on a real move.
 export function followView(view, window, t) {
   if (!view) return null;
   const span = view.end_s - view.start_s;
   if (t >= view.start_s && t <= view.start_s + span * 0.95) return view;
-  return clampView(t - span * 0.1, span, window);
+  const next = clampView(t - span * 0.1, span, window);
+  return next.start_s === view.start_s && next.end_s === view.end_s ? view : next;
 }
 
 // ── Unsaved edits kept in this browser ──

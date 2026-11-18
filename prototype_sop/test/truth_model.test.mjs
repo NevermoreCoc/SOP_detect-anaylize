@@ -147,6 +147,9 @@ test('zoom keeps the anchor in place, stays inside the window and follows the pl
   assert.equal(panView(null, W, 5), null);
   assert.equal(followView(v, W, 150), v);
   assert.deepEqual(followView(v, W, 162), {start_s: 159.5, end_s: 184.5});
+  const end = {start_s: 175, end_s: 200};
+  assert.equal(followView(end, W, 199), end, 'at the window end it cannot move: the same view, so no endless redraw');
+  assert.equal(followView(end, W, 230), end, 'past the end as well');
   assert.deepEqual(viewOf(null, W), {start_s: 100, end_s: 200});
 });
 
