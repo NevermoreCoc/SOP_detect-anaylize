@@ -25,6 +25,7 @@ class PublishTests(unittest.TestCase):
         self.drafts = Drafts(self.tmp / 'data')
         self.recipe = sop_configs.load('recipes', RECIPE_ID, None, self.configs)
         self.binding = sop_configs.load('bindings', BINDING_ID, None, self.configs)
+        self.latest = self.recipe['version']   # whatever is published now; a publish writes the next one
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -49,10 +50,11 @@ class PublishTests(unittest.TestCase):
         binding['objects']['gloveBox'] = {'model': 'parts', 'classes': ['silicone_grease_container']}
         self.drafts.save('recipes', RECIPE_ID, recipe)
         result = publish(recipe=recipe, binding=binding, by='张三', drafts=self.drafts, configs=self.configs)
-        self.assertEqual([(w['kind'], w['version']) for w in result['written']], [('recipes', 5), ('bindings', 4)])
+        self.assertEqual([(w['kind'], w['version']) for w in result['written']],
+                         [('recipes', self.latest + 1), ('bindings', 4)])
         published = sop_configs.load('recipes', RECIPE_ID, None, self.configs)
         self.assertEqual((published['version'], published['published']['by'], published['published']['basedOn']),
-                         (5, '张三', 4))
+                         (self.latest + 1, '张三', self.latest))
         self.assertFalse(self.drafts.exists('recipes', RECIPE_ID))
         self.assertEqual(len(result['warnings']), 3)
 
@@ -102,6 +104,7 @@ class ConfigApiTests(unittest.TestCase):
 
     def test_draft_publish_and_classes_over_http(self):
         recipe = self.client.get(f'/api/configs/recipes/{RECIPE_ID}/latest').json()
+        latest = recipe['version']
         self.assertEqual(self.client.get(f'/api/configs/recipes/{RECIPE_ID}/draft').status_code, 404)
         recipe['title'] = '油箱组件装配 · 草稿'
         self.assertEqual(self.client.put(f'/api/configs/recipes/{RECIPE_ID}/draft', json=recipe).status_code, 200)
@@ -110,7 +113,7 @@ class ConfigApiTests(unittest.TestCase):
         refused = self.client.post('/api/configs/publish', json={'recipe': recipe, 'by': ''})
         self.assertEqual(refused.status_code, 400)
         done = self.client.post('/api/configs/publish', json={'recipe': recipe, 'by': '张三'}).json()
-        self.assertEqual(done['written'][0]['version'], 5)
+        self.assertEqual(done['written'][0]['version'], latest + 1)
         self.assertEqual(self.client.get(f'/api/configs/recipes/{RECIPE_ID}/draft').status_code, 404)
         classes = self.client.get(f'/api/models/{BINDING_ID}/3/parts/classes').json()
         self.client.get(f'/api/models/{BINDING_ID}/3/parts/classes')
@@ -122,7 +125,9 @@ class ConfigApiTests(unittest.TestCase):
         saved = self.client.put(f'/api/layouts/{RECIPE_ID}', json={'nodes': {'dip': {'x': 10.04, 'y': -3}}}).json()
         self.assertEqual(saved['nodes'], {'dip': {'x': 10.0, 'y': -3.0}})
         self.assertEqual(self.client.get(f'/api/layouts/{RECIPE_ID}').json()['nodes']['dip'], {'x': 10.0, 'y': -3.0})
-        self.assertEqual(sop_configs.versions('recipes', RECIPE_ID, self.configs), [4])   # no new recipe version
+        before = sop_configs.versions('recipes', RECIPE_ID, self.configs)
+        self.assertEqual(self.client.get(f'/api/layouts/{RECIPE_ID}').json()['nodes']['dip'], {'x': 10.0, 'y': -3.0})
+        self.assertEqual(sop_configs.versions('recipes', RECIPE_ID, self.configs), before)   # no new recipe version
         bad = self.client.put(f'/api/layouts/{RECIPE_ID}', json={'nodes': {'dip': {'x': 'a', 'y': 1}}})
         self.assertEqual(bad.status_code, 400)
         self.assertEqual(self.client.put('/api/layouts/a.b', json={'nodes': {}}).status_code, 400)

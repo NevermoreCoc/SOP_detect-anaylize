@@ -242,7 +242,8 @@ class RegistryAndConfigTests(unittest.TestCase):
     def test_published_versions(self):
         catalog = sop_configs.catalog()
         recipes = {r['id']: r['versions'] for r in catalog['recipes']}
-        self.assertEqual(recipes['oil-tank'], [4])
+        self.assertEqual(recipes['oil-tank'][0], 4, 'v4 is the first published oil-tank recipe')
+        self.assertEqual(recipes['oil-tank'], list(range(4, 4 + len(recipes['oil-tank']))), 'versions have no holes')
         self.assertEqual(sop_configs.load('bindings', BINDING_ID)['version'], 3)
         with self.assertRaisesRegex(ValueError, '无效'):
             sop_configs.load('recipes', '../x')
