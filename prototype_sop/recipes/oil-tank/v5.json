@@ -1,0 +1,597 @@
+{
+  "schemaVersion": "sop.recipe.v3",
+  "id": "oil-tank",
+  "version": 5,
+  "title": "油箱组件装配",
+  "subtitle": "已确认工艺 · 全部必做项按依赖核对",
+  "orderMode": "dependencies",
+  "allowRepeats": true,
+  "maxToleratedGapS": null,
+  "note": "与 config/sop.json 的已确认工序等价（tests/test_platform_api.py 核对）。扭矩按人工确认记录，与 sop.json 一致，暂不作为完成条件。 v4（2026-10-19）：识别配置并入检查项（recognition），逻辑对象见 objects，检测类别与身份规则在工位绑定 v2；取代 config/step_rules_oil_tank.v2.json 与 config/step6_atom_rules.v1.json。",
+  "roles": {
+    "body": "油箱本体",
+    "couplings": "两处接头",
+    "indicator": "油位指示器",
+    "pad": "百洁布",
+    "seal": "油箱O型圈",
+    "mount": "O型圈安装位置",
+    "paintContainer": "油漆容器"
+  },
+  "cards": [
+    {
+      "id": "install-couplings",
+      "title": "1＋2a · 安装接头组件",
+      "note": "接头与堵头均到位；允许堵头提前分装。螺母单独核对。",
+      "checks": [
+        {
+          "id": "install-couplings",
+          "title": "安装接头组件",
+          "atom": "assemble.install",
+          "subject": "coupling_assembly",
+          "targets": "couplings",
+          "requirement": {
+            "type": "coverage"
+          },
+          "requires": [],
+          "params": {
+            "acceptedState": "接头＋堵头均到位"
+          },
+          "recognition": {
+            "frame": [
+              {
+                "held": {
+                  "allOf": [
+                    "couplingAssembly"
+                  ]
+                }
+              }
+            ],
+            "maxUnknownFrames": 10,
+            "evidenceLevel": "candidate"
+          }
+        }
+      ]
+    },
+    {
+      "id": "install-nuts",
+      "title": "2b · 安装两处螺母",
+      "note": "接头组件必须先在对应位置安装。",
+      "checks": [
+        {
+          "id": "install-nuts",
+          "title": "安装螺母",
+          "atom": "assemble.install",
+          "subject": "nut",
+          "targets": "couplings",
+          "requirement": {
+            "type": "coverage"
+          },
+          "requires": [
+            {
+              "from": [
+                "install-couplings"
+              ],
+              "scope": "same_target"
+            }
+          ],
+          "recognition": {
+            "frame": [
+              {
+                "held": {
+                  "allOf": [
+                    "nut"
+                  ]
+                }
+              }
+            ],
+            "maxUnknownFrames": 10,
+            "evidenceLevel": "candidate"
+          }
+        }
+      ]
+    },
+    {
+      "id": "install-indicator",
+      "title": "3 · 安装油位指示器",
+      "note": "可与接头组件安装交换顺序。",
+      "checks": [
+        {
+          "id": "install-indicator",
+          "title": "安装指示器",
+          "atom": "assemble.install",
+          "subject": "indicator",
+          "targets": "indicator",
+          "requirement": {
+            "type": "coverage"
+          },
+          "requires": [],
+          "recognition": {
+            "frame": [
+              {
+                "held": {
+                  "allOf": [
+                    "indicator"
+                  ]
+                }
+              }
+            ],
+            "maxUnknownFrames": 10,
+            "evidenceLevel": "candidate"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tighten-couplings",
+      "title": "4a · 紧固两处接头",
+      "note": "装好一处就可以紧固一处；45 N·m由人工或测量工具确认。",
+      "checks": [
+        {
+          "id": "tighten-couplings",
+          "title": "紧固接头",
+          "atom": "fastener.tighten",
+          "subject": "fastener",
+          "targets": "couplings",
+          "requirement": {
+            "type": "coverage"
+          },
+          "requires": [
+            {
+              "from": [
+                "install-couplings"
+              ],
+              "scope": "same_target"
+            }
+          ],
+          "measurement": {
+            "quantity": "torque",
+            "value": 45,
+            "unit": "N·m",
+            "requiredForCompletion": false
+          },
+          "recognition": {
+            "frame": [
+              {
+                "held": {
+                  "anyOf": [
+                    "wrench",
+                    "couplingHead"
+                  ]
+                }
+              },
+              {
+                "contact": {
+                  "from": [
+                    "couplingHead"
+                  ],
+                  "to": [
+                    "coupling",
+                    "nut",
+                    "tank"
+                  ]
+                }
+              }
+            ],
+            "exclusiveGroup": "tighten",
+            "maxUnknownFrames": 10,
+            "note": "扳头类型决定紧固哪一类目标；被拧的接头常被扳头和手挡住，扳头碰到油箱也算接触（2026-10-17演示规则，可删）。",
+            "evidenceLevel": "candidate"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tighten-indicator",
+      "title": "4b · 紧固油位指示器",
+      "note": "10 N·m由人工或测量工具确认。",
+      "checks": [
+        {
+          "id": "tighten-indicator",
+          "title": "紧固指示器",
+          "atom": "fastener.tighten",
+          "subject": "fastener",
+          "targets": "indicator",
+          "requirement": {
+            "type": "coverage"
+          },
+          "requires": [
+            {
+              "from": [
+                "install-indicator"
+              ],
+              "scope": "same_target"
+            }
+          ],
+          "measurement": {
+            "quantity": "torque",
+            "value": 10,
+            "unit": "N·m",
+            "requiredForCompletion": false
+          },
+          "recognition": {
+            "frame": [
+              {
+                "held": {
+                  "anyOf": [
+                    "wrench",
+                    "indicatorHead"
+                  ]
+                }
+              },
+              {
+                "contact": {
+                  "from": [
+                    "indicatorHead"
+                  ],
+                  "to": [
+                    "indicator",
+                    "tank"
+                  ]
+                }
+              }
+            ],
+            "exclusiveGroup": "tighten",
+            "maxUnknownFrames": 10,
+            "note": "扳头类型决定紧固哪一类目标；被拧的接头常被扳头和手挡住，扳头碰到油箱也算接触（2026-10-17演示规则，可删）。",
+            "evidenceLevel": "candidate"
+          }
+        }
+      ]
+    },
+    {
+      "id": "seal",
+      "title": "5 · 清洁并安装O型圈",
+      "note": "组合卡片由4个原子组成；与标记卡片没有顺序依赖。",
+      "checks": [
+        {
+          "id": "wet-pad",
+          "title": "倾倒酒精",
+          "atom": "material.dispense",
+          "subject": "alcohol",
+          "targets": "pad",
+          "requirement": {
+            "type": "coverage"
+          },
+          "requires": [
+            {
+              "from": [
+                "step-2"
+              ],
+              "scope": "all"
+            }
+          ],
+          "recognition": {
+            "frame": [
+              {
+                "held": {
+                  "allOf": [
+                    "alcoholBottle"
+                  ]
+                }
+              }
+            ],
+            "maxUnknownFrames": 10,
+            "evidenceLevel": "candidate"
+          }
+        },
+        {
+          "id": "wipe-seal",
+          "title": "清洁O型圈",
+          "atom": "surface.wipe",
+          "subject": "cleaning_pad",
+          "targets": "seal",
+          "requirement": {
+            "type": "coverage"
+          },
+          "requires": [
+            {
+              "from": [
+                "wet-pad"
+              ],
+              "scope": "all"
+            }
+          ],
+          "recognition": {
+            "frame": [
+              {
+                "held": {
+                  "allOf": [
+                    "pad",
+                    "seal"
+                  ]
+                }
+              }
+            ],
+            "maxUnknownFrames": 10,
+            "evidenceLevel": "candidate"
+          }
+        },
+        {
+          "id": "air-mount",
+          "title": "气枪清洁",
+          "atom": "surface.air_clean",
+          "subject": "air_gun",
+          "targets": "mount",
+          "requirement": {
+            "type": "coverage"
+          },
+          "requires": [
+            {
+              "from": [
+                "step-1"
+              ],
+              "scope": "all"
+            }
+          ],
+          "recognition": {
+            "frame": [
+              {
+                "held": {
+                  "allOf": [
+                    "airGun"
+                  ]
+                }
+              }
+            ],
+            "maxUnknownFrames": 10,
+            "evidenceLevel": "candidate"
+          }
+        },
+        {
+          "id": "install-seal",
+          "title": "安装O型圈",
+          "atom": "assemble.install",
+          "subject": "seal",
+          "targets": "seal",
+          "requirement": {
+            "type": "coverage"
+          },
+          "requires": [
+            {
+              "from": [
+                "wipe-seal",
+                "air-mount"
+              ],
+              "scope": "all"
+            }
+          ],
+          "recognition": {
+            "frame": [
+              {
+                "held": {
+                  "allOf": [
+                    "seal"
+                  ]
+                }
+              },
+              {
+                "notHeld": {
+                  "objects": [
+                    "pad"
+                  ]
+                }
+              }
+            ],
+            "maxUnknownFrames": 10,
+            "evidenceLevel": "candidate"
+          }
+        },
+        {
+          "id": "step-1",
+          "title": "擦拭清洁",
+          "atom": "surface.wipe",
+          "subject": "cleaning_pad",
+          "targets": "mount",
+          "requirement": {
+            "type": "coverage"
+          },
+          "requires": [
+            {
+              "from": [
+                "wet-pad"
+              ],
+              "scope": "all"
+            }
+          ],
+          "recognition": {
+            "frame": [
+              {
+                "held": {
+                  "anyOf": [
+                    "pad"
+                  ],
+                  "minCurl": 0
+                }
+              }
+            ],
+            "evidenceLevel": "candidate"
+          }
+        },
+        {
+          "id": "step-2",
+          "title": "环绕检查",
+          "atom": "inspect.orbit",
+          "subject": "hand",
+          "targets": "seal",
+          "requirement": {
+            "type": "count",
+            "count": 2
+          },
+          "requires": [],
+          "recognition": {
+            "frame": [
+              {
+                "handMotion": {
+                  "near": [
+                    "tank"
+                  ],
+                  "minBackAndForth": 12
+                }
+              }
+            ],
+            "evidenceLevel": "candidate"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mark",
+      "title": "6 · 蘸漆并作三处标记",
+      "note": "首次标记前至少蘸漆一次；三处各自先紧固，同处重复标记不算另一处。指示器标记由人工确认。",
+      "checks": [
+        {
+          "id": "dip",
+          "title": "蘸漆",
+          "atom": "tool.dip",
+          "subject": "paint_pen",
+          "targets": "paintContainer",
+          "requirement": {
+            "type": "count",
+            "count": 1
+          },
+          "requires": [],
+          "recognition": {
+            "frame": [
+              {
+                "inRegion": {
+                  "subject": "pen",
+                  "point": "hiddenTip",
+                  "region": {
+                    "of": "paintCan",
+                    "part": "upperHalf",
+                    "rimMargin": 0.05
+                  }
+                }
+              }
+            ],
+            "countUnits": true,
+            "note": "用户2026-10-16：笔头进入罐口（上半部）至少一次，不设停留秒数；完整的进入—离开为一次。rimMargin 0.05为本录像开发调参。",
+            "evidenceLevel": "candidate"
+          }
+        },
+        {
+          "id": "mark-couplings",
+          "title": "接头标记",
+          "atom": "surface.mark",
+          "subject": "marker",
+          "targets": "couplings",
+          "requirement": {
+            "type": "coverage"
+          },
+          "requires": [
+            {
+              "from": [
+                "dip"
+              ],
+              "scope": "all"
+            },
+            {
+              "from": [
+                "tighten-couplings"
+              ],
+              "scope": "same_target"
+            }
+          ],
+          "recognition": {
+            "frame": [
+              {
+                "contact": {
+                  "from": [
+                    "pen"
+                  ],
+                  "to": [
+                    "coupling"
+                  ],
+                  "absentTarget": "notTouching"
+                }
+              }
+            ],
+            "exclusiveGroup": "mark",
+            "target": "contact",
+            "claimsCompletion": false,
+            "note": "标记只做框架（用户2026-10-16），只作出现提示，不报告完成；接头A/B由工位绑定的身份规则解析。",
+            "evidenceLevel": "candidate"
+          }
+        },
+        {
+          "id": "mark-indicator",
+          "title": "指示器标记",
+          "atom": "surface.mark",
+          "subject": "marker",
+          "targets": "indicator",
+          "requirement": {
+            "type": "coverage"
+          },
+          "requires": [
+            {
+              "from": [
+                "dip"
+              ],
+              "scope": "all"
+            },
+            {
+              "from": [
+                "tighten-indicator"
+              ],
+              "scope": "same_target"
+            }
+          ],
+          "evidenceSources": [
+            "manual"
+          ],
+          "evidenceNote": "标记时笔头被操作员头部遮挡（用户2026-10-16决定改为人工确认），视觉结果只作提示",
+          "recognition": {
+            "frame": [
+              {
+                "contact": {
+                  "from": [
+                    "pen"
+                  ],
+                  "to": [
+                    "indicator"
+                  ],
+                  "absentTarget": "notTouching"
+                }
+              }
+            ],
+            "exclusiveGroup": "mark",
+            "claimsCompletion": false,
+            "note": "只作提示；完成以人工确认为准（evidenceSources manual）。",
+            "evidenceLevel": "candidate"
+          }
+        }
+      ]
+    }
+  ],
+  "objects": {
+    "wrench": "扭力扳手",
+    "couplingHead": "接头扳头",
+    "indicatorHead": "指示器扳头",
+    "couplingAssembly": "接头组件（带堵头）",
+    "coupling": "接头",
+    "nut": "螺母",
+    "indicator": "油位指示器",
+    "tank": "油箱",
+    "alcoholBottle": "酒精瓶",
+    "pad": "百洁布",
+    "seal": "油箱O型圈",
+    "airGun": "气枪",
+    "pen": "油漆笔",
+    "paintCan": "油漆罐"
+  },
+  "recognitionGroups": {
+    "tighten": {
+      "onConflict": "largestContact",
+      "note": "同一帧紧固接头与紧固指示器只取扳头接触面积大的一个"
+    },
+    "mark": {
+      "onConflict": "unknown",
+      "note": "笔同时碰到接头与指示器时无法判断标记哪一处，记为未知"
+    }
+  },
+  "published": {
+    "by": "吕文鑫",
+    "at": "2026-11-10T18:05:01",
+    "basedOn": 4
+  }
+}
