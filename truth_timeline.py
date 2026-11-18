@@ -225,16 +225,41 @@ def compare(rows, observations, window, grace=GRACE_S, recognizable=None):
     visible = [r for r in steps if not r['occluded']]
     matched_visible = sum(1 for r, _, _ in matches if not r['occluded'])
     errors = [abs(e) for _, _, e in matches]
+    signed = [e for _, _, e in matches]
     return {'window': window, 'graceS': grace, 'perCheck': per_check,
             'totals': {'truth': len(steps), 'truthVisible': len(visible), 'detected': len(detected),
                        'matched': len(matches), 'matchedVisible': matched_visible,
                        'recall': matched_visible / len(visible) if visible else None,
                        'precision': len(matches) / len(detected) if detected else None,
+                       'f1': 2 * len(matches) / (len(steps) + len(detected)) if steps or detected else None,
+                       'meanDelay_s': round(sum(signed) / len(signed), 3) if signed else None,
+                       'orderSimilarity': order_similarity([r['check'] for r in sorted(steps, key=lambda r: r['end_s'])],
+                                                           [c['check'] for c in sorted(detected, key=lambda c: c['end_s'])]),
                        'medianError_s': _median(errors), 'maxError_s': max(errors, default=None),
                        'falseAlarms': len(detected) - len(matches),
                        'reviewRate': sum(c['needsReview'] for c in per_check.values()) / len(matches) if matches else None,
                        'unavailableRate': (sum(c['unavailable'] for c in per_check.values()) / len(steps)
                                            if steps and recognizable is not None else None)}}
+
+
+def order_similarity(true_order, recognized_order):
+    """How alike two step orders are: 1 - edit distance / longer length, after merging back-to-back repeats.
+
+    Back-to-back reports of one step are one completion in order terms, so
+    fragments do not count as order errors; extras, misses and swaps do.
+    None when both are empty.
+    """
+    merge = lambda seq: [x for i, x in enumerate(seq) if i == 0 or seq[i - 1] != x]  # noqa: E731
+    a, b = merge(list(true_order)), merge(list(recognized_order))
+    if not a and not b:
+        return None
+    previous = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        current = [i]
+        for j, y in enumerate(b, 1):
+            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (x != y)))
+        previous = current
+    return round(1 - previous[-1] / max(len(a), len(b)), 3)
 
 
 def _outside(rows, window):

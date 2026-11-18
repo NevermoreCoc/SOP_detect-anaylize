@@ -8,7 +8,7 @@ from pathlib import Path
 
 import sop_configs
 import video_registry
-from truth_timeline import (TruthStore, check_targets, compare, completions, draft_from_observations, drafts, normalize,
+from truth_timeline import (TruthStore, check_targets, compare, completions, draft_from_observations, drafts, normalize, order_similarity,
                             row_errors)
 
 WINDOW = {'start_s': 0.0, 'end_s': 100.0}
@@ -118,6 +118,19 @@ class CompareTests(unittest.TestCase):
         self.assertEqual((totals['reviewRate'], totals['falseAlarms']), (0.5, 1), 'one of two matches is only a candidate')
         self.assertAlmostEqual(totals['unavailableRate'], 1 / 3, msg='the inspection has no recognition at all')
         self.assertIsNone(compare(truth, [], WINDOW)['totals']['unavailableRate'], 'unknown without the recognizable set')
+
+    def test_system_f1_mean_delay_and_order_similarity(self):
+        truth = normalize([seg('wipe', 0, 10), seg('dip', 10, 20), seg('mark', 20, 30)])
+        result = compare(truth, [obs('a', 'wipe', 8, 11), obs('b', 'dip', 15, 19), obs('c', 'dip', 19.2, 19.5),
+                                 obs('d', 'mark', 40, 41)], WINDOW)['totals']
+        self.assertEqual((result['matched'], result['detected']), (2, 3), 'the two dip pieces are one completion')
+        self.assertAlmostEqual(result['f1'], 2 * 2 / (3 + 3))
+        self.assertEqual(result['meanDelay_s'], 0.25, 'wipe 1 s late, dip 0.5 s early')
+        self.assertEqual(result['orderSimilarity'], 1.0, 'mark is late but the order is still wipe, dip, mark')
+        self.assertEqual(order_similarity(['wipe', 'dip', 'mark'], ['dip', 'wipe', 'mark']), round(1 - 2 / 3, 3))
+        self.assertEqual(order_similarity(['wipe', 'dip'], ['wipe', 'wipe', 'dip', 'extra']), 0.667, 'repeats merge, extras count')
+        self.assertIsNone(order_similarity([], []))
+        self.assertEqual(compare(truth, [], WINDOW)['totals']['orderSimilarity'], 0.0)
 
     def test_too_late_or_before_the_segment_is_not_a_match(self):
         truth = normalize([seg('dip', 10, 20)])
