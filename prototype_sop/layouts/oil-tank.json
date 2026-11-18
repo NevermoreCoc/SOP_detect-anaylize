@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "sop.layout.v1",
+  "recipeId": "oil-tank",
+  "note": "流程画布的节点坐标，只影响显示，不属于工艺版本、不参与判定。",
+  "nodes": {
+    "air-mount": {
+      "x": 16.0,
+      "y": 924.0
+    },
+    "dip": {
+      "x": 680.0,
+      "y": 525.0
+    },
+    "inspect-body": {
+      "x": 16.0,
+      "y": 50.0
+    },
+    "install-couplings": {
+      "x": 16.0,
+      "y": 240.0
+    },
+    "install-indicator": {
+      "x": 16.0,
+      "y": 430.0
+    },
+    "install-nuts": {
+      "x": 348.0,
+      "y": 241.7
+    },
+    "install-seal": {
+      "x": 568.0,
+      "y": 867.0
+    },
+    "mark-couplings": {
+      "x": 956.0,
+      "y": 468.0
+    },
+    "mark-indicator": {
+      "x": 956.0,
+      "y": 582.0
+    },
+    "tighten-couplings": {
+      "x": 348.0,
+      "y": 430.0
+    },
+    "tighten-indicator": {
+      "x": 348.0,
+      "y": 620.0
+    },
+    "wet-pad": {
+      "x": 16.0,
+      "y": 810.0
+    },
+    "wipe-seal": {
+      "x": 292.0,
+      "y": 867.0
+    }
+  }
+}
