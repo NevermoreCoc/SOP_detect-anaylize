@@ -27,9 +27,9 @@
   },
   "cycle": {
     "mode": "kernel_complete",
-    "idleTimeoutS": null,
+    "idleTimeoutS": 120,
     "maxDurationS": null,
-    "note": "空闲超时秒数待用户确认（2026-11-19）；为 null 时未完成的轮不会自动结束"
+    "note": "空闲超时 120 秒、不限最长时长（用户 2026-11-19 确认）"
   },
   "developmentTrust": [],
   "shifts": []

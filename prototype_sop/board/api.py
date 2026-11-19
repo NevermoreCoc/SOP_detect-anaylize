@@ -8,7 +8,10 @@ import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse
+import asyncio
+import json
+
+from fastapi.responses import FileResponse, Response, StreamingResponse
 
 import sop_configs
 from prototype_sop.board import cycles, stations, stats, synthetic
@@ -193,4 +196,80 @@ def board_router(cycle_store, configs=sop_configs.CONFIG_ROOT, run_store=None, l
             raise KeyError(name)
         return FileResponse(path, media_type='image/jpeg')
 
+    if live is not None:
+        live_routes(router, live, configs)
     return router
+
+
+def live_routes(router, live, configs):
+    @router.get('/stations/{station_id}/live')
+    def live_status(station_id: str):
+        stations.load(station_id, configs)
+        return live.status(station_id)
+
+    @router.post('/stations/{station_id}/live/start')
+    async def live_start(station_id: str, request: Request):
+        data = await request.json() if await request.body() else {}
+        return live.start(station_id, (data or {}).get('by', '看板'))
+
+    @router.post('/stations/{station_id}/live/stop')
+    def live_stop(station_id: str):
+        return live.stop(station_id)
+
+    @router.post('/stations/{station_id}/cycle')
+    async def cycle_action(station_id: str, request: Request):
+        data = await request.json()
+        return live.request(station_id, (data or {}).get('action'))
+
+    @router.get('/stations/{station_id}/events')
+    async def events(station_id: str, request: Request):
+        stations.load(station_id, configs)
+        hub = live.hub(station_id)
+        entry = hub.subscribe()
+
+        async def stream():
+            try:
+                if hub.last_state:
+                    yield sse(hub.last_state)
+                while not await request.is_disconnected():
+                    try:
+                        event = await asyncio.wait_for(entry[1].get(), timeout=10)
+                    except asyncio.TimeoutError:
+                        yield ': keepalive\n\n'
+                        continue
+                    yield sse(event)
+            finally:
+                hub.unsubscribe(entry)
+        return StreamingResponse(stream(), media_type='text/event-stream',
+                                 headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
+
+    @router.get('/stations/{station_id}/preview.jpg')
+    def preview_jpg(station_id: str):
+        hub = live.hub(station_id)
+        if hub.jpeg is None:
+            raise KeyError('还没有实时画面')
+        return Response(hub.jpeg, media_type='image/jpeg', headers={'Cache-Control': 'no-store'})
+
+    @router.get('/stations/{station_id}/preview.mjpg')
+    async def preview_mjpg(station_id: str, request: Request):
+        stations.load(station_id, configs)
+        hub = live.hub(station_id)
+
+        async def stream():
+            seq = -1
+            while not await request.is_disconnected():
+                if hub.jpeg is not None and hub.jpeg_seq != seq:
+                    seq, data = hub.jpeg_seq, hub.jpeg
+                    yield mjpeg_part(data)
+                await asyncio.sleep(0.04)
+        return StreamingResponse(stream(), media_type='multipart/x-mixed-replace; boundary=frame',
+                                 headers={'Cache-Control': 'no-store'})
+
+
+def sse(event):
+    return f'data: {json.dumps(event, ensure_ascii=False)}\n\n'
+
+
+def mjpeg_part(data):
+    return b'--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ' + str(len(data)).encode() + b'\r\n\r\n' + \
+        data + b'\r\n'

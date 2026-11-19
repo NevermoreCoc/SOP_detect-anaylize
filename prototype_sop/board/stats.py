@@ -15,7 +15,11 @@ def parse_time(value):
     """An ISO time; a bare date means its start. Naive values are local time."""
     if value is None or value == '':
         return None
-    moment = datetime.datetime.fromisoformat(value)
+    try:
+        # Browsers send UTC as "...Z", which fromisoformat accepts only from Python 3.11.
+        moment = datetime.datetime.fromisoformat(value[:-1] + '+00:00' if value.endswith('Z') else value)
+    except ValueError:
+        raise ValueError(f'时间格式不对：{value}')
     return moment if moment.tzinfo else moment.astimezone()
 
 
@@ -115,5 +119,5 @@ def summarize(records, bucket='day'):
         'issueTypes': sorted(({'type': k, 'count': v} for k, v in issue_types.items()), key=lambda x: -x['count']),
         'cycleDurations': [{'id': r['id'], 'startedAt': r['startedAt'], 'durationS': r['durationS'],
                             'effective': r['effective']} for r in records],
-        'endReasons': tally('endReason'), 'sources': tally('source'),
+        'endReasons': tally('endReason'), 'sourceCounts': tally('source'),
     }

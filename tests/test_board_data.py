@@ -110,6 +110,17 @@ class CycleRecordTest(unittest.TestCase):
         self.assertTrue(failed)
         self.assertTrue(all(s['completedS'] is None for s in r['steps'] if s['status'] == 'missing'))
 
+    def test_standard_durations_are_validated_and_carried(self):
+        from sop_kernel import recipe_errors
+        station, recipe, binding, atoms = published()
+        recipe = copy.deepcopy(recipe)
+        check = recipe['cards'][0]['checks'][0]
+        check['standardS'] = -3
+        self.assertTrue(any('标准耗时' in e for e in recipe_errors(recipe, binding, atoms)))
+        check['standardS'] = 12.5
+        self.assertFalse(any('标准耗时' in e for e in recipe_errors(recipe, binding, atoms)))
+        self.assertEqual(cycles.standard_durations(recipe), {check['id']: 12.5})
+
     def test_unseen_step_is_uncertain_not_failed(self):
         node = lambda check, status: {'check': check, 'target': None, 'name': check, 'observations': [],
                                       'final': {'state': 'idle', 'kernelStatus': {'status': status}}}
@@ -199,6 +210,9 @@ class StatsTest(unittest.TestCase):
         records = [fake('ok', [('a', 'done', 1.0, None)], '2026-11-19T08:00:00+08:00'),
                    fake('ng', [('a', 'failed', None, None)], '2026-11-19T10:00:00+08:00')]
         self.assertEqual(len(stats.select(records, '2026-11-19T09:00:00+08:00')), 1)
+        self.assertEqual(len(stats.select(records, '2026-11-19T01:00:00.000Z')), 1)
+        with self.assertRaises(ValueError):
+            stats.select(records, 'yesterday')
         self.assertEqual(len(stats.select(records, end='2026-11-19T09:00:00+08:00')), 1)
         self.assertEqual(len(stats.select(records, results=('ng',))), 1)
         self.assertEqual(len(stats.select(records, check='a')), 1)

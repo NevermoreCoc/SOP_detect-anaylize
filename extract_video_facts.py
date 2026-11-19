@@ -31,24 +31,31 @@ def facts_fingerprint(video_sha, binding, interval):
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode('utf-8')).hexdigest()
 
 
-def load_models(binding):
+def load_models(binding, device='cpu', engines=None, root=ROOT):
+    """Loaded models by binding id. `engines` maps a model to an exported engine (e.g. TensorRT on an
+    edge box) used instead of the fingerprinted weights; the engine file is the caller's to record."""
     from ultralytics import YOLO
+    engines = engines or {}
     loaded = {}
     for name, spec in binding['models'].items():
         if spec['kind'] == 'hands':
             from utils import HandProcessor
             loaded[name] = HandProcessor()
             continue
-        weights = ROOT / spec['weights']
+        if name in engines:
+            loaded[name] = YOLO(str(Path(root) / engines[name]), task='pose' if spec['kind'] == 'keypoints'
+                                else 'detect')
+            continue
+        weights = Path(root) / spec['weights']
         if spec.get('sha256') and file_sha256(weights) != spec['sha256']:
             raise ValueError(f'模型 {name} 的权重与工位绑定登记的指纹不一致')
         loaded[name] = YOLO(str(weights))
     return loaded
 
 
-def detector_record(model, spec, frame, sample_t, t):
+def detector_record(model, spec, frame, sample_t, t, device='cpu'):
     p = spec.get('predict', {})
-    pred = model.predict(frame, device='cpu', imgsz=p.get('imgsz', 640), conf=p.get('conf', 0.25),
+    pred = model.predict(frame, device=device, imgsz=p.get('imgsz', 640), conf=p.get('conf', 0.25),
                          iou=p.get('iou', 0.7), max_det=p.get('maxDet', 300), verbose=False)[0]
     predictions = [{'class_id': int(b.cls.item()), 'class_name': pred.names[int(b.cls.item())],
                     'confidence': float(b.conf.item()), 'bbox_xyxy': b.xyxy[0].tolist()} for b in pred.boxes]
@@ -61,12 +68,51 @@ def detector_record(model, spec, frame, sample_t, t):
     return record
 
 
+def hands_record(sample_t, results):
+    return {'source_time_s': sample_t, 'hands': [
+        {'mediapipe_label': h.classification[0].label, 'score': h.classification[0].score,
+         'landmarks': [[p.x, p.y] for p in lm.landmark]}
+        for lm, h in zip(results.multi_hand_landmarks or [], results.multi_handedness or [])]}
+
+
+class FrameFacts:
+    """Every model of a binding on one frame: the per-frame step shared by offline extraction and the live runtime."""
+
+    def __init__(self, binding, device='cpu', engines=None, root=ROOT, models=None):
+        self.binding, self.device = binding, device
+        self.models = models if models is not None else load_models(binding, device, engines, root)
+        self.hands_models = [m for m, spec in binding['models'].items() if spec['kind'] == 'hands']
+
+    def track_hands(self, frame):
+        """MediaPipe on this frame (it tracks across frames, so offline extraction feeds it every frame)."""
+        return {m: self.models[m].process_frame(frame) for m in self.hands_models}
+
+    def sample(self, frame, sample_t, t, hand_results=None):
+        """{model: facts record} at one sample time."""
+        from train_pen_keypoints import to_record
+        hand_results = self.track_hands(frame) if hand_results is None else hand_results
+        records = {}
+        for name, spec in self.binding['models'].items():
+            if spec['kind'] == 'detector':
+                records[name] = detector_record(self.models[name], spec, frame, sample_t, t, self.device)
+            elif spec['kind'] == 'keypoints':
+                p = spec.get('predict', {})
+                records[name] = to_record(sample_t, self.models[name].predict(
+                    frame, device=self.device, conf=p.get('conf', 0.25), verbose=False)[0])
+            else:
+                records[name] = hands_record(sample_t, hand_results[name])
+        return records
+
+    def close(self):
+        for m in self.hands_models:
+            self.models[m].close()
+
+
 def extract(video, binding, start_s, end_s, interval, output, progress=None):
-    from train_pen_keypoints import to_record
-    models = load_models(binding)
-    hands_models = [m for m, spec in binding['models'].items() if spec['kind'] == 'hands']
+    facts = FrameFacts(binding)
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
+        facts.close()
         raise ValueError(f'无法打开视频: {video}')
     files = {m: (output / spec['factsFile']).open('w', encoding='utf-8', newline='\n')
              for m, spec in binding['models'].items()}
@@ -84,23 +130,11 @@ def extract(video, binding, start_s, end_s, interval, output, progress=None):
             ok, frame = cap.retrieve()
             if not ok:
                 raise ValueError('读帧失败')
-            hand_results = {m: models[m].process_frame(frame) for m in hands_models}
+            hand_results = facts.track_hands(frame)
             if t < next_t - 1e-6:
                 continue
             sample_t = round(next_t, 3)
-            for name, spec in binding['models'].items():
-                if spec['kind'] == 'detector':
-                    record = detector_record(models[name], spec, frame, sample_t, t)
-                elif spec['kind'] == 'keypoints':
-                    p = spec.get('predict', {})
-                    record = to_record(sample_t, models[name].predict(frame, device='cpu', conf=p.get('conf', 0.25),
-                                                                      verbose=False)[0])
-                else:
-                    results = hand_results[name]
-                    record = {'source_time_s': sample_t, 'hands': [
-                        {'mediapipe_label': h.classification[0].label, 'score': h.classification[0].score,
-                         'landmarks': [[p.x, p.y] for p in lm.landmark]}
-                        for lm, h in zip(results.multi_hand_landmarks or [], results.multi_handedness or [])]}
+            for name, record in facts.sample(frame, sample_t, t, hand_results).items():
                 files[name].write(json.dumps(record) + '\n')
             count += 1
             next_t = start_s + count * interval
@@ -108,8 +142,7 @@ def extract(video, binding, start_s, end_s, interval, output, progress=None):
                 progress(sample_t)
     finally:
         cap.release()
-        for m in hands_models:
-            models[m].close()
+        facts.close()
         for handle in files.values():
             handle.close()
     video_sha = file_sha256(video)
