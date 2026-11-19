@@ -1,0 +1,11 @@
+# Edge box (AGX Orin) Python packages on top of JetPack; same versions as the PC where aarch64 wheels exist.
+# torch/torchvision are NOT listed: PyPI's aarch64 torch is CPU-only — install NVIDIA's Jetson build (README.md).
+# ultralytics and mediapipe pull pip OpenCV wheels, which have no GStreamer; uninstall them afterwards so
+# JetPack's OpenCV (hardware decoding) is used:
+#   pip uninstall -y opencv-python opencv-contrib-python opencv-python-headless
+# NVIDIA's Jetson torch wheels are built against NumPy 1.x.
+numpy<2
+ultralytics==8.4.176
+mediapipe==0.10.14
+fastapi==0.115.12
+uvicorn==0.34.2

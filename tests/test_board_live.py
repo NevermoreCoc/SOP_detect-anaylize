@@ -248,6 +248,19 @@ class HubAndManagerTest(unittest.TestCase):
         got, last = asyncio.run(scenario())
         self.assertEqual((got, last), ([1, 2], 2))
 
+    def test_edge_service_serves_board_only(self):
+        from fastapi.testclient import TestClient
+        from prototype_sop.board.serve import create_edge_app
+        with tempfile.TemporaryDirectory() as tmp:
+            with TestClient(create_edge_app(data=Path(tmp))) as client:
+                self.assertEqual(client.get('/', follow_redirects=False).headers['location'], '/board.html')
+                self.assertIn('board.bundle.js', client.get('/board.html').text)
+                self.assertEqual(client.get('/index.html').status_code, 404)
+                self.assertEqual(client.get('/api/runs').status_code, 404)
+                listed = client.get('/api/board/stations').json()['stations']
+                self.assertEqual(listed[0]['live']['state'], 'stopped')
+                self.assertEqual(client.post(f'/api/board/stations/{STATION}/live/stop').status_code, 400)
+
     def test_manager_requires_idle_timeout_and_starts_runtime(self):
         with tempfile.TemporaryDirectory() as tmp:
             configs = Path(tmp) / 'configs'

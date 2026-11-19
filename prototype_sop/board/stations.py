@@ -136,6 +136,8 @@ def source_errors(source):
             found.append(f'source.decoder 必须是 {DECODERS} 之一')
         if source.get('transport', 'tcp') not in ('tcp', 'udp'):
             found.append('source.transport 必须是 tcp 或 udp')
+        if source.get('codec', 'h264') not in ('h264', 'h265'):
+            found.append('source.codec 必须是 h264 或 h265（海康相机网页里可查）')
     elif not source.get('video'):
         found.append('录像源需要 source.video（登记表里的录像指纹）')
     return found

@@ -18,6 +18,7 @@ import datetime
 import threading
 import time
 import traceback
+from pathlib import Path
 
 from prototype_sop.board import cycles, stations
 from prototype_sop.board.judging import closed_judgment, cycle_view, open_state
@@ -231,12 +232,13 @@ class StationRuntime:
     """One station's live loop in a background thread."""
 
     def __init__(self, station, recipe, binding, atoms, source_factory, facts_factory, cycle_store, hub,
-                 observe=None, preview=draw_preview, keyframe=small_jpeg, clock=time.monotonic):
+                 observe=None, preview=draw_preview, keyframe=small_jpeg, clock=time.monotonic, engine_fingerprints=None):
         self.station, self.recipe, self.binding, self.atoms = station, recipe, binding, atoms
         self.settings = stations.runtime(station)
         self.source_factory, self.facts_factory = source_factory, facts_factory
         self.cycle_store, self.hub, self.observe = cycle_store, hub, observe
         self.preview, self.keyframe, self.clock = preview, keyframe, clock
+        self.engine_fingerprints = engine_fingerprints or {}
         self.source_id = stations.source_id(station, binding)
         self.state, self.error, self.source, self.tracker = 'starting', None, None, None
         self.stop_event, self.thread = threading.Event(), None
@@ -363,6 +365,7 @@ class StationRuntime:
             keyframes=keyframes, shift=stations.shift_of(self.station, started_at.strftime('%H:%M')),
             video_sha=self.station['source'].get('video'),
             extra={'runtime': {'device': self.settings['device'], 'engines': self.settings['engines'],
+                               'engineSha256': self.engine_fingerprints,
                                'sampleIntervalS': self.settings['sampleIntervalS']}})
         return self.cycle_store.append(record)
 
@@ -405,11 +408,16 @@ class LiveManager:
     def default_runtime(self, station, recipe, binding, hub):
         from extract_video_facts import FrameFacts
         from prototype_sop.board.video_source import open_source
+        from video_registry import file_sha256
         settings = stations.runtime(station)
+        missing = [p for p in settings['engines'].values() if not (Path(self.root) / p).exists()]
+        if missing:
+            raise ValueError(f'找不到推理引擎文件：{missing}（在本机用 deploy/orin/export_engines.py 生成）')
         return StationRuntime(
             station, recipe, binding, self.atoms_loader(), hub=hub, cycle_store=self.cycle_store,
             source_factory=lambda: open_source(station, self.data_root, self.registry, self.root),
-            facts_factory=lambda: FrameFacts(binding, settings['device'], settings['engines'], self.root))
+            facts_factory=lambda: FrameFacts(binding, settings['device'], settings['engines'], self.root),
+            engine_fingerprints={m: file_sha256(Path(self.root) / p) for m, p in settings['engines'].items()})
 
     def start(self, station_id, by='system'):
         with self.lock:
