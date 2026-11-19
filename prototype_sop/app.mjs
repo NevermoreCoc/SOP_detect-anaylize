@@ -37,7 +37,9 @@ const ctx=()=>({recipe:state.draft,binding:state.binding,primitives:PRIMITIVES,m
 // Open/closed state of collapsible sections, kept across re-renders (toggle does not bubble, so capture it).
 document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.fold)state.folds.set(d.dataset.fold,d.open);},true);
 const MODES=['home','editor','objects','runs','replay','reuse','jobs','models','compare'];
-if(MODES.includes(location.hash.slice(1)))state.mode=location.hash.slice(1);
+// #runs/<run id> opens that run's replay (the operations board links here).
+const [hashMode,hashRun]=location.hash.slice(1).split('/');
+if(MODES.includes(hashMode))state.mode=hashMode;
 const scene=()=>$('scene').value;
 const content=config=>{const {version,published,...rest}=config||{};return JSON.stringify(rest);};
 let drag=null,validation=0,evaluation=0;
@@ -435,7 +437,7 @@ function renderDetails(){
   const badge=x=>{const m=messagesFor(x.id,state.messages);return counts(m.errors.length,m.warnings.length);};
   const roles=state.binding.roles[c.targets]||[];
   const reqText=c.requirement.type==='count'?`至少 ${c.requirement.count}${ATOMS[c.atom]?.unit||'次'}`:`覆盖 ${roles.length} 处`;
-  const basic=`<label class="field">操作对象类型<input data-field="subject" value="${esc(c.subject)}"></label><label class="field">目标角色（物理位置由工位绑定给出）<select data-field="targets">${Object.entries(recipe.roles).map(([role,name])=>`<option value="${esc(role)}" ${role===c.targets?'selected':''}>${esc(name)} · ${(state.binding.roles[role]||['未绑定']).map(targetName).map(esc).join('、')}</option>`).join('')}</select></label><div class="field-row"><label class="field">完成条件<select data-field="requirement-type"><option value="coverage" ${c.requirement.type==='coverage'?'selected':''}>不同位置全部覆盖</option><option value="count" ${c.requirement.type==='count'?'selected':''}>单次观察的累计次数</option></select></label>${c.requirement.type==='count'?`<label class="field">要求数量<input data-field="count" type="number" min="1" value="${c.requirement.count}"></label>`:'<div class="field"><span>去重方式</span><span>同处重做只覆盖一处</span></div>'}</div>${c.measurement?`<label class="field">目标扭矩（N·m）<input data-field="torque" type="number" min="0" value="${c.measurement.value}"></label><p class="micro">${c.measurement.requiredForCompletion?'需人工／设备确认扭矩才算完成。':'扭矩由人工另行确认，不作为本卡片完成条件。'}视频动作候选不提供扭矩值。</p>`:''}`;
+  const basic=`<label class="field">操作对象类型<input data-field="subject" value="${esc(c.subject)}"></label><label class="field">目标角色（物理位置由工位绑定给出）<select data-field="targets">${Object.entries(recipe.roles).map(([role,name])=>`<option value="${esc(role)}" ${role===c.targets?'selected':''}>${esc(name)} · ${(state.binding.roles[role]||['未绑定']).map(targetName).map(esc).join('、')}</option>`).join('')}</select></label><div class="field-row"><label class="field">完成条件<select data-field="requirement-type"><option value="coverage" ${c.requirement.type==='coverage'?'selected':''}>不同位置全部覆盖</option><option value="count" ${c.requirement.type==='count'?'selected':''}>单次观察的累计次数</option></select></label>${c.requirement.type==='count'?`<label class="field">要求数量<input data-field="count" type="number" min="1" value="${c.requirement.count}"></label>`:'<div class="field"><span>去重方式</span><span>同处重做只覆盖一处</span></div>'}</div>${c.measurement?`<label class="field">目标扭矩（N·m）<input data-field="torque" type="number" min="0" value="${c.measurement.value}"></label><p class="micro">${c.measurement.requiredForCompletion?'需人工／设备确认扭矩才算完成。':'扭矩由人工另行确认，不作为本卡片完成条件。'}视频动作候选不提供扭矩值。</p>`:''}<label class="field">标准耗时（秒，选填）<input data-field="standard" type="number" min="0" step="0.1" value="${c.standardS??''}" placeholder="未设"></label><p class="micro">只用于运营看板的节拍分析（标准线、超标次数），不影响判定。</p>`;
   const deps=`${(c.requires||[]).map((dep,i)=>`<div class="dep" data-dep="${i}"><label class="field">前置原子实例<select multiple data-field="dep-from" aria-label="前置原子实例">${checksOf(recipe).filter(a=>a.id!==c.id).map(a=>`<option value="${esc(a.id)}" ${dep.from.includes(a.id)?'selected':''}>${esc(checkName(recipe,a.id))}</option>`).join('')}</select></label><label class="field">关联方式<select data-field="dep-scope"><option value="all" ${dep.scope==='all'?'selected':''}>全部完成在前</option><option value="same_target" ${dep.scope==='same_target'?'selected':''}>对应位置完成在前</option></select></label><button class="small-button" data-delete-dep="${i}">移除关系</button></div>`).join('')}<button class="small-button" data-add-dep="${esc(c.id)}">＋ 添加前置关系</button><p class="micro">也可以在流程画布上直接连线。</p>`;
   const depNames=(c.requires||[]).flatMap(g=>g.from.map(id=>findCheckTitle(recipe,id)+(g.scope==='same_target'?'（对应位置）':'')));
   const rs=recognitionSummary(c,ctx());
@@ -526,6 +528,7 @@ $('details').onchange=e=>{
     if(field==='requirement-type')c.requirement={type:el.value,...(el.value==='count'?{count:1}:{})};
     if(field==='count')c.requirement.count=Number(el.value);
     if(field==='torque')c.measurement.value=Number(el.value);
+    if(field==='standard'){if(el.value.trim()==='')delete c.standardS;else c.standardS=Number(el.value);}
     if(field.startsWith('dep-')){const d=c.requires[Number(el.closest('[data-dep]').dataset.dep)];if(field==='dep-from')d.from=Array.from(el.selectedOptions).map(o=>o.value);else d.scope=el.value;}});
 };
 $('details').addEventListener('click',e=>{const tab=e.target.closest('[data-tab="check"]');
@@ -569,4 +572,4 @@ $('all-events').onclick=async()=>{if(!state.run||state.run.closed)return;state.r
 $('close-run').onclick=async()=>{if(!state.run)return;state.run.closed=true;state.run.window.end_s=state.run.fullEnd;await refreshReplay();};
 $('export').onclick=()=>{$('more-menu').open=false;const blob=new Blob([JSON.stringify(state.draft,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=`${state.draft.id}-v${state.draft.version}-demo.json`;link.click();URL.revokeObjectURL(url);};
 $('import').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const recipe=JSON.parse(await file.text()),{errors}=await api('/api/validate',{recipe,binding:state.binding});if(errors.length)throw new Error(errors.join('；'));state.draft=recipe;state.selected=recipe.cards[0].id;state.run=null;state.result=null;render();}catch(error){toast(`配置未导入：${error.message}`);}e.target.value='';};
-setMode(state.mode);
+setMode(state.mode,hashMode==='runs'&&hashRun?{run:decodeURIComponent(hashRun)}:{});

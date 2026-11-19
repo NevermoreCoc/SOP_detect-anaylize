@@ -794,6 +794,9 @@ def recipe_errors(recipe, binding, atoms):
                 errors.append(f'{cid} 的对象或完成条件缺失')
             if req.get('type') == 'count' and (type(req.get('count')) is not int or req['count'] < 1):
                 errors.append(f'{cid} 的次数必须为正整数')
+            standard = c.get('standardS')
+            if standard is not None and (type(standard) not in (int, float) or not standard > 0):
+                errors.append(f'{cid} 的标准耗时必须是正数（秒），不填则留空')
             for d in c.get('requires', []):
                 if not isinstance(d.get('from'), list) or d.get('scope') not in SCOPES:
                     errors.append(f'{cid} 的前置条件无效')

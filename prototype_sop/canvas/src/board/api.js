@@ -1,0 +1,66 @@
+// Data access and formatting for the operations board. Every number comes from /api/board; nothing is judged here.
+
+export async function api(path, options = {}) {
+  const response = await fetch(path, {
+    headers: options.body ? {'Content-Type': 'application/json'} : {},
+    ...options, body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `请求失败（${response.status}）`);
+  return data;
+}
+
+export const SOURCE_NAMES = {live: '实时', replay: '录像回放', synthetic: '合成演示'};
+export const RESULT_NAMES = {ok: '合格', ng: '不合格', review: '待复核'};
+export const END_NAMES = {complete: '全部完成', idle_timeout: '空闲超时', max_duration: '超过最长时长', manual: '手动结束',
+  window_end: '录像结束', source_lost: '视频中断'};
+export const ISSUE_NAMES = {missing_step: '漏步', wrong_order: '顺序错误', repeated_step: '重复', incomplete_requirement: '未做全',
+  measurement_mismatch: '测量不符'};
+export const STEP_STATES = {done: '已完成', active: '进行中', review: '待复核', manual: '待人工确认', candidate: '候选（未确认）',
+  idle: '未开始', unsupported: '不可识别'};
+
+export function stepKey(step) { return step.target ? `${step.check}@${step.target}` : step.check; }
+
+export function keyframeUrl(cycle, key) {
+  const k = cycle.keyframes?.[key];
+  if (!k) return null;
+  if (k.file) return `/api/board/stations/${cycle.station}/cycles/${cycle.id}/keyframes/${encodeURIComponent(k.file)}`;
+  if (k.run) return `/api/runs/${k.run}/keyframes/${encodeURIComponent(k.observation)}.jpg`;
+  return null;
+}
+
+export function replayUrl(cycle) { return cycle.runId ? `/index.html#runs/${encodeURIComponent(cycle.runId)}` : null; }
+
+export const pct = v => (v === null || v === undefined ? '—' : `${(v * 100).toFixed(1)}%`);
+export function secs(v) {
+  if (v === null || v === undefined) return '—';
+  if (v < 60) return `${v.toFixed(1)} 秒`;
+  const m = Math.floor(v / 60), s = Math.round(v - m * 60);
+  return `${m} 分 ${String(s).padStart(2, '0')} 秒`;
+}
+export function mmss(v) {
+  if (v === null || v === undefined) return '—';
+  const m = Math.floor(v / 60), s = Math.round(v - m * 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+export function clock(iso) {
+  const d = new Date(iso);
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+// Time range presets → ISO start (inclusive) / end (exclusive), local time.
+export const RANGES = {today: '今天', d7: '近 7 天', d30: '近 30 天', all: '全部'};
+export function rangeBounds(range) {
+  if (range === 'all') return {};
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  if (range === 'd7') start.setDate(start.getDate() - 6);
+  if (range === 'd30') start.setDate(start.getDate() - 29);
+  return {start: start.toISOString()};
+}
+
+export function query(params) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') q.set(k, v);
+  const s = q.toString();
+  return s ? `?${s}` : '';
+}
