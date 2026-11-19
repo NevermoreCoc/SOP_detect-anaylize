@@ -26,6 +26,8 @@ import sop_configs  # noqa: E402
 import video_registry  # noqa: E402
 from extract_video_facts import extract  # noqa: E402
 from prototype_sop import jobs as job_queue, model_registry, platform_api, regression, run_pipeline  # noqa: E402
+from prototype_sop.board.api import board_router  # noqa: E402
+from prototype_sop.board.cycles import CycleStore  # noqa: E402
 from prototype_sop.config_publish import Drafts, publish  # noqa: E402
 from prototype_sop.platform_store import Store, read_jsonl  # noqa: E402
 from recognition_engine import load_primitives, recognition_errors  # noqa: E402
@@ -76,8 +78,10 @@ def default_lineage_files():
 
 def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs.CONFIG_ROOT, extractor=extract,
                start_worker=True, vocabulary=model_classes, truth=None, job_kinds=None, job_cwd=None, models=None,
-               model_root=None, lineage_files=default_lineage_files, regression_set=regression.SET_PATH):
+               model_root=None, lineage_files=default_lineage_files, regression_set=regression.SET_PATH,
+               cycle_store=None):
     store = store or Store()
+    cycle_store = cycle_store or CycleStore(store.root / 'stations')
     truth = truth or TruthStore()
     worker = Worker(store, extractor)
     jobs = job_queue.JobStore(store.root / 'jobs')
@@ -489,6 +493,7 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
                    data.get('note', ''), run_id)
         return truth_view(run_id)
 
+    app.include_router(board_router(cycle_store, Path(configs), run_store=store))
     app.mount('/', PageFiles(directory=HERE, html=True), name='page')
     return app
 

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": "sop.station.v1",
+  "id": "station40",
+  "name": "40工位 · 油箱组件",
+  "line": "油箱组件",
+  "deploy": {
+    "recipe": {
+      "id": "oil-tank",
+      "version": 6
+    },
+    "binding": {
+      "id": "oil-tank-station40-reference",
+      "version": 3
+    }
+  },
+  "source": {
+    "kind": "file",
+    "video": "c588fdcebca03d91538302f7eb562f3dfeebe79c038c047a239cb80eea1b675a",
+    "loop": true,
+    "note": "现场接海康相机前，用参考录像按实时速度回放当作相机。接入后改为 rtsp，例：{\"kind\": \"rtsp\", \"url\": \"rtsp://{user}:{password}@192.168.1.64:554/Streaming/Channels/101\", \"credentials\": \"HIK_STATION40\", \"transport\": \"tcp\", \"decoder\": \"auto\"}"
+  },
+  "runtime": {
+    "sampleIntervalS": 0.1,
+    "judgeEveryS": 1.0,
+    "device": "cpu",
+    "engines": {}
+  },
+  "cycle": {
+    "mode": "kernel_complete",
+    "idleTimeoutS": null,
+    "maxDurationS": null,
+    "note": "空闲超时秒数待用户确认（2026-11-19）；为 null 时未完成的轮不会自动结束"
+  },
+  "developmentTrust": [],
+  "shifts": []
+}
