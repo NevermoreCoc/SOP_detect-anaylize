@@ -33,8 +33,23 @@ def parse_list(value):
     return tuple(s for s in (value or '').split(',') if s)
 
 
-def record_from_run(store, station, run, judgment):
-    """A replay cycle record from a finished platform run of this station's binding (one window = one cycle)."""
+def run_judgment(run_store, run):
+    """Closed cycle judgment of a finished platform run, rebuilt from its observations and active confirmations."""
+    from prototype_sop import run_pipeline
+    from prototype_sop.platform_store import read_jsonl
+    from prototype_sop.board.judging import closed_judgment, cycle_view
+    folder = run_store.run_dir(run['id'])
+    manual = [run_pipeline.confirmation_observation(run, r)
+              for r in run_pipeline.active_confirmations(run_store.confirmations(run['id']))]
+    view = cycle_view(run['recipe'], run['binding'], run_pipeline.atoms(run),
+                      read_jsonl(folder / 'observations.jsonl') + manual, run['video']['source'],
+                      run['window']['start_s'], run['window']['end_s'], run.get('cycleStartObserved', True))
+    return closed_judgment(view)
+
+
+def record_from_run(store, station, run, judgment, shots=()):
+    """A replay cycle record from a finished platform run of this station's binding (one window = one cycle).
+    `shots` are the observations the run captured keyframes for."""
     if run['status'] != 'done':
         raise ValueError('运行完成后才能导入为回放轮')
     if run['binding']['id'] != station['deploy']['binding']['id']:
@@ -42,9 +57,8 @@ def record_from_run(store, station, run, judgment):
     if any(r.get('runId') == run['id'] for r in store.cycles(station['id'], ('replay',))):
         raise ValueError('这次运行已经导入过')
     keyframes = {}
-    observations = {o['id']: o for o in judgment['observations']}
     for node in judgment['nodes']:
-        shot = next((o for o in node['observations'] if observations.get(o, {}).get('keyframe')), None)
+        shot = next((o for o in node['observations'] if o in shots), None)
         if shot:
             key = f"{node['check']}@{node['target']}" if node.get('target') else node['check']
             keyframes[key] = {'run': run['id'], 'observation': shot}
@@ -168,8 +182,11 @@ def board_router(cycle_store, configs=sop_configs.CONFIG_ROOT, run_store=None, l
         station = stations.load(station_id, configs)
         run_id = str(data.get('runId', ''))
         run = run_store.read_run(run_id)
-        judgment = read_json(run_store.run_dir(run_id) / 'judgment.json')
-        return cycle_store.append(record_from_run(cycle_store, station, run, judgment))
+        if run['status'] != 'done':
+            raise ValueError('运行完成后才能导入为回放轮')
+        shots = {o['id'] for o in read_json(run_store.run_dir(run_id) / 'judgment.json')['observations']
+                 if o.get('keyframe')}
+        return cycle_store.append(record_from_run(cycle_store, station, run, run_judgment(run_store, run), shots))
 
     @router.post('/stations/{station_id}/synthetic')
     async def make_synthetic(station_id: str, request: Request):

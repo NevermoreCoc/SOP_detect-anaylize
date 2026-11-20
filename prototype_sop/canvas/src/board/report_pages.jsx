@@ -1,7 +1,7 @@
 // C 合规与质量报表, D 节拍与工时分析, E 单件追溯 — all from cycle records merged with reviews.
 import React, {useEffect, useState} from 'react';
-import {api, clock, END_NAMES, ISSUE_NAMES, keyframeUrl, mmss, pct, query, rangeBounds, replayUrl, secs, SOURCE_NAMES,
-  STEP_STATES, stepKey} from './api.js';
+import {api, clock, END_NAMES, FIELD_NAMES, ISSUE_NAMES, keyframeUrl, mmss, OUTCOME_FIELD, pct, progressText, query,
+  rangeBounds, replayUrl, secs, SOURCE_NAMES, stepKey} from './api.js';
 import {Bars, CycleScatter, RankBars, RateLine, SpreadRows} from './charts.jsx';
 import {Kpi, Notice, Panel, ResultChip, usePoll} from './common.jsx';
 
@@ -102,6 +102,64 @@ export function Takt({station, filters, setFilters, goCycles}) {
   </div>;
 }
 
+// The cycle as a path of steps (after KVISIOAI's "装配路径记录"): progress, conclusion, why, when, the frame,
+// and a way back to that moment in the replay.
+function AssemblyPath({cycle, t0}) {
+  const end = cycle.window.end_s;
+  return <ol className="path">{cycle.steps.map((s, i) => {
+    const field = OUTCOME_FIELD[s.outcome] || 'todo';
+    const url = keyframeUrl(cycle, stepKey(s));
+    const at = s.completedS ?? s.startS;
+    const back = replayUrl(cycle, at ?? undefined);
+    return <li key={stepKey(s)} className={`path-step f-${field}`}>
+      <span className="path-dot" aria-hidden="true"/>
+      <div className="path-body">
+        <div className="path-meta">{progressText(s.progress) || `第 ${i + 1} 步`} · <b>{FIELD_NAMES[field]}</b>
+          {s.startS !== null && <span className="muted"> · +{(s.startS - t0).toFixed(1)}s 开始</span>}
+          {s.completedS !== null && <span className="muted"> · +{(s.completedS - t0).toFixed(1)}s 完成</span>}
+          {s.durationS !== null && <span className="muted"> · 用时 {s.durationS.toFixed(1)}s{s.standardS ? `（标准 ${s.standardS}s）` : ''}</span>}
+        </div>
+        <div className="path-name">{s.name}</div>
+        {s.reason && <p className={field === 'failed' ? 'reason-card' : 'reason'}>{s.reason}</p>}
+        {s.need && <p className="need small">要求：{s.need}</p>}
+        <div className="path-links">
+          {back && at !== null && <a className="link" href={back} target="_blank" rel="noreferrer">回看这一步 ↗</a>}
+          {back && at === null && <a className="link" href={replayUrl(cycle, end)} target="_blank" rel="noreferrer">回看本轮结尾 ↗</a>}
+        </div>
+      </div>
+      {url ? <a href={url} target="_blank" rel="noreferrer"><img className="path-shot" src={url} alt="" loading="lazy"/></a> :
+        <div className="path-shot none">{s.status === 'missing' ? '没有这一步的画面' : '无关键帧'}</div>}
+    </li>;
+  })}</ol>;
+}
+
+// Recipe order next to what happened. The kernel's observed order counts accepted evidence only; when it is
+// empty, the steps are shown by when each first appeared (candidate evidence included) and labelled so.
+function OrderFacet({cycle}) {
+  const byCheck = Object.fromEntries(cycle.steps.map(s => [s.check, s]));
+  const nameOf = c => byCheck[c]?.name || c;
+  const expected = cycle.order?.expected?.length ? cycle.order.expected : [...new Set(cycle.steps.map(s => s.check))];
+  const kernel = (cycle.order?.observed || []).filter((c, i, a) => a.indexOf(c) === i);
+  const firstSeen = Object.values(cycle.steps.filter(s => s.startS !== null).reduce((m, s) =>
+    (m[s.check] && m[s.check].startS <= s.startS ? m : {...m, [s.check]: s}), {})).sort((a, b) => a.startS - b.startS)
+    .map(s => s.check);
+  const actual = kernel.length ? kernel : firstSeen;
+  const rank = Object.fromEntries(expected.map((c, i) => [c, i]));
+  const outOfOrder = new Set(actual.filter((c, i) => actual.slice(0, i).some(p => rank[p] > rank[c])));
+  const orderIssues = cycle.issues.filter(i => i.type === 'wrong_order');
+  return <div className="order">
+    <div className="order-row"><span className="muted">工艺顺序</span>
+      <div className="chips">{expected.map((c, i) => <span key={c} className="order-chip">{i + 1}. {nameOf(c)}</span>)}</div></div>
+    <div className="order-row"><span className="muted">{kernel.length ? '实际顺序' : '首次出现（含候选证据）'}</span>
+      <div className="chips">{actual.length ? actual.map(c => <span key={c} className={`order-chip${outOfOrder.has(c) ? ' late' : ''}`}
+        title={outOfOrder.has(c) ? '比工艺里排在它后面的步骤出现得晚' : ''}>{(rank[c] ?? -1) + 1}. {nameOf(c)}</span>) :
+        <span className="muted">没有观察到任何步骤</span>}</div></div>
+    {orderIssues.length ? <ul className="alerts">{orderIssues.map((i, n) => <li key={n}><b>顺序错误</b> {i.message}</li>)}</ul> :
+      <p className="muted small">{kernel.length ? '内核没有判出顺序错误。' : '内核只按已确认的证据判顺序；候选证据的先后仅供参考。'}
+        {outOfOrder.size ? ' 标红的步骤出现得比工艺顺序晚。' : ''}</p>}
+  </div>;
+}
+
 function CycleDetail({station, cycleId, onChanged}) {
   const [cycle, setCycle] = useState(null);
   const [error, setError] = useState(null);
@@ -125,6 +183,9 @@ function CycleDetail({station, cycleId, onChanged}) {
   if (!cycle) return error ? <Notice tone="danger">{error}</Notice> : <p className="empty">加载中…</p>;
   const replay = replayUrl(cycle), t0 = cycle.window.start_s;
   const revoked = new Set(cycle.reviewHistory.filter(r => r.type === 'revoke').map(r => r.revokes));
+  // The kernel lists unseen steps as missing too; the path already shows them as 需确认, so only definite ones here.
+  const unseen = new Set(cycle.steps.filter(s => s.outcome === 'uncertain').map(s => s.check));
+  const shownIssues = cycle.issues.filter(i => !(i.type === 'missing_step' && unseen.has(i.label)));
   return <div className="detail">
     <div className="detail-head"><ResultChip result={cycle.effective} reviewed={!!cycle.review}/>
       <b>{new Date(cycle.startedAt).toLocaleString()}</b><span className="muted">{secs(cycle.durationS)} ·
@@ -134,18 +195,11 @@ function CycleDetail({station, cycleId, onChanged}) {
     {cycle.review && <Notice>内核判定 <ResultChip result={cycle.result}/>，{cycle.review.by} 复核为 <ResultChip
       result={cycle.review.verdict}/>{cycle.review.note ? `：${cycle.review.note}` : ''}</Notice>}
     {cycle.developmentTrust?.length > 0 && <Notice tone="warn">本轮按开发信任判定的检查项：{cycle.developmentTrust.join('、')}</Notice>}
-    <table className="table steps-table"><thead><tr><th>步骤</th><th>结论</th><th>开始</th><th>完成</th><th>耗时</th><th>画面</th></tr></thead>
-      <tbody>{cycle.steps.map(s => {
-        const url = keyframeUrl(cycle, stepKey(s));
-        return <tr key={stepKey(s)} className={`o-${s.outcome}`}><td>{s.name}</td>
-          <td>{{done: '完成', failed: '不合格', uncertain: '看不清/待定', other: STEP_STATES[s.state] || s.status}[s.outcome]}</td>
-          <td className="num">{s.startS !== null ? `+${(s.startS - t0).toFixed(1)}s` : '—'}</td>
-          <td className="num">{s.completedS !== null ? `+${(s.completedS - t0).toFixed(1)}s` : '—'}</td>
-          <td className="num">{s.durationS !== null ? `${s.durationS.toFixed(1)}s` : '—'}{s.standardS ? ` / ${s.standardS}s` : ''}</td>
-          <td>{url ? <a href={url} target="_blank" rel="noreferrer"><img className="thumb" src={url} alt="" loading="lazy"/></a> :
-            <span className="muted">—</span>}</td></tr>;
-      })}</tbody></table>
-    {cycle.issues.length > 0 && <Panel title="内核给出的问题"><ul className="alerts">{cycle.issues.map((i, n) => <li key={n}>
+    <Panel title="装配路径" extra={<span className="muted">{cycle.steps.filter(s => s.outcome === 'done').length}/{cycle.steps.length} 步完成</span>}>
+      <AssemblyPath cycle={cycle} t0={t0}/>
+    </Panel>
+    <Panel title="顺序关系"><OrderFacet cycle={cycle}/></Panel>
+    {shownIssues.length > 0 && <Panel title="内核给出的问题"><ul className="alerts">{shownIssues.map((i, n) => <li key={n}>
       <b>{ISSUE_NAMES[i.type] || i.type}</b> {i.message}</li>)}</ul></Panel>}
     <Panel title="人工复核">
       <form className="review-form" onSubmit={submit}>

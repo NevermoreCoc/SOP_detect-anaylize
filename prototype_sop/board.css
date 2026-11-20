@@ -210,3 +210,62 @@ main { padding: 0 20px 24px; }
   main, .topbar, .filterbar { padding-left: 16px; padding-right: 16px; }
   .rank-row, .spread-row, .spread-axis { grid-template-columns: 110px 1fr 70px; }
 }
+
+/* field states (board.explain): todo / active / done / failed / confirm — always with a word, never colour alone */
+.field-chip { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--axis); }
+.field-chip.f-done { color: var(--good-ink); border-color: var(--good); }
+.field-chip.f-failed { color: var(--critical-ink); border-color: var(--critical); }
+.field-chip.f-confirm { color: var(--warning-ink); border-color: var(--warning); }
+.field-chip.f-active { color: var(--accent); border-color: var(--accent); }
+button.strip-step { text-align: left; cursor: pointer; color: inherit; }
+.strip-step em { font-style: normal; font-size: 11px; color: var(--ink-2); }
+.strip-step.f-done { border-top-color: var(--good); }
+.strip-step.f-active { border-top-color: var(--accent); background: var(--surface-2); }
+.strip-step.f-failed { border-top-color: var(--critical); }
+.strip-step.f-failed em { color: var(--critical-ink); font-weight: 600; }
+.strip-step.f-confirm { border-top-color: var(--warning); }
+.strip-step.focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+.steps tr { cursor: pointer; }
+.steps tr.focus td { background: var(--surface-2); }
+.steps tr.f-done td:first-child { border-left-color: var(--good); }
+.steps tr.f-active td:first-child { border-left-color: var(--accent); }
+.steps tr.f-failed td:first-child { border-left-color: var(--critical); }
+.steps tr.f-confirm td:first-child { border-left-color: var(--warning); }
+.steps tr.f-failed td:last-child { color: var(--critical-ink); }
+.step-detail { display: flex; flex-direction: column; gap: 6px; }
+.detail-title { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 16px; }
+.need { margin: 0; color: var(--ink-2); }
+.reason { margin: 0; }
+.reason-card { margin: 0; padding: 8px 12px; border-radius: var(--radius); border: 1px solid var(--critical);
+  color: var(--critical-ink); background: color-mix(in srgb, var(--critical) 12%, var(--surface)); }
+.kiosk .step-detail { font-size: 20px; }
+.kiosk .detail-title { font-size: 24px; }
+
+/* assembly path (traceability) */
+.path { list-style: none; margin: 0; padding: 0; }
+.path-step { display: grid; grid-template-columns: 18px minmax(0, 1fr) 120px; gap: 10px; padding: 0 0 14px; position: relative; }
+.path-step::before { content: ''; position: absolute; left: 8px; top: 14px; bottom: 0; width: 2px; background: var(--grid); }
+.path-step:last-child::before { display: none; }
+.path-dot { width: 14px; height: 14px; margin-top: 3px; border-radius: 50%; background: var(--surface); border: 3px solid var(--axis);
+  position: relative; z-index: 1; }
+.path-step.f-done .path-dot { border-color: var(--good); background: var(--good); }
+.path-step.f-failed .path-dot { border-color: var(--critical); }
+.path-step.f-confirm .path-dot { border-color: var(--warning); }
+.path-meta { font-size: 12px; color: var(--ink-2); }
+.path-step.f-failed .path-meta b { color: var(--critical-ink); }
+.path-step.f-confirm .path-meta b { color: var(--warning-ink); }
+.path-step.f-done .path-meta b { color: var(--good-ink); }
+.path-name { font-weight: 600; font-size: 15px; margin: 2px 0 4px; }
+.path-body p { margin: 4px 0; }
+.path-shot { width: 120px; height: 90px; object-fit: cover; border-radius: 6px; display: flex; align-items: center;
+  justify-content: center; font-size: 11px; color: var(--muted); background: var(--surface-2); text-align: center; }
+.order { display: flex; flex-direction: column; gap: 10px; }
+.order-row { display: grid; grid-template-columns: 130px 1fr; gap: 10px; align-items: start; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.order-chip { font-size: 12px; padding: 2px 8px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border); }
+.order-chip.late { border-color: var(--critical); color: var(--critical-ink); }
+@media (max-width: 900px) {
+  .path-step { grid-template-columns: 18px minmax(0, 1fr); }
+  .path-step > a, .path-step > .path-shot { grid-column: 2; }
+  .order-row { grid-template-columns: 1fr; }
+}

@@ -29,7 +29,16 @@ export function keyframeUrl(cycle, key) {
   return null;
 }
 
-export function replayUrl(cycle) { return cycle.runId ? `/index.html#runs/${encodeURIComponent(cycle.runId)}` : null; }
+export function replayUrl(cycle, t) {
+  if (!cycle.runId) return null;
+  return `/index.html#runs/${encodeURIComponent(cycle.runId)}${Number.isFinite(t) ? `/${t.toFixed(1)}` : ''}`;
+}
+
+// Shop-floor step states (board.explain): candidate evidence is not something an operator acts on.
+export const FIELD_NAMES = {todo: '待执行', active: '进行中', done: '已完成', failed: '未完成', confirm: '需确认'};
+// Older cycle records have no field state; derive it from the outcome.
+export const OUTCOME_FIELD = {done: 'done', failed: 'failed', uncertain: 'confirm', other: 'todo'};
+export function progressText(p) { return p ? `观察进度 ${p[0]}/${p[1]}` : ''; }
 
 export const pct = v => (v === null || v === undefined ? '—' : `${(v * 100).toFixed(1)}%`);
 export function secs(v) {

@@ -1,7 +1,27 @@
 // A 工位现场屏 and B 多工位总览: live state over server-sent events, plus today's totals.
 import React, {useEffect, useState} from 'react';
-import {api, clock, END_NAMES, ISSUE_NAMES, pct, query, rangeBounds, secs, SOURCE_NAMES, STEP_STATES} from './api.js';
+import {api, clock, END_NAMES, FIELD_NAMES, ISSUE_NAMES, pct, progressText, query, rangeBounds, secs, SOURCE_NAMES,
+  STEP_STATES} from './api.js';
 import {beep, Kpi, Notice, Panel, ResultChip, usePoll, useStationEvents} from './common.jsx';
+
+// Shop-floor state of a live node; older runtimes send only the display state.
+function fieldOf(n) {
+  if (n.field) return n.field;
+  return {done: 'done', active: 'active', review: 'confirm', manual: 'confirm'}[n.state] || 'todo';
+}
+const nodeKey = n => `${n.check}@${n.target}`;
+
+function StepDetail({node, kiosk}) {
+  if (!node) return <p className="empty">本轮开始后，点任一步骤查看它的要求和判断依据。</p>;
+  const field = fieldOf(node);
+  return <div className={`step-detail f-${field}`}>
+    <div className="detail-title"><b>{node.name}</b><span className={`field-chip f-${field}`}>{FIELD_NAMES[field]}</span>
+      {node.progress && <span className="muted">{progressText(node.progress)}</span>}</div>
+    {node.need && <p className="need">要求：{node.need}</p>}
+    {node.reason && <p className={field === 'failed' ? 'reason-card' : 'reason'}>{node.reason}</p>}
+    {!kiosk && <p className="muted small">内核状态 {node.kernelStatus} · 显示状态 {STEP_STATES[node.state] || node.state}</p>}
+  </div>;
+}
 
 const RUNTIME_NAMES = {stopped: '未运行', starting: '启动中', loading: '加载模型', running: '识别中', error: '出错',
   connecting: '连接中'};
@@ -41,7 +61,11 @@ export function StationScreen({station, kiosk, reloadStations}) {
   const nodes = snap?.nodes || [];
   const names = Object.fromEntries(nodes.map(n => [n.check, n.name]));
   const next = (snap?.next || []).map(n => names[n.check] || n.check);
-  const done = nodes.filter(n => n.state === 'done').length;
+  const done = nodes.filter(n => fieldOf(n) === 'done').length;
+  const [picked, setPicked] = useState(null);
+  const due = new Set((snap?.next || []).map(n => n.check));
+  const focus = nodes.find(n => nodeKey(n) === picked) || nodes.find(n => fieldOf(n) === 'active') ||
+    nodes.find(n => fieldOf(n) === 'failed') || nodes.find(n => due.has(n.check)) || nodes.find(n => fieldOf(n) !== 'done');
   const recentClose = live.closed && Date.now() - live.closed.at < 15000 ? live.closed : null;
   const flash = live.alerts.length && Date.now() - live.alerts[0].at < 4000;
   const cycle = status?.cycle;
@@ -60,9 +84,11 @@ export function StationScreen({station, kiosk, reloadStations}) {
     {status?.state === 'error' && <Notice tone="danger">实时识别出错：{status.error}</Notice>}
     {error && <Notice tone="danger">{error}</Notice>}
     {message && <Notice tone="danger">{message}</Notice>}
-    <div className="step-strip">{nodes.length ? nodes.map((n, i) => <div key={`${n.check}@${n.target}`}
-      className={`strip-step s-${n.state}`} title={`${n.name}：${STEP_STATES[n.state] || n.state}`}>
-      <b>{i + 1}</b><span>{n.name}</span></div>) : <span className="muted">{running ? '等待本轮第一个工步动作…' : '实时识别未运行'}</span>}
+    <div className="step-strip">{nodes.length ? nodes.map((n, i) => <button key={nodeKey(n)}
+      className={`strip-step f-${fieldOf(n)}${focus === n ? ' focus' : ''}`} onClick={() => setPicked(nodeKey(n))}
+      title={`${n.name}：${FIELD_NAMES[fieldOf(n)]}${n.reason ? `，${n.reason}` : ''}`}>
+      <b>{i + 1}</b><span>{n.name}</span><em>{FIELD_NAMES[fieldOf(n)]}</em></button>) :
+      <span className="muted">{running ? '等待本轮第一个工步动作…' : '实时识别未运行'}</span>}
     </div>
     <div className="screen-body">
       <div className="screen-video">
@@ -76,9 +102,12 @@ export function StationScreen({station, kiosk, reloadStations}) {
         </div>
       </div>
       <div className="screen-side">
+        <Panel title="步骤详情"><StepDetail node={focus} kiosk={kiosk}/></Panel>
         <Panel title={cycle?.state === 'running' ? `本轮进度 ${done}/${nodes.length}` : '本轮'}>
-          <table className="steps"><tbody>{nodes.map(n => <tr key={`${n.check}@${n.target}`} className={`s-${n.state}`}>
-            <td>{n.name}</td><td>{STEP_STATES[n.state] || n.state}</td></tr>)}</tbody></table>
+          <table className="steps"><tbody>{nodes.map(n => <tr key={nodeKey(n)}
+            className={`f-${fieldOf(n)}${focus === n ? ' focus' : ''}`} onClick={() => setPicked(nodeKey(n))}>
+            <td>{n.name}</td><td className="muted small">{n.progress ? `${n.progress[0]}/${n.progress[1]}` : ''}</td>
+            <td>{FIELD_NAMES[fieldOf(n)]}</td></tr>)}</tbody></table>
           {!nodes.length && <p className="empty">本轮开始后显示每个工步的状态。</p>}
         </Panel>
         <Panel title="本轮提醒">

@@ -43,6 +43,7 @@ export async function open(options={}){
   }
   if(options.run&&S.runs.some(r=>r.id===options.run)&&options.run!==S.id&&confirmDiscard()){S.id=options.run;S.node=null;renderList();await loadDetail();}
   if(options.action==='new')openForm();
+  if(Number.isFinite(options.t)&&S.id===options.run){const v=$('rv-video');if(v&&v.readyState>=1)seek(options.t);else S.pendingT=options.t;}
 }
 
 function build(){
@@ -218,7 +219,7 @@ function renderView(){
         <div class="lanes" id="rv-lanes"></div></div>
     </div>`;
   const video=$('rv-video');
-  video.addEventListener('loadedmetadata',()=>{if(video.currentTime<w.start_s)video.currentTime=w.start_s;video.playbackRate=S.speed;fitPlayer();update();},{once:true});
+  video.addEventListener('loadedmetadata',()=>{if(video.currentTime<w.start_s)video.currentTime=w.start_s;if(Number.isFinite(S.pendingT)){video.currentTime=Math.min(Math.max(S.pendingT,w.start_s),w.end_s);S.pendingT=null;}video.playbackRate=S.speed;fitPlayer();update();},{once:true});
   video.addEventListener('timeupdate',update);video.addEventListener('seeking',()=>{S.lastT=null;});video.addEventListener('seeked',()=>{S.lastT=null;update();});
   video.addEventListener('play',()=>{const tick=()=>{update();if(!video.paused)S.frame=requestAnimationFrame(tick);};tick();});
   video.addEventListener('play',renderBar);video.addEventListener('pause',renderBar);video.addEventListener('ratechange',renderBar);

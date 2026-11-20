@@ -37,8 +37,8 @@ const ctx=()=>({recipe:state.draft,binding:state.binding,primitives:PRIMITIVES,m
 // Open/closed state of collapsible sections, kept across re-renders (toggle does not bubble, so capture it).
 document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.fold)state.folds.set(d.dataset.fold,d.open);},true);
 const MODES=['home','editor','objects','runs','replay','reuse','jobs','models','compare'];
-// #runs/<run id> opens that run's replay (the operations board links here).
-const [hashMode,hashRun]=location.hash.slice(1).split('/');
+// #runs/<run id>[/<seconds>] opens that run's replay at that time (the operations board links here).
+const [hashMode,hashRun,hashT]=location.hash.slice(1).split('/');
 if(MODES.includes(hashMode))state.mode=hashMode;
 const scene=()=>$('scene').value;
 const content=config=>{const {version,published,...rest}=config||{};return JSON.stringify(rest);};
@@ -572,4 +572,4 @@ $('all-events').onclick=async()=>{if(!state.run||state.run.closed)return;state.r
 $('close-run').onclick=async()=>{if(!state.run)return;state.run.closed=true;state.run.window.end_s=state.run.fullEnd;await refreshReplay();};
 $('export').onclick=()=>{$('more-menu').open=false;const blob=new Blob([JSON.stringify(state.draft,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=`${state.draft.id}-v${state.draft.version}-demo.json`;link.click();URL.revokeObjectURL(url);};
 $('import').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const recipe=JSON.parse(await file.text()),{errors}=await api('/api/validate',{recipe,binding:state.binding});if(errors.length)throw new Error(errors.join('；'));state.draft=recipe;state.selected=recipe.cards[0].id;state.run=null;state.result=null;render();}catch(error){toast(`配置未导入：${error.message}`);}e.target.value='';};
-setMode(state.mode,hashMode==='runs'&&hashRun?{run:decodeURIComponent(hashRun)}:{});
+setMode(state.mode,hashMode==='runs'&&hashRun?{run:decodeURIComponent(hashRun),...(hashT&&Number.isFinite(Number(hashT))?{t:Number(hashT)}:{})}:{});

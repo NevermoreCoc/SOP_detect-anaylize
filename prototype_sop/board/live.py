@@ -15,6 +15,7 @@ preview JPEG, keyframes, cycle records and the event hub the board listens to.
 import asyncio
 import collections
 import datetime
+import functools
 import threading
 import time
 import traceback
@@ -201,20 +202,62 @@ class EventHub:
             self.jpeg_cond.notify_all()
 
 
-def draw_preview(frame, records, binding, width):
-    """Downscaled frame with detector boxes, as JPEG bytes."""
+FONT_PATHS = ('C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/simhei.ttf',
+              '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+              '/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc',
+              '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf',
+              '/usr/share/fonts/truetype/wqy/wqy-microhei.ttc')
+
+
+def labelled_boxes(records, binding, names, focus=None):
+    """(box, label) of the detections that are recipe objects, named as the recipe names them.
+
+    `focus` limits them to the objects the current step needs; None shows every bound object.
+    """
+    found = []
+    for obj, spec in binding.get('objects', {}).items():
+        if focus is not None and obj not in focus:
+            continue
+        record = records.get(spec.get('model'))
+        if not record or 'predictions' not in record:
+            continue
+        for p in record['predictions']:
+            if p['class_name'] in spec.get('classes', ()):
+                found.append((p['bbox_xyxy'], names.get(obj, obj)))
+    return found
+
+
+@functools.lru_cache(maxsize=4)
+def label_font(size):
+    from PIL import ImageFont
+    for path in FONT_PATHS:
+        if Path(path).exists():
+            return ImageFont.truetype(path, size)
+    return None   # no CJK font: boxes are drawn without text (install fonts-noto-cjk on the edge box)
+
+
+def draw_preview(frame, boxes, width):
+    """Downscaled frame with named boxes, as JPEG bytes."""
     import cv2
+    import numpy as np
+    from PIL import Image, ImageDraw
     h, w = frame.shape[:2]
     scale = min(1.0, width / w)
     image = cv2.resize(frame, (int(w * scale), int(h * scale))) if scale < 1 else frame.copy()
-    for model, spec in binding['models'].items():
-        if spec['kind'] != 'detector' or model not in records:
-            continue
-        for p in records[model].get('predictions', []):
-            x0, y0, x1, y1 = (int(v * scale) for v in p['bbox_xyxy'])
-            cv2.rectangle(image, (x0, y0), (x1, y1), (0, 200, 255), 2)
-            cv2.putText(image, p['class_name'], (x0, max(12, y0 - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.45,
-                        (0, 200, 255), 1, cv2.LINE_AA)
+    for box, _ in boxes:
+        x0, y0, x1, y1 = (int(v * scale) for v in box)
+        cv2.rectangle(image, (x0, y0), (x1, y1), (255, 200, 60), 2)
+    font = label_font(15)
+    if boxes and font is not None:
+        canvas = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+        pen = ImageDraw.Draw(canvas)
+        for box, label in boxes:
+            x0, y0 = int(box[0] * scale), int(box[1] * scale)
+            left, top, right, bottom = pen.textbbox((x0, 0), label, font=font)
+            y = max(0, y0 - (bottom - top) - 6)
+            pen.rectangle((x0, y, x0 + right - left + 8, y + bottom - top + 6), fill=(60, 200, 255))
+            pen.text((x0 + 4, y + 3 - top), label, font=font, fill=(10, 10, 10))
+        image = cv2.cvtColor(np.asarray(canvas), cv2.COLOR_RGB2BGR)
     ok, data = cv2.imencode('.jpg', image, [cv2.IMWRITE_JPEG_QUALITY, 75])
     return data.tobytes() if ok else None
 
@@ -316,7 +359,8 @@ class StationRuntime:
             window_count += 1
             next_t = t + interval
             if t - last_preview >= preview_every:
-                data = self.preview(frame, records, self.binding, self.settings['previewWidth'])
+                data = self.preview(frame, labelled_boxes(records, self.binding, self.recipe.get('objects', {}),
+                                                          self.focus()), self.settings['previewWidth'])
                 if data:
                     self.hub.put_jpeg(data)
                 last_preview = t
@@ -341,6 +385,14 @@ class StationRuntime:
         keep_from = (self.tracker.start if self.tracker.state == 'running' else t) - IDLE_LOOKBACK_S
         while self.ring and self.ring[0][0] < keep_from:
             self.ring.popleft()
+
+    def focus(self):
+        """Objects of the steps in progress or due next; None (all objects) between cycles."""
+        snapshot = self.tracker.snapshot if self.tracker else None
+        if not snapshot:
+            return None
+        due = {n['check'] for n in snapshot['next']}
+        return {o for n in snapshot['nodes'] if n['state'] == 'active' or n['check'] in due for o in n.get('objects', ())}
 
     def publish_closed(self, record):
         self.last_cycle = {k: record[k] for k in ('id', 'startedAt', 'durationS', 'result', 'endReason')}

@@ -196,6 +196,8 @@ def steps_of(judgment, standards=None):
             for x in judgment['issues'])
         step['outcome'] = 'failed' if failed else ('uncertain' if status in UNCERTAIN_STATUSES else
                                                    ('done' if status == 'complete' else 'other'))
+        facts = node.get('explain') or {}
+        step.update(need=facts.get('need'), reason=facts.get('reason'), progress=facts.get('progress'))
         steps.append(step)
     return steps
 
@@ -229,6 +231,7 @@ def build_record(judgment, *, station, source, recipe, binding, started_at, wind
         'kernelStatus': judgment['status'], 'result': RESULTS[judgment['status']],
         'steps': steps_of(judgment, standard_durations(recipe)),
         'issues': [{k: i.get(k) for k in ('type', 'label', 'target_id', 'message')} for i in judgment['issues']],
+        'order': judgment.get('order'),
         'keyframes': keyframes or {},
         **(extra or {}),
     }
