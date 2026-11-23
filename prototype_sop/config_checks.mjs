@@ -22,7 +22,7 @@ function recognitionObjects(check) {
   for (const cond of check.recognition?.frame || []) {
     const [kind, p] = Object.entries(cond)[0];
     if (kind === 'held') (p.anyOf || p.allOf || []).forEach(o => out.add(o));
-    else if (kind === 'notHeld' || kind === 'pickedUp' || kind === 'putDown') (p.objects || []).forEach(o => out.add(o));
+    else if (['notHeld', 'pickedUp', 'putDown', 'seen', 'notSeen'].includes(kind)) (p.objects || []).forEach(o => out.add(o));
     else if (kind === 'handMotion') (p.near || []).forEach(o => out.add(o));
     else if (kind === 'contact') [...(p.from || []), ...(p.to || [])].forEach(o => out.add(o));
     else { out.add(p.subject); out.add(p.region?.of); }

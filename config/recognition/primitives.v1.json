@@ -72,6 +72,16 @@
         "reach": {"type": "number", "min": 0, "max": 3, "default": 0.5, "description": "手离物体框不超过多少个对角线算在物体旁"}
       },
       "needs": ["hands"]
+    },
+    "seen": {
+      "name": "看得到",
+      "description": "所列物体任一被检测到。没检测到就是不成立，从不为未知；配合较长的去抖帧数表示“出现并稳定可见”，如装好后的带螺母接头。",
+      "params": {"objects": {"type": "objects", "description": "看到其中任一"}}
+    },
+    "notSeen": {
+      "name": "看不到",
+      "description": "所列物体都没被检测到。配合较长的去抖帧数和“结果出现时算完成”，表示零件离开台面后一直没再出现，如 O 型圈装上后。被长时间挡住也会成立，去抖帧数要比常见的遮挡时长更长。",
+      "params": {"objects": {"type": "objects"}}
     }
   },
   "defaults": {
@@ -86,11 +96,19 @@
     "holdOccludedFrames": {"type": "int|null", "min": 0, "default": null, "description": "未知但有手正处在该物体上次出现处（判为被挡）时，沿用上一次的判断，最多这么多帧；什么都没看到仍为未知。不填为不保持"},
     "claimsCompletion": {"type": "bool", "default": true, "description": "完整进出的一段报告完成；false 只作出现提示（如标记框架）"},
     "countUnits": {"type": "bool", "default": false, "description": "每段完整操作累计计数（第几次）"},
+    "completionAt": {"type": "enum", "values": ["end", "start"], "default": "end",
+                     "description": "end：一段结束（离开）时算完成；start：一段开始时算完成，用于装好后一直保持的结果（零件装在油箱上），不需要看到离开"},
+    "mergeGapS": {"type": "number|null", "min": 0, "max": 60, "default": null, "description": "同一检查项相邻两段间隔不超过这么多秒就合并为一段；不填不合并"},
+    "minRunS": {"type": "number|null", "min": 0, "max": 60, "default": null, "description": "（合并后）短于这么多秒的段丢弃，不报告；不填不限"},
     "exclusiveGroup": {"type": "string|null", "default": null, "description": "同组检查项同一帧最多成立一个；冲突处理见工艺 recognitionGroups"},
     "target": {"type": "enum", "values": ["role", "contact"], "default": "role",
                "description": "role：只知是检查项目标角色之一；contact：由被碰到的物体经工位绑定身份规则解析具体目标"},
     "evidenceLevel": {"type": "enum", "values": ["candidate", "accepted"], "default": "candidate",
                       "description": "accepted 必须附验收记录 acceptance.fingerprint，与当前识别配置和模型指纹一致"}
+  },
+  "recipe": {
+    "standardSequence": {"type": "object|null", "default": null,
+                         "description": "{checks: [检查项, …]}：工艺的标准完成顺序，可重复（如蘸漆—标记三轮）。设了以后，序列中检查项的识别结果按这个顺序做全局对齐（sequence_alignment.py），对不上的不送判定，只作提示；不在序列中的检查项不受影响。不设则不对齐"}
   },
   "groups": {
     "onConflict": {"type": "enum", "values": ["largestContact", "unknown"],

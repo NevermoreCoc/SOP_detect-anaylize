@@ -230,6 +230,9 @@ def recognize_run(store, run_id):
     write_json(folder / 'frame_states.json', encode_states(per_frame))
     (folder / 'observations.jsonl').write_text(''.join(json.dumps(o, ensure_ascii=False) + '\n' for o in observations),
                                                encoding='utf-8', newline='\n')
+    # Completions the standard sequence left out: shown to people, never judged.
+    (folder / 'hints.jsonl').write_text(''.join(json.dumps(o, ensure_ascii=False) + '\n' for o in per_frame['hints']),
+                                        encoding='utf-8', newline='\n')
     view = build_run(run_spec(run), recipe, binding, atoms(run), observations, run['video']['source'])
     write_json(folder / 'overlays.json', overlays(view, frames))
     by_time = {f.time_s: f for f in frames}

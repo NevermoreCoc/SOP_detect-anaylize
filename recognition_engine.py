@@ -15,10 +15,12 @@ from pathlib import Path
 from hand_facts import frame_hands, hand_facts
 from project_config import ROOT
 from recognition_primitives import (Frame, contact, hand_motion, held, hold_occluded, identities, in_region, link,
-                                    not_held, occluded, picked_up, put_down, runs, vote)
+                                    not_held, not_seen, occluded, picked_up, put_down, refine_runs, runs, seen, vote)
+from sequence_alignment import align
 
 PRIMITIVES_PATH = ROOT / 'config/recognition/primitives.v1.json'
-CONDITIONS = ('held', 'notHeld', 'contact', 'inRegion', 'pickedUp', 'putDown', 'handMotion')
+CONDITIONS = ('held', 'notHeld', 'contact', 'inRegion', 'pickedUp', 'putDown', 'handMotion', 'seen', 'notSeen')
+COMPLETION_AT = ('end', 'start')
 
 
 def load_primitives():
@@ -33,7 +35,7 @@ def condition_objects(condition):
     kind, params = next(iter(condition.items()))
     if kind == 'held':
         return list(params.get('anyOf', [])) + list(params.get('allOf', []))
-    if kind == 'notHeld':
+    if kind in ('notHeld', 'seen', 'notSeen'):
         return list(params['objects'])
     if kind == 'contact':
         return list(params['from']) + list(params['to'])
@@ -44,8 +46,17 @@ def condition_objects(condition):
     return [params['subject'], params['region']['of']]
 
 
-def recognition_fingerprint(check, binding):
-    """Identity of what an acceptance record vouches for: the check's recognition and the models it uses."""
+def standard_sequence(recipe):
+    """The recipe's standard order of completions (check ids), or [] when it has none."""
+    return list((recipe.get('standardSequence') or {}).get('checks') or [])
+
+
+def recognition_fingerprint(check, binding, recipe=None):
+    """Identity of what an acceptance record vouches for: the check's recognition and the models it uses.
+
+    A check in the recipe's standard sequence also depends on that sequence,
+    because alignment decides which of its completions are kept.
+    """
     recognition = {k: v for k, v in check['recognition'].items() if k not in ('evidenceLevel', 'acceptance', 'note')}
     objects = sorted({o for cond in recognition.get('frame', []) for o in condition_objects(cond)})
     models = sorted({binding['objects'][o]['model'] for o in objects if o in binding.get('objects', {})} |
@@ -54,6 +65,9 @@ def recognition_fingerprint(check, binding):
     payload = {'recognition': recognition, 'objects': {o: binding.get('objects', {}).get(o) for o in objects},
                'models': {m: binding['models'].get(m, {}).get('sha256') for m in models},
                'defaults': binding.get('recognitionDefaults', {})}
+    sequence = standard_sequence(recipe or {})
+    if check['id'] in sequence:
+        payload['standardSequence'] = sequence
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
 
 
@@ -117,7 +131,7 @@ def recognition_errors(recipe, binding, primitives=None, model_classes=None):
             if kind == 'held' and ('anyOf' in p) == ('allOf' in p):
                 errors.append(f'{cid} 的 held 条件须且只能有 anyOf 或 allOf 之一')
             lists = ([p.get('anyOf', p.get('allOf'))] if kind == 'held'
-                     else [p['objects']] if kind in ('notHeld', 'pickedUp', 'putDown')
+                     else [p['objects']] if kind in ('notHeld', 'pickedUp', 'putDown', 'seen', 'notSeen')
                      else [p['near']] if kind == 'handMotion'
                      else [p['from'], p['to']] if kind == 'contact' else [])
             if any(not values for values in lists):
@@ -168,6 +182,11 @@ def recognition_errors(recipe, binding, primitives=None, model_classes=None):
         for key in ('claimsCompletion', 'countUnits'):
             if key in r and type(r[key]) is not bool:
                 errors.append(f'{cid} 的 {key} 必须为 true／false')
+        if r.get('completionAt', 'end') not in COMPLETION_AT:
+            errors.append(f'{cid} 的 completionAt 须为 end 或 start')
+        for key, label in (('mergeGapS', '合并间隔'), ('minRunS', '最短持续')):
+            if key in r and (type(r[key]) is bool or not isinstance(r[key], (int, float)) or not 0 <= r[key] <= 60):
+                errors.append(f'{cid} 的{label}须在 0～60 秒')
         for key in ('target', 'evidenceLevel'):
             if key in r and r[key] not in params[key]['values']:
                 errors.append(f'{cid} 的 {key} 取值无效')
@@ -180,7 +199,7 @@ def recognition_errors(recipe, binding, primitives=None, model_classes=None):
             warnings.append(f'{cid}：只能识别出是“{c["targets"]}”中的某一个，无法补齐具体位置，结果将为待复核')
         if r.get('evidenceLevel') == 'accepted':
             record = r.get('acceptance') or {}
-            if record.get('fingerprint') != recognition_fingerprint(c, binding):
+            if record.get('fingerprint') != recognition_fingerprint(c, binding, recipe):
                 errors.append(f'{cid} 标为已验收，但验收记录与当前识别配置或模型指纹不一致')
         if r.get('exclusiveGroup'):
             members.setdefault(r['exclusiveGroup'], []).append(c)
@@ -197,6 +216,19 @@ def recognition_errors(recipe, binding, primitives=None, model_classes=None):
         frames = [json.dumps(c['recognition']['frame'], sort_keys=True) for c in group]
         if len(set(frames)) != len(frames):
             errors.append(f'互斥组 {name} 中有逐帧条件完全相同的检查项，无法区分')
+    if 'standardSequence' in recipe:
+        spec = recipe['standardSequence']
+        sequence = spec.get('checks') if isinstance(spec, dict) else None
+        ids = {c['id'] for c in checks}
+        if not isinstance(sequence, list) or not sequence:
+            errors.append('标准顺序至少需要一个检查项（不用时删除标准顺序）')
+        else:
+            unknown = [cid for cid in dict.fromkeys(sequence) if cid not in ids]
+            if unknown:
+                errors.append(f'标准顺序中的 {"、".join(map(str, unknown))} 不是带识别配置的检查项')
+            missing = [c['id'] for c in checks if c['id'] not in sequence]
+            if missing:
+                warnings.append(f'标准顺序没有包含 {"、".join(missing)}：这些检查项的识别结果不经对齐，全部保留')
     return list(dict.fromkeys(errors)), list(dict.fromkeys(warnings))
 
 
@@ -255,6 +287,10 @@ def frame_state(recognition, frame, ratio, min_keypoint_confidence, identity_rul
             state = put_down(p, frame, ratio)
         elif kind == 'handMotion':
             state = hand_motion(p, frame)
+        elif kind == 'seen':
+            state = seen(p, frame)
+        elif kind == 'notSeen':
+            state = not_seen(p, frame)
         elif kind == 'contact':
             state, hits, touched = contact(p, frame, min_keypoint_confidence)
             area = max(area, touched)
@@ -278,7 +314,13 @@ def timing(recognition, defaults):
 
 
 def recognize(frames, recipe, binding, development_trust=(), source=None):
-    """Observations (platform wire format) and per-frame states for every recognized check."""
+    """Observations (platform wire format) and per-frame states for every recognized check.
+
+    With a standard sequence in the recipe, completions of the checks in it
+    are aligned to that order (sequence_alignment); those left out are not
+    sent to the kernel but returned as hints in the per-frame result, so a
+    person can still see them.
+    """
     defaults = binding['recognitionDefaults']
     ratio = defaults['maxGripDistanceRatio']
     min_conf = next((m.get('minBoxConfidence', 0) for m in binding['models'].values() if m['kind'] == 'keypoints'), 0)
@@ -330,9 +372,12 @@ def recognize(frames, recipe, binding, development_trust=(), source=None):
         accepted = r.get('evidenceLevel') == 'accepted'
         trusted = accepted or c['id'] in development_trust
         status = 'accepted' if accepted else ('development' if c['id'] in development_trust else 'candidate')
+        at_start = r.get('completionAt', 'end') == 'start'
+        spans = runs(times, effective, debounce, r.get('maxUnknownFrames'), timed['exitDebounceFrames'],
+                     require_exit=not at_start)
+        spans = refine_runs(times, spans, step, r.get('mergeGapS'), r.get('minRunS'))
         count = 0
-        for n, (a, b, complete) in enumerate(runs(times, effective, debounce, r.get('maxUnknownFrames'),
-                                                  timed['exitDebounceFrames'])):
+        for n, (a, b, complete) in enumerate(spans):
             target = None
             if r.get('target', 'role') == 'contact':
                 known = {targets[c['id']][i] for i in range(a, min(b, len(frames))) if states[c['id']][i]} - {None}
@@ -341,16 +386,41 @@ def recognize(frames, recipe, binding, development_trust=(), source=None):
                 target = options[0]
             if complete and r.get('countUnits'):
                 count += 1
+            # A persisting result (completionAt start) completes when it is first reached.
             observations.append({
                 'id': f"{c['id']}-{n + 1}", 'check': c['id'], 'source': source,
-                'start_s': times[a], 'end_s': end_of(b), 'action': c['atom'], 'subject': c['subject'],
+                'start_s': times[a], 'end_s': end_of(a + 1) if at_start else end_of(b),
+                'evidence_s': round(end_of(b) - times[a], 3), 'action': c['atom'], 'subject': c['subject'],
                 'target': target, 'targetOptions': [] if target else list(options), 'trusted': trusted,
                 'idle': False, 'status': status, 'confidence': None,
                 'completed': True if complete and r.get('claimsCompletion', True) else None,
                 'units': count if complete and r.get('countUnits') else None,
                 'provider': f"识别配置 {c['id']}"})
+    observations, hints = align_observations(observations, recipe)
     observations.sort(key=lambda o: (o['start_s'], o['end_s']))
-    return observations, {'times': times, 'states': states}
+    return observations, {'times': times, 'states': states, 'hints': hints}
+
+
+def align_observations(observations, recipe):
+    """(kept, hints): completions of sequenced checks that do not fit the standard sequence become hints.
+
+    Checks outside the sequence pass through. Counted checks are renumbered
+    over the kept completions, since counts are cumulative.
+    """
+    sequence = standard_sequence(recipe)
+    if not sequence:
+        return observations, []
+    sequenced = [o for o in observations if o['check'] in sequence]
+    chosen = {id(sequenced[i]) for i in align([(o['check'], o['end_s'], o['evidence_s']) for o in sequenced], sequence)}
+    kept = [o for o in observations if o['check'] not in sequence or id(o) in chosen]
+    hints = [dict(o, completed=None, units=None, hint='outOfSequence')
+             for o in observations if o['check'] in sequence and id(o) not in chosen]
+    counts = {}
+    for o in sorted(kept, key=lambda o: (o['end_s'], o['start_s'])):
+        if o['units'] is not None:
+            counts[o['check']] = counts.get(o['check'], 0) + 1
+            o['units'] = counts[o['check']]
+    return kept, hints
 
 
 def video_frame_size(video):

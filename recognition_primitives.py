@@ -187,6 +187,16 @@ def not_held(params, frame, ratio):
     return not any(is_held(b, frame.grips, ratio) for obj in params['objects'] for b in frame.boxes(obj))
 
 
+def seen(params, frame):
+    """Any of the objects is detected in this frame. Never unknown: not detected means not seen."""
+    return any(frame.boxes(obj) for obj in params['objects'])
+
+
+def not_seen(params, frame):
+    """None of the objects is detected: with a long debounce, a part that left the table and stays gone."""
+    return not seen(params, frame)
+
+
 def contact(params, frame, min_keypoint_confidence):
     """(state, hits, area): hits are the (object, box) targets touched; area the largest box overlap."""
     targets = [(obj, b) for obj in params['to'] for b in frame.boxes(obj)]
@@ -310,7 +320,7 @@ def vote(states, window):
     return out
 
 
-def runs(times, states, debounce, max_unknown=None, exit_debounce=None):
+def runs(times, states, debounce, max_unknown=None, exit_debounce=None, require_exit=True):
     """Debounced inside-runs over three-valued states.
 
     Unknown frames neither enter nor leave, and they interrupt a debounce
@@ -320,6 +330,8 @@ def runs(times, states, debounce, max_unknown=None, exit_debounce=None):
     run at its last confirmed frame, without an observed exit.
     exit_debounce: frames needed to leave (default: debounce), so entering
     can be quick and leaving slow, or the other way round.
+    require_exit=False: complete needs only the observed entry, for results
+    that persist once reached (a part installed stays installed).
     Returns (start_index, end_index_exclusive, complete).
     """
     exit_debounce = debounce if exit_debounce is None else exit_debounce
@@ -330,7 +342,7 @@ def runs(times, states, debounce, max_unknown=None, exit_debounce=None):
             streak_in, streak_out = [], []
             unknown += 1
             if inside and max_unknown is not None and unknown > max_unknown:
-                out.append((start, last_true + 1, False))
+                out.append((start, last_true + 1, False if require_exit else entered_after_outside))
                 inside, seen_outside = False, False
             continue
         unknown = 0
@@ -353,5 +365,24 @@ def runs(times, states, debounce, max_unknown=None, exit_debounce=None):
                     out.append((start, streak_out[0], entered_after_outside))
                     inside, streak_in, seen_outside = False, [], True
     if inside:
-        out.append((start, len(states), False))
+        out.append((start, len(states), False if require_exit else entered_after_outside))
+    return out
+
+
+def refine_runs(times, spans, step, merge_gap_s=None, min_run_s=None):
+    """Merge runs of one check that are at most merge_gap_s apart, then drop runs shorter than min_run_s.
+
+    spans are runs() output. A merged run is complete only if every piece was;
+    durations end at the frame after the last one inside (or one step past the
+    last frame). Either setting None leaves that step out.
+    """
+    end_of = lambda j: times[j] if j < len(times) else times[-1] + step  # noqa: E731
+    out = []
+    for a, b, complete in spans:
+        if out and merge_gap_s is not None and times[a] - end_of(out[-1][1]) <= merge_gap_s + 1e-9:
+            out[-1] = (out[-1][0], b, out[-1][2] and complete)
+        else:
+            out.append((a, b, complete))
+    if min_run_s is not None:
+        out = [(a, b, c) for a, b, c in out if end_of(b) - times[a] >= min_run_s - 1e-9]
     return out

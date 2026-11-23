@@ -181,6 +181,80 @@ class RecognizeTests(unittest.TestCase):
         self.assertEqual((trace['states']['mark-couplings'][0], trace['states']['mark-indicator'][0]), (None, None))
 
 
+
+class ResultAndSequenceTests(unittest.TestCase):
+    """Results that persist (completionAt start), fragment settings, and the standard-sequence alignment."""
+
+    def test_a_part_gone_from_the_table_completes_when_it_left(self):
+        recipe = copy.deepcopy(RECIPE)
+        checks(recipe)['install-seal']['recognition'] = {
+            'frame': [{'notSeen': {'objects': ['seal']}}], 'debounceFrames': 5, 'completionAt': 'start',
+            'evidenceLevel': 'candidate'}
+        seal = box('tank_o_ring', [100, 100, 140, 140])
+        plan = 'sssss' + 'gg' + 's' + 'gggggggggg'   # s: seal on the table, g: gone
+        frames = [frame(k / 10, [seal] if c == 's' else []) for k, c in enumerate(plan)]
+        [done] = [o for o in recognize(frames, recipe, BINDING)[0] if o['check'] == 'install-seal']
+        self.assertEqual((done['start_s'], done['end_s'], done['completed'], done['evidence_s']), (0.8, 0.9, True, 1.0),
+                         'a two-frame gap is shorter than the debounce; the completion is the onset of the lasting one')
+
+    def test_merge_gap_and_minimum_duration(self):
+        recipe = copy.deepcopy(RECIPE)
+        rec = {'frame': [{'seen': {'objects': ['alcoholBottle']}}], 'debounceFrames': 1, 'evidenceLevel': 'candidate'}
+        checks(recipe)['wet-pad']['recognition'] = rec
+        bottle = box('alcohol_bottle', [10, 10, 30, 60])
+        plan = 'o' + 'bbbbb' + 'oo' + 'bbbbb' + 'oooooo' + 'b' + 'oo'
+        frames = [frame(k / 10, [bottle] if c == 'b' else []) for k, c in enumerate(plan)]
+        spans = lambda: [(o['start_s'], o['end_s']) for o in recognize(frames, recipe, BINDING)[0]  # noqa: E731
+                         if o['check'] == 'wet-pad']
+        self.assertEqual(spans(), [(0.1, 0.6), (0.8, 1.3), (1.9, 2.0)])
+        rec.update(mergeGapS=0.2, minRunS=0.5)
+        self.assertEqual(spans(), [(0.1, 1.3)])
+        rec.update(mergeGapS=-1, minRunS=True, completionAt='later')
+        errors, _ = recognition_errors(recipe, BINDING)
+        for message in ('wet-pad 的合并间隔须在 0～60 秒', 'wet-pad 的最短持续须在 0～60 秒',
+                        'wet-pad 的 completionAt 须为 end 或 start'):
+            self.assertIn(message, errors)
+
+    def dip_frames(self):
+        can, indicator = box('red_paint_can', [100, 100, 200, 200]), box('level_indicator', [10, 300, 40, 330])
+        near, far = box('coupling_with_plug_and_nut', [30, 250, 60, 280]), box('coupling_with_plug_and_nut', [400, 250, 430, 280])
+        hidden = {'cls': 1, 'box_conf': .9, 'tip': [150, 120, .9]}
+        outside = {**hidden, 'cls': 0, 'tip': [300, 50, .9]}
+        pen_out, pen_on_b = box('paint_pen', [300, 40, 320, 90]), box('paint_pen', [395, 240, 410, 260])
+        plan = 'oo' + 'i' * 10 + 'oo' + 'i' * 20 + 'oo' + 'm' * 10 + 'oo'
+        return [frame(k / 10, [can, indicator, near, far, pen_on_b if c == 'm' else pen_out],
+                      pen=hidden if c == 'i' else outside) for k, c in enumerate(plan)]
+
+    def test_completions_outside_the_standard_sequence_become_hints(self):
+        frames = self.dip_frames()
+        plain, trace = recognize(frames, RECIPE, BINDING)
+        self.assertEqual(trace['hints'], [])
+        self.assertEqual([o['units'] for o in plain if o['check'] == 'dip'], [1, 2])
+        recipe = copy.deepcopy(RECIPE)
+        recipe['standardSequence'] = {'checks': ['dip', 'mark-couplings']}
+        kept, trace = recognize(frames, recipe, BINDING)
+        dips = [o for o in kept if o['check'] == 'dip']
+        self.assertEqual([(o['start_s'], o['units']) for o in dips], [(1.4, 1)],
+                         'one dip slot: the longer dip is kept and counted as the first')
+        self.assertEqual([(h['check'], h['start_s'], h['completed'], h['units'], h['hint']) for h in trace['hints']],
+                         [('dip', 0.2, None, None, 'outOfSequence')])
+        self.assertEqual([o['id'] for o in kept if o['check'] not in ('dip',)],
+                         [o['id'] for o in plain if o['check'] not in ('dip',)], 'checks fitting the order are untouched')
+
+    def test_standard_sequence_is_validated_and_part_of_the_fingerprint(self):
+        recipe = copy.deepcopy(RECIPE)
+        recipe['standardSequence'] = {'checks': []}
+        self.assertIn('标准顺序至少需要一个检查项（不用时删除标准顺序）', recognition_errors(recipe, BINDING)[0])
+        recipe['standardSequence'] = {'checks': ['dip', 'ghost', 'dip']}
+        errors, warnings = recognition_errors(recipe, BINDING)
+        self.assertIn('标准顺序中的 ghost 不是带识别配置的检查项', errors)
+        self.assertTrue(any(w.startswith('标准顺序没有包含 ') and 'install-seal' in w for w in warnings))
+        dip = checks(recipe)['dip']
+        self.assertNotEqual(recognition_fingerprint(dip, BINDING, recipe), recognition_fingerprint(dip, BINDING))
+        wet = checks(recipe)['wet-pad']
+        self.assertEqual(recognition_fingerprint(wet, BINDING, recipe), recognition_fingerprint(wet, BINDING),
+                         'a check outside the sequence does not depend on it')
+
 @unittest.skipUnless((FACTS / 'detections.jsonl').exists(), '需要本机的整轮画面信息')
 class ParityTests(unittest.TestCase):
     """The engine reproduces the events of the replaced step_rules v2 / step6_atoms runs (2026-10-19 check)."""

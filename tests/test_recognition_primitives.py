@@ -6,7 +6,7 @@ replaced by recognition_engine (2026-10-19); same semantics.
 import unittest
 
 from recognition_primitives import (Frame, contact, hand_motion, held, hold_occluded, identities, in_region, link,
-                                    not_held, occluded, picked_up, put_down, runs, vote)
+                                    not_held, not_seen, occluded, picked_up, put_down, refine_runs, runs, seen, vote)
 
 OBJECTS = {
     'wrench': {'model': 'parts', 'classes': ['torque_wrench']},
@@ -139,6 +139,26 @@ class IdentityAndRunTests(unittest.TestCase):
         self.assertEqual(runs(list(range(7)), states, 2, max_unknown=2), [(1, 3, False)])
 
 
+    def test_a_persisting_result_is_complete_without_an_observed_exit(self):
+        states = [False, False, True, True, True]
+        self.assertEqual(runs(list(range(5)), states, 2), [(2, 5, False)])
+        self.assertEqual(runs(list(range(5)), states, 2, require_exit=False), [(2, 5, True)])
+        self.assertEqual(runs(list(range(3)), [True, True, True], 2, require_exit=False), [(0, 3, False)],
+                         'never seen outside: the entry itself was not observed')
+        cut = runs(list(range(7)), [False, True, True, None, None, None, None], 2, max_unknown=2, require_exit=False)
+        self.assertEqual(cut, [(1, 3, True)])
+
+    def test_refine_merges_close_runs_then_drops_short_ones(self):
+        times = [i / 10 for i in range(20)]
+        spans = [(0, 3, True), (5, 8, True), (15, 16, True)]
+        self.assertEqual(refine_runs(times, spans, 0.1), spans, 'unset changes nothing')
+        self.assertEqual(refine_runs(times, spans, 0.1, merge_gap_s=0.2), [(0, 8, True), (15, 16, True)])
+        self.assertEqual(refine_runs(times, spans, 0.1, merge_gap_s=0.1), spans, '0.2 s apart is not within 0.1 s')
+        self.assertEqual(refine_runs(times, spans, 0.1, min_run_s=0.3), [(0, 3, True), (5, 8, True)])
+        self.assertEqual(refine_runs(times, [(0, 3, True), (4, 6, False)], 0.1, merge_gap_s=0.5), [(0, 6, False)])
+        self.assertEqual(refine_runs(times, [(18, 20, True)], 0.1, min_run_s=0.2), [(18, 20, True)],
+                         'a run to the last frame lasts one step past it')
+
     def test_exit_can_need_more_frames_than_entry(self):
         pattern = lambda s: [{'o': False, 'i': True}[c] for c in s]  # noqa: E731
         states = pattern('ooiioiiioo')
@@ -206,6 +226,15 @@ class IdentityAndRunTests(unittest.TestCase):
         carried = [(150 + 30 * k, 120) for k in range(6)]
         self.assertFalse(hand_motion(params, frames(carried, moving)[-1]), 'hand and object moving together')
         self.assertIsNone(hand_motion(params, link([frame(grips=[(1, 1)]) for _ in range(6)])[-1]), 'object never seen')
+
+
+class SeenTests(unittest.TestCase):
+    def test_seen_and_not_seen_are_never_unknown(self):
+        seal = box('tank_o_ring', [0, 0, 10, 10])
+        self.assertIs(seen({'objects': ['seal', 'pad']}, frame(seal)), True)
+        self.assertIs(seen({'objects': ['seal']}, frame()), False)
+        self.assertIs(not_seen({'objects': ['seal']}, frame()), True)
+        self.assertIs(not_seen({'objects': ['seal', 'pad']}, frame(seal)), False)
 
 
 if __name__ == '__main__':
