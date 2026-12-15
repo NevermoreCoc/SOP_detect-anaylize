@@ -470,3 +470,10 @@ pre{font-size:11px;background:#f6f8fc;padding:14px;border-radius:7px;max-height:
 .wz-warnings{color:#b45309;font-size:12px;padding-left:18px;margin:6px 0}p.wz-warnings{padding-left:0}
 .preview-tile{pointer-events:none;margin:6px 0}
 @media (max-width:760px){.wizard-body{grid-template-columns:1fr}}
+/* 录像收件箱 */
+#recordings{overflow:auto;min-width:0}
+.recordings-page .form-row label.check{flex:0 0 auto;display:flex;gap:6px;align-items:center;color:var(--text,#1f2430)}
+.recordings-page .form-row label.check input{width:auto}
+.rec-table td{vertical-align:top}.rec-table td:last-child{white-space:nowrap}
+.rec-table .chips .tag{display:inline-flex;gap:6px;align-items:center}
+.tag.rec-ng{border-left-color:var(--red,#c9372c)}.tag.rec-review{border-left-color:#d68c14}.tag.rec-ok{border-left-color:#1a7f37}

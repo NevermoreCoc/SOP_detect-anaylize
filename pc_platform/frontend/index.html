@@ -15,6 +15,7 @@
   <div class="top-actions">
     <details class="menu" id="more-menu"><summary>更多</summary><div class="menu-list">
       <button data-mode="stations">工位、工单与模型下发</button>
+      <button data-mode="recordings">录像收件箱（标注）</button>
       <button data-mode="replay">规则试算（合成事件）</button>
       <button data-mode="jobs">模型训练</button>
       <button data-mode="models">模型管理与替换</button>
@@ -38,6 +39,7 @@
   <section id="replay" class="view sim" hidden><div class="run-controls"><label>证据来源<select id="provider"><option value="simulation">合成演示事件</option><option value="manual_reference">本轮录像 · 人工复核</option><option value="lstm_candidate">本轮录像 · LSTM候选</option></select></label><label id="case-label">演示情况<select id="case"><option value="normal">正常完成</option><option value="repeat">重复同一标记位置</option><option value="missing">缺少前置动作</option><option value="early">提前作标记</option><option value="unknown">最后位置未确认</option><option value="rework">提前标记后返工</option></select></label><button id="start-run" class="primary">启动本轮</button><button id="next-event">回放下一事件</button><button id="all-events">回放全部</button><button id="close-run">结束本轮并核对</button></div><div id="run-summary"></div><div class="replay-grid"><section><h2>卡片执行状态</h2><div id="run-cards" class="scroll"></div></section><section><h2>事件与判定依据</h2><div id="event-log" class="scroll"></div></section></div></section>
   <section id="objects" class="view objects-view" hidden></section>
   <section id="stations" class="view" hidden></section>
+  <section id="recordings" class="view" hidden></section>
   <section id="runs" class="view" hidden></section>
   <section id="compare" class="view" hidden></section>
   <section id="jobs" class="view" hidden></section>

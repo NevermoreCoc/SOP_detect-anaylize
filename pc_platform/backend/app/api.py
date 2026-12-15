@@ -48,6 +48,9 @@ from app.station import control as station_control  # noqa: E402
 from app.station import models as station_models  # noqa: E402
 from app.station import stations as station_files  # noqa: E402
 from app.station import workorders  # noqa: E402
+from app.station import recording as station_recording  # noqa: E402
+import app.video.edge_recordings as edge_recordings  # noqa: E402
+from app import protocol  # noqa: E402
 from app.station.deploy import parse_edges  # noqa: E402
 
 
@@ -110,6 +113,7 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
     drafts = Drafts(store.root)
     regressions = regression.Regressions(store.root)
     reports = report_records.ReportStore(store.root / 'stations')
+    inbox_root = store.root / 'recordings_inbox'
     vocab_cache = {}
     models = models or model_registry.Models()
     model_root = Path(model_root or job_queue.ROOT)
@@ -522,6 +526,7 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
             address = edges.view(station_id)
             rows.append({'id': station_id, 'name': station.get('name', station_id),
                          'deploy': station.get('deploy'), 'source': station.get('source'),
+                         'recording': station.get('recording'),
                          'errors': station_files.errors(station, configs),
                          'edge': bool(address['url']), 'edgeUrl': address['url'], 'edgeSource': address['source']})
         return {'stations': rows}
@@ -531,6 +536,81 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
         source = await run_in_threadpool(station_files.save_source, station_id, await body(request), configs)
         station = station_files.load(station_id, configs)
         return {'source': source, 'errors': station_files.errors(station, configs)}
+
+    @app.put('/api/stations/{station_id}/recording')
+    async def save_recording(station_id: str, request: Request):
+        saved = await run_in_threadpool(station_recording.save, station_id, await body(request), configs)
+        station = station_files.load(station_id, configs)
+        return {'recording': saved, 'errors': station_files.errors(station, configs)}
+
+    # recordings pulled from Orin for annotation (data flywheel) ---------------
+    @app.get('/api/recordings/settings')
+    def recording_settings():
+        return station_recording.view()
+
+    @app.get('/api/recordings/orin')
+    async def orin_recordings(station: str):
+        station_files.load(station, configs)
+        base = edges.get(station)
+        if not base:
+            raise ValueError('这个工位还没有配置 Orin 地址')
+        return await run_in_threadpool(protocol.get, edge_recordings.edge_url(base, station, '/recordings'),
+                                       token=edge_token)
+
+    @app.get('/api/recordings/inbox')
+    def recording_inbox(station: str):
+        station_files.load(station, configs)
+        return {'station': station, 'segments': edge_recordings.inbox(station, inbox_root)}
+
+    @app.post('/api/recordings/pull')
+    async def pull_recordings(request: Request):
+        data = await body(request)
+        station = str(data.get('station') or '')
+        station_files.load(station, configs)
+        base = edges.get(station)
+        if not base:
+            raise ValueError('这个工位还没有配置 Orin 地址')
+        since = edge_recordings.wall(data['since']) if data.get('since') else None
+        until = edge_recordings.wall(data['until']) if data.get('until') else None
+        policy = {'results': data.get('results', station_recording.PULL_DEFAULTS['results']),
+                  'okFraction': data.get('okFraction', station_recording.PULL_DEFAULTS['okFraction'])}
+        margin = data.get('marginS', station_recording.PULL_DEFAULTS['marginS'])
+        return await run_in_threadpool(edge_recordings.pull, base, station, policy, margin, since, until,
+                                       edge_token, inbox_root)
+
+    @app.post('/api/recordings/register')
+    async def register_recording(request: Request):
+        data = await body(request)
+        station_id = str(data.get('station') or '')
+        station = station_files.load(station_id, configs)
+        _, binding = station_files.published(station, configs)
+        purpose = data.get('purpose')
+        return await run_in_threadpool(
+            edge_recordings.register, station_id, str(data.get('file') or ''), purpose, str(data.get('by') or ''),
+            station_files.source_id(station, binding), used_for_training() if purpose == 'test' else (),
+            inbox_root, registry)
+
+    @app.post('/api/recordings/run')
+    async def run_recording_cycle(request: Request):
+        """为收件箱里已登记的一段录像、按其中一轮的录像内时间窗建一次运行（接上回放与真值标注）。"""
+        data = await body(request)
+        station_id = str(data.get('station') or '')
+        station = station_files.load(station_id, configs)
+        entry = next((r for r in edge_recordings.inbox(station_id, inbox_root) if r['file'] == data.get('file')), None)
+        if entry is None:
+            raise KeyError(f'收件箱里没有 {data.get("file")}')
+        if not entry['registered']:
+            raise ValueError('这段录像还没登记用途，先登记再建运行')
+        cycle = next((c for c in entry['cycles'] if c['id'] == data.get('cycle')), None)
+        if cycle is None or not cycle.get('videoWindow'):
+            raise ValueError('这段录像里没有这一轮的画面')
+        deploy = station['deploy']
+        run = run_pipeline.create_run(
+            store, deploy['recipe']['id'], deploy['recipe']['version'], deploy['binding']['id'],
+            deploy['binding']['version'], entry['registered']['sha256'], cycle['videoWindow'][0], cycle['videoWindow'][1],
+            station.get('developmentTrust', []), True, registry=registry, configs=configs)
+        worker.submit(run['id'])
+        return {'id': run['id']}
 
     @app.put('/api/stations/{station_id}/edge')
     async def save_edge(station_id: str, request: Request):

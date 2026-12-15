@@ -135,6 +135,8 @@ def errors(station, root=app.configs.CONFIG_ROOT):
             if model not in binding['models']:
                 found.append(f'runtime.engines 的 {model} 不是工位绑定里的模型')
     found += source_errors(station.get('source'))
+    from app.station.recording import recording_errors   # 延迟导入：recording 依赖本模块
+    found += recording_errors(station.get('recording'))
     found += runtime_errors(station.get('runtime', {}))
     found += cycle_errors(station.get('cycle'))
     for n, shift in enumerate(station.get('shifts', [])):

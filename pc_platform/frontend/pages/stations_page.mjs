@@ -2,13 +2,17 @@
 // 地址存在 PC 的 platform_data/edges.json（页面保存的优先于启动参数 --edge），改完立即生效。
 // 看板地址存在 platform_data/board.json（页面优先于 --board）：下发工位时同时发一份到看板。
 // 相机源写回 app/stations/<id>.json 的 source。判定与识别都在 Orin 上完成，本页只做编排与下发。
+// 录像设置写回同一文件的 recording 段（档位见 app/station/recording.py），随“下发换型”到 Orin。
+import {describeEstimate, FIELDS as REC_FIELDS, formatBytes, matchPreset, recordingFromForm} from '../models/recording_model.mjs';
+
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const remember = {get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} }};
 
 const S = {stations: [], models: [], videos: [], selected: null, busy: null, messages: {}, form: {}, probe: {},
-  conversion: {}, live: {}, sourceOpen: false, report: null, exceptions: [], reportOpen: false, board: null};
+  conversion: {}, live: {}, sourceOpen: false, report: null, exceptions: [], reportOpen: false, board: null,
+  recording: {presets: [], default: 'standard'}};
 
 async function api(path, body, method) {
   const verb = method || (body === undefined ? 'GET' : 'POST');
@@ -64,6 +68,7 @@ function build() {
     if (act === 'testEdge') testEdge(station);
     if (act === 'clearEdge') clearEdge(station);
     if (act === 'saveSource') saveSource(station);
+    if (act === 'saveRecording') saveRecording(station);
     if (act === 'push') push(station);
     if (act === 'workorder') workorder(station);
     if (act === 'model') dispatchModel(station);
@@ -76,12 +81,15 @@ function build() {
     const holder = e.target.closest('[data-station]');
     if (!key || !holder) return;
     (S.form[holder.dataset.station] ??= {})[key] = e.target.value;
+    if (key.startsWith('rec.')) paintEstimate(holder.dataset.station);
   };
   // 切换“相机/录像”要换字段，重新渲染时记住已填内容与折叠状态。
   page.onchange = e => {
     const holder = e.target.closest('[data-station]');
-    if (!holder || e.target.dataset.field !== 'src.kind') return;
-    (S.form[holder.dataset.station] ??= {})['src.kind'] = e.target.value;
+    const key = e.target.dataset.field;
+    if (!holder || !['src.kind', 'rec.choice'].includes(key)) return;
+    (S.form[holder.dataset.station] ??= {})[key] = e.target.value;
+    if (key === 'rec.choice') S.recordingOpen = true;   // 换档位要重画，别把卡片收起来
     render();
   };
   $('report-panel-open').addEventListener('toggle', e => {
@@ -102,6 +110,7 @@ async function refresh() {
   }
   try { S.models = (await api('/api/model-dispatch/candidates')).models || []; } catch { S.models = []; }
   try { S.board = await api('/api/settings/board'); } catch { S.board = null; }
+  try { S.recording = await api('/api/recordings/settings'); } catch { S.recording = {presets: [], default: 'standard'}; }
   try {
     const videos = await api('/api/videos');
     S.videos = Array.isArray(videos) ? videos : videos.videos || [];
@@ -268,6 +277,59 @@ function sourceFields(station) {
       `<option value="${v}" ${v === pick('src.codec', 'h264') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
 }
 
+// 录像卡：选档位（标准／省空间／高清／自定义／关闭），自定义时可改各项；下方估算占用。
+function recordingChoice(station) {
+  return (S.form[station.id] || {})['rec.choice'] ?? matchPreset(station.recording, S.recording.presets);
+}
+
+function recordingDraft(station) {
+  const form = S.form[station.id] || {};
+  const choice = recordingChoice(station);
+  if (choice !== 'custom') {
+    const preset = S.recording.presets.find(p => p.id === choice);
+    return preset || null;
+  }
+  const base = station.recording?.enabled ? station.recording
+    : S.recording.presets.find(p => p.id === S.recording.default) || {};
+  const out = {};
+  for (const k of REC_FIELDS) out[k] = form[`rec.${k}`] ?? base[k] ?? '';
+  return out;
+}
+
+function paintEstimate(stationId) {
+  const station = S.stations.find(s => s.id === stationId);
+  const el = document.getElementById('rec-estimate');
+  if (station && el) el.textContent = describeEstimate(recordingDraft(station)) || '';
+}
+
+function recordingCard(station) {
+  const choice = recordingChoice(station);
+  const draft = recordingDraft(station);
+  const busy = S.busy === station.id;
+  const options = [...S.recording.presets.map(p => [p.id, p.label]), ['custom', '自定义'], ['off', '关闭录像']];
+  const labels = {fps: '帧率', width: '宽度（留空＝原图）', bitrateKbps: '码率 kbps', quotaGB: '本机配额 GB', segmentS: '每段秒数'};
+  const fields = choice === 'custom' ? REC_FIELDS.map(k => `<label>${labels[k]}<input data-field="rec.${k}"
+      value="${esc(draft?.[k] ?? '')}" inputmode="decimal" autocomplete="off"></label>`).join('')
+    : choice === 'off' ? ''
+    : `<p class="muted">${esc(draft.fps)} 帧/秒 · 宽 ${esc(draft.width ?? '原图')} · ${esc(draft.bitrateKbps)} kbps ·
+      本机配额 ${esc(draft.quotaGB)} GB · 每段 ${esc(draft.segmentS)} 秒</p>`;
+  const saved = matchPreset(station.recording, S.recording.presets);
+  const savedLabel = saved === 'off' ? '未开启' : saved === 'custom' ? '自定义'
+    : (S.recording.presets.find(p => p.id === saved)?.label || saved);
+  return `<details class="detail-card source-block" ${S.recordingOpen ? 'open' : ''} id="recording-card">
+      <summary><h3>录像（供标注与追溯）</h3><span class="muted">当前：${esc(savedLabel)}</span></summary>
+      <div class="form-row">
+        <label>档位<select data-field="rec.choice">${options.map(([id, label]) =>
+          `<option value="${esc(id)}" ${id === choice ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>
+        ${fields}
+        <button data-act="saveRecording" data-station="${esc(station.id)}" ${busy ? 'disabled' : ''}>保存录像设置</button>
+      </div>
+      <p class="muted" id="rec-estimate">${esc(choice === 'off' ? '' : describeEstimate(draft))}</p>
+      <p class="muted">Orin 识别的同时按设置录像，存成 5 分钟一段（附逐帧时间），超出本机配额从最旧的段删起；
+        到“更多 → 录像收件箱”按轮结果拉回来标注。保存后点“下发换型”才会发到 Orin。录像拍的是现场作业，开关与保留期按公司规定执行。</p>
+    </details>`;
+}
+
 function detail(station) {
   const message = S.messages[station.id] || '';
   const failed = message && !message.startsWith('已');
@@ -312,6 +374,8 @@ function detail(station) {
         或写 platform_data/stations/${esc(station.id)}/secrets.json。已存在的 Orin 工位保留自己的视频源，这里只在它首次按模板创建时生效。
         MVS 工业相机填相机序列号（Orin 上 <code>probe_stream.py</code> 或 MVS 客户端可查，留空表示单机自动选择）；UVC 相机填 Orin 上的序号或设备节点（<code>v4l2-ctl --list-devices</code> 可查）。这里的相机源会随下发合并进 Orin 的本地工位配置，取值与 Orin 的校验一致。</p>
     </details>
+
+    ${recordingCard(station)}
 
     <section class="detail-card"><h3>3 · 工单</h3>
       <div class="form-row">
@@ -367,6 +431,9 @@ function liveLine(station) {
   if (live.processed !== undefined) parts.push(`已处理 ${esc(live.processed)} 帧`);
   if (live.workorder?.number) parts.push(`工单 ${esc(live.workorder.number)}`);
   if (live.source?.state) parts.push(`视频源 ${esc(live.source.state)}`);
+  const rec = live.source?.recording;
+  if (rec) parts.push(rec.state === 'error' ? `录像出错 ${esc(rec.error || '')}`
+    : `录像 ${esc(rec.state)} · 本机 ${esc(rec.segments ?? 0)} 段 ${esc(formatBytes(rec.bytes))}${rec.dropped ? ` · 丢帧 ${esc(rec.dropped)}` : ''}`);
   if (live.error) parts.push(`错误 ${esc(live.error)}`);
   if (live.pending) parts.push(`待补发：${esc(live.pending)}`);
   return `<p class="${live.state === 'running' ? 'edge-result ok' : 'edge-result'}">${parts.join(' · ')}（看板画面由此推流）</p>`;
@@ -492,6 +559,24 @@ async function saveSource(stationId) {
     S.form[stationId] = {...S.form[stationId], 'src.kind': result.source.kind};
     await refresh();
     return result.errors?.length ? `相机源已保存，但工位仍有配置问题：${result.errors.join('；')}` : '相机源已保存';
+  });
+}
+
+async function saveRecording(stationId) {
+  const station = S.stations.find(s => s.id === stationId);
+  const choice = recordingChoice(station);
+  let body;
+  try {
+    body = recordingFromForm(choice, recordingDraft(station) || {}, S.recording.presets);
+  } catch (error) { S.messages[stationId] = error.message; render(); return; }
+  S.recordingOpen = true;
+  await act(stationId, async () => {
+    const result = await api(`/api/stations/${stationId}/recording`, body, 'PUT');
+    delete S.form[stationId]['rec.choice'];
+    for (const k of REC_FIELDS) delete S.form[stationId][`rec.${k}`];
+    await refresh();
+    return result.errors?.length ? `录像设置已保存，但工位仍有配置问题：${result.errors.join('；')}`
+      : '已保存录像设置，点“下发换型”后发到 Orin 生效';
   });
 }
 

@@ -30,6 +30,14 @@
     "maxDurationS": null,
     "note": "空闲超时 120 秒、不限最长时长（用户 2026-11-19 确认）"
   },
+  "recording": {
+    "enabled": true,
+    "fps": 10,
+    "width": 1224,
+    "bitrateKbps": 4000,
+    "quotaGB": 20,
+    "segmentS": 300
+  },
   "developmentTrust": [],
   "shifts": []
 }

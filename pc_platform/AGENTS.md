@@ -29,11 +29,11 @@ pc_platform/
 │   │   ├── models/              # 模型清单、训练信息、单帧试跑与登记
 │   │   ├── recognition/         # 手部事实、识别原语、识别引擎
 │   │   ├── analysis/            # 事实提取、流程分析、运行视图
-│   │   ├── video/               # 录像登记、轮次切分、真值时间线、区域与轨道
+│   │   ├── video/               # 录像登记、轮次切分、真值时间线、区域与轨道；edge_recordings 从 Orin 拉录像进待标注收件箱
 │   │   ├── dataset/             # 数据集构建与标注
 │   │   ├── training/            # 训练、调参、测速
 │   │   ├── render/              # 评审视频渲染
-│   │   ├── station/             # 工位、连接、换型、工单、模型下发、实时控制
+│   │   ├── station/             # 工位、连接、换型、工单、模型下发、实时控制；recording 录像档位与设置
 │   │   └── reporting/           # 下发留痕、异常与报表
 │   ├── config/                  # 动作库和识别原语参数元数据
 │   ├── app/recipes|bindings/    # 已发布不可变配置

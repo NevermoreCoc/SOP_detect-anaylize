@@ -36,7 +36,7 @@ const state={draft:structuredClone(originals['oil-tank'].recipeDraft||originals[
 const ctx=()=>({recipe:state.draft,binding:state.binding,primitives:PRIMITIVES,messages:state.messages,classes:state.classes,classesLoading:state.classesLoading,folds:state.folds,bindingTab:state.bindingTab});
 // Open/closed state of collapsible sections, kept across re-renders (toggle does not bubble, so capture it).
 document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.fold)state.folds.set(d.dataset.fold,d.open);},true);
-const MODES=['home','editor','objects','stations','runs','replay','jobs','models','compare','reuse'];
+const MODES=['home','editor','objects','stations','recordings','runs','replay','jobs','models','compare','reuse'];
 const [hashMode,hashRun,hashT]=location.hash.slice(1).split('/');
 if(MODES.includes(hashMode))state.mode=hashMode;
 const scene=()=>$('scene').value;
@@ -108,12 +108,13 @@ async function addLibraryAtom(form){
   return result;
 }
 function moveCard(id,before){if(id===before)return;edit(()=>{const cards=state.draft.cards;const index=cards.findIndex(c=>c.id===id);if(index<0)return;const [card]=cards.splice(index,1);const dest=cards.findIndex(c=>c.id===before);cards.splice(dest<0?cards.length:dest,0,card);});}
-let stationsModule=null,runsModule=null,jobsModule=null,modelsModule=null,compareModule=null;
+let stationsModule=null,recordingsModule=null,runsModule=null,jobsModule=null,modelsModule=null,compareModule=null;
 const classWeights={};
 async function setMode(mode,options={}){
   state.mode=mode;$('more-menu').open=false;history.replaceState(null,'',`#${mode}`);
   render();renderHelp();
   if(mode==='stations'){stationsModule??=await import('./pages/stations_page.mjs');await stationsModule.open();}
+  if(mode==='recordings'){recordingsModule??=await import('./pages/recordings_page.mjs');await recordingsModule.open({openRun:run=>setMode('runs',{run})});}
   if(mode==='runs'){runsModule??=await import('./pages/replay.mjs');await runsModule.open({recipe:scene(),...options});}
   if(mode==='jobs'){jobsModule??=await import('./pages/jobs_page.mjs');await jobsModule.open();}
   if(mode==='compare'){compareModule??=await import('./pages/compare_page.mjs');await compareModule.open({recipe:()=>scene(),flush:flushDraft,openRun:run=>setMode('runs',{run})});}
@@ -164,6 +165,7 @@ const INTRO={home:['开始','PC 负责工艺编排、模型训练与版本管理
   objects:['对象与工位','把工艺里提到的物体（扳手、接头……）对应到检测模型的类别，并设定 A／B 等身份规则。'],
   runs:['运行与回放','用一段录像按工艺自动识别并判定；回放时查看每个工步的证据，证据不足时人工确认。'],
   stations:['工位、工单与模型下发','把已发布的工艺与工位绑定、生产工单和训练好的权重下发到工位的 Orin；先发布新版本，下发成功后 Orin 按新版本重载。'],
+  recordings:['录像收件箱','从 Orin 按每轮结果拉回录像段，指定训练／调参／测试用途后登记，再为某一轮建运行去回放和标真值。'],
   jobs:['模型训练','在本机后台训练模型，查看训练进度、曲线、日志和输出，可以取消。'],
   models:['模型管理与替换','扫描训练输出，查看训练信息、指标和类别，并将权重替换进工位绑定草稿。'],
   compare:['回归对比','发布前，用已发布版本和草稿（或另一组版本）在固定回归集上各跑一遍，逐项看结论、识别片段和每帧条件的变化。'],
@@ -205,6 +207,11 @@ const HELP={
       '填写操作人后点对应工位的“下发换型”；需要时填工单编号下发工单，或选一个 .pt 权重下发模型。',
       '成功后页面显示实际下发的版本；Orin 校验并写入后会按新版本重载实时识别，权重在板卡上导出 engine。'],
     tips:['Orin 地址在 PC 启动时用 --edge 工位=地址 配置；未配置的工位不能下发。','下发失败不会改动 PC 或 Orin 的版本指针，排除网络或配置问题后可重试。','下发结果都记在页面底部的“下发留痕与异常”，失败原因就是 Orin 返回的内容。','看板只展示 Orin 上报的实际版本，不再提供下发按钮。']},
+  recordings:{title:'录像收件箱怎么用',steps:['先在“工位、工单与模型下发”的录像卡选好档位（推荐“标准”），点“下发换型”，Orin 开始边识别边录像。',
+      '回到本页，选工位和时间范围，勾选要全要的结果（不合格、待复核），合格轮按比例抽，点“拉取”。只下载覆盖选中轮的录像段。',
+      '每段列出覆盖的轮及其在录像里的时间。看过后选用途（训练／调参／测试）点“登记”，录像进入录像登记表。',
+      '登记后点某一轮旁的“建运行”，用这一轮在录像里的时间段建一次运行，到“运行与回放”看证据、修真值。'],
+    tips:['“测试”录像以后不能再用于训练，只有它能做独立验收；参与过训练的录像只能做开发诊断。','拉取中断了再点一次会续传；已在收件箱的段不会重复下载。','Orin 本机录像超出配额会从最旧的段删起，要标的轮及时拉回来。']},
   reuse:{title:'平台架构与复用',steps:['本页说明工艺模板、工位绑定、识别原语、模型和下发如何分层，以及两个示例工艺共用了哪些动作。','PC 负责配置与训练管理，Orin 负责识别和实时／离线判定，独立看板负责展示结果。'],tips:['PC 可编排识别参数与原语 metadata，但不执行识别或判定。']}};
 const GLOSSARY=[['工艺','一道装配工序要核对的全部内容，按版本发布。'],['工序卡片','工艺里的一个工步，如“紧固接头”，只用于分组。'],
   ['检查项（节点）','一个要核对的动作，例如“扭力扳手紧固接头 A、B”，带目标位置和完成条件。'],
