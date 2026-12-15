@@ -1,7 +1,7 @@
 """Orin 工位端接口（/api/edge/...）：工位、轮记录、工单、操作员、模型、控制与实时数据。
 
 挂在边缘服务里，只对外提供本机自己产出的东西：工位状态、本地轮记录（供 PC 断网回填）、
-工单与操作员、模型下发、控制指令、MJPEG 画面与结构化实时结果。
+工单与操作员、模型下发、控制指令、MJPEG 画面与结构化实时结果，以及工位录像（供 PC 拉取标注）。
 
 约定：路由抛 ValueError 表示参数或配置不合法（应用层映射成 400），抛 KeyError 表示工位、
 轮记录、关键帧之类找不到（映射成 404）。判定结论来自 edge/core/kernel.py，本模块只读不判；
@@ -10,14 +10,16 @@
 import asyncio
 import json
 import logging
+import os
 from pathlib import Path
 
-from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
 import edge.core.config
 from edge.records.cycles import SOURCES
+from edge.runtime import recorder
 from edge.settings import SETTINGS
 from edge.station import models, stations, workorders
 from edge.station.deploy import receive
@@ -55,15 +57,17 @@ def parse_sources(value):
     return chosen
 
 
-def edge_router(cycle_store, configs=edge.core.config.CONFIG_ROOT, live=None):
+def edge_router(cycle_store, configs=edge.core.config.CONFIG_ROOT, live=None, recordings_token=None):
     """构造 /api/edge 路由并返回 APIRouter。
 
     cycle_store 提供轮记录与部署登记的读写；configs 是已发布配置的根目录；live 是实时
     运行时（LiveManager），不传时只暴露“看已落盘数据”的路由，离线查看与测试走这条路。
+    recordings_token 是录像接口的访问令牌，不传时取环境变量 SOP_EDGE_TOKEN；两者都没有则录像接口不设令牌。
 
     函数自身不抛异常，问题都留到请求期抛出，再由应用层统一映射成 400 / 404。
     """
     router = APIRouter(prefix='/api/edge')
+    token = os.environ.get('SOP_EDGE_TOKEN') if recordings_token is None else recordings_token
 
     async def body(request):
         """读取请求体并确认是 JSON 对象，返回 dict。
@@ -277,6 +281,40 @@ def edge_router(cycle_store, configs=edge.core.config.CONFIG_ROOT, live=None):
         if not path.exists():
             raise KeyError(name)
         return FileResponse(path, media_type='image/jpeg')
+
+    def recording_folder(station_id, request):
+        """录像拍的是现场工人：配了令牌就要求 Bearer 令牌（否则 401），再返回该工位的录像目录。"""
+        if token and request.headers.get('authorization') != f'Bearer {token}':
+            raise HTTPException(status_code=401, detail='录像接口需要有效的访问令牌')
+        return recorder.recording_folder(stations.load(station_id, configs), cycle_store.root)
+
+    @router.get('/stations/{station_id}/recordings')
+    def recordings(station_id: str, request: Request, start: float = None, end: float = None):
+        """GET .../recordings?start=&end=：已收尾的录像段（按开始时间升序），供 PC 按轮挑段拉取。
+
+        start / end 是 Unix 秒，只返回与 [start, end] 有重叠的段；正在写的段不在列表里，收尾后才可取。
+        """
+        folder = recording_folder(station_id, request)
+        found = recorder.list_segments(folder)
+        if start is not None:
+            found = [s for s in found if s['endWall'] >= start]
+        if end is not None:
+            found = [s for s in found if s['startWall'] <= end]
+        enabled = recorder.recording_settings(stations.load(station_id, configs)) is not None
+        return {'station': station_id, 'enabled': enabled, 'segments': found}
+
+    @router.get('/stations/{station_id}/recordings/{name}')
+    def recording_file(station_id: str, name: str, request: Request):
+        """GET .../recordings/{name}：下载一段录像（.mkv，支持 Range 断点续传）或它的逐帧时间（.frames.csv）。
+
+        只给段索引里登记过的文件名，挡住目录穿越，也不给正在写的段；不存在抛 KeyError → 404。
+        """
+        folder = recording_folder(station_id, request)
+        listed = {n for s in recorder.list_segments(folder) for n in (s['file'], s['frames'])}
+        if name not in listed or not (folder / name).exists():
+            raise KeyError(name)
+        media = 'video/x-matroska' if name.endswith(recorder.VIDEO_SUFFIX) else 'text/csv; charset=utf-8'
+        return FileResponse(folder / name, media_type=media, filename=name)
 
     if live is not None:
         live_routes(router, live, configs)

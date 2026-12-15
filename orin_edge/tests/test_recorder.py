@@ -318,5 +318,78 @@ class CameraAttachTest(unittest.TestCase):
         camera.close()
 
 
+
+class RecordingsApiTest(unittest.TestCase):
+    """录像接口：按时间挑段、下载段文件与逐帧时间、断点续传、只给索引里的文件、令牌。"""
+
+    def setUp(self):
+        import json
+        from fastapi import FastAPI
+        from fastapi.responses import JSONResponse
+        from fastapi.testclient import TestClient
+        import edge.core.config
+        from edge.api import edge_router
+        from edge.records.cycles import CycleStore
+        self.tmp = Path(tempfile.mkdtemp())
+        self.configs = self.tmp / 'configs'
+        (self.configs / 'stations').mkdir(parents=True)
+        station = json.loads((edge.core.config.CONFIG_ROOT / 'stations' / 'station40.json').read_text(encoding='utf-8'))
+        station['recording'] = CONFIG
+        (self.configs / 'stations' / 'station40.json').write_text(json.dumps(station, ensure_ascii=False),
+                                                                  encoding='utf-8')
+        self.store = CycleStore(self.tmp / 'stations')
+        self.folder = recorder.recording_folder(station, self.store.root)
+        rec = recorder.Recorder('station40', settings(segmentS=10), self.folder, writer_factory=fake_factory)
+        for n in range(30):                       # 三段：BASE..+10、+10..+20、+20..+30
+            rec.write(frame(), BASE + n)
+        rec.close_segment()
+        self.names = [s['file'] for s in rec.segments()]
+
+        def client(token=''):
+            app = FastAPI()
+
+            @app.exception_handler(KeyError)
+            async def missing(request, error):
+                return JSONResponse({'error': str(error)}, status_code=404)
+            app.include_router(edge_router(self.store, self.configs, recordings_token=token))
+            return TestClient(app)
+        self.client = client
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_list_filters_by_wall_time(self):
+        api = self.client()
+        listed = api.get('/api/edge/stations/station40/recordings').json()
+        self.assertTrue(listed['enabled'])
+        self.assertEqual([s['file'] for s in listed['segments']], self.names)
+        picked = api.get('/api/edge/stations/station40/recordings', params={'start': BASE + 12, 'end': BASE + 15})
+        self.assertEqual([s['file'] for s in picked.json()['segments']], self.names[1:2])
+
+    def test_download_segment_frames_and_range(self):
+        api = self.client()
+        video = api.get(f'/api/edge/stations/station40/recordings/{self.names[0]}')
+        self.assertEqual(video.status_code, 200)
+        self.assertEqual(len(video.content), 1000)
+        part = api.get(f'/api/edge/stations/station40/recordings/{self.names[0]}', headers={'Range': 'bytes=900-'})
+        self.assertEqual(part.status_code, 206)
+        self.assertEqual(len(part.content), 100)
+        frames = api.get('/api/edge/stations/station40/recordings/' + self.names[0].replace('.mkv', '.frames.csv'))
+        self.assertTrue(frames.text.startswith('frame,wall\n0,'))
+
+    def test_only_indexed_files_are_served(self):
+        api = self.client()
+        (self.folder / 'other.mkv').write_bytes(b'x')
+        for name in ('other.mkv', 'segments.jsonl', '..%2F..%2Fsecrets.json', 'missing.mkv'):
+            with self.subTest(name=name):
+                self.assertEqual(api.get(f'/api/edge/stations/station40/recordings/{name}').status_code, 404)
+
+    def test_token_required_when_configured(self):
+        api = self.client('s3cret')
+        self.assertEqual(api.get('/api/edge/stations/station40/recordings').status_code, 401)
+        ok = api.get('/api/edge/stations/station40/recordings', headers={'Authorization': 'Bearer s3cret'})
+        self.assertEqual(ok.status_code, 200)
+
+
 if __name__ == '__main__':
     unittest.main()

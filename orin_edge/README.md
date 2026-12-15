@@ -103,6 +103,7 @@ PC 不必轮询；参数不合法或找不到资源时返回 400/404 并记一�
 - 结构化结果：`WS /api/edge/stations/<id>/ws`（同一事件源另有 SSE `/events`），含 `state`、`step_done`、`issue`、`cycle_closed`（步骤状态、置信度、工单、操作员）、`camera_lost`/`camera_restored`。
 - 视频：`preview.jpg` / `.mjpg`（叠加检测框）。
 - 上报：状态心跳、事件、画面、轮记录与关键帧（`--board-url`，失败后台重试，不阻塞判定）。
+- 录像（PC 拉取）：`GET /api/edge/stations/<id>/recordings?start=&end=` 列出已收尾的段（Unix 秒，按重叠筛选）；`GET .../recordings/<文件名>` 下载 `.mkv`（支持 Range 续传）或 `.frames.csv`。配了 `SOP_EDGE_TOKEN` 时要求 `Authorization: Bearer <令牌>`。
 
 ## 运行语义
 
