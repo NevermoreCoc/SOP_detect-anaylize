@@ -61,10 +61,11 @@ class RecordingConfigTest(unittest.TestCase):
         self.assertIsNone(recorder.recording_settings({'id': 's'}))
         self.assertIsNone(recorder.recording_settings({'id': 's', 'recording': {'enabled': False, 'fps': 10}}))
 
-    def test_enabled_requires_fps_bitrate_quota(self):
-        problems = recorder.recording_errors({'enabled': True})
-        self.assertEqual(len(problems), 3)
-        self.assertEqual(recorder.recording_errors(CONFIG), [])
+    def test_enabled_alone_uses_recommended_defaults(self):
+        self.assertEqual(recorder.recording_errors({'enabled': True}), [])
+        merged = recorder.recording_settings({'id': 's', 'recording': {'enabled': True}})
+        self.assertEqual((merged['fps'], merged['width'], merged['bitrateKbps'], merged['quotaGB']), (10, 1224, 4000, 20))
+        self.assertIsNone(recorder.recording_settings({'id': 's', 'recording': {'enabled': True, 'width': None}})['width'])
 
     def test_bad_values_rejected(self):
         for bad in ({'enabled': 'yes'}, {'fps': 0}, {'bitrateKbps': 4000.5}, {'quotaGB': -1}, {'segmentS': 5},
@@ -76,11 +77,11 @@ class RecordingConfigTest(unittest.TestCase):
         merged = recorder.recording_settings({'id': 's', 'recording': CONFIG})
         self.assertEqual(merged['segmentS'], 300)
         self.assertEqual(merged['backend'], 'auto')
-        self.assertIsNone(merged['width'])
+        self.assertEqual(merged['width'], 1224)
 
     def test_station_errors_include_recording(self):
         station = stations.load('station40')
-        self.assertTrue(any('recording' in p for p in stations.errors({**station, 'recording': {'enabled': True}})))
+        self.assertTrue(any('recording' in p for p in stations.errors({**station, 'recording': {'enabled': 1}})))
 
     def test_folder(self):
         station = {'id': 'station40', 'recording': CONFIG}

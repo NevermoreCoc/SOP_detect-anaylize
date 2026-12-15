@@ -2,8 +2,10 @@
 
 职责与位置：挂在 video_source.CameraSource 上，取流线程每拿到一帧就调用 offer()；
 编码与写盘在本模块自己的线程里做，队列满了丢帧并计数，**永远不拖慢取流与判定**。
-边界：只存画面，不做识别与判定；录不录、录多大由工位配置的 recording 段决定，
-帧率、码率、磁盘配额没有默认值——这些取决于现场的磁盘和标注需要，必须显式配置。
+边界：只存画面，不做识别与判定；录不录、录多大由工位配置的 recording 段决定。
+缺省值（DEFAULTS，用户 2026-12-15 认可的“标准”档）兼顾再训练、追溯和链路负担：
+10 帧/秒与识别采样同频；宽 1224 是 MV-CS050 原图 2448×2048 的一半（检测模型输入 640，不损失训练信息）；
+4 Mbps H.264 约 1.8 GB/小时；本机配额 20 GB 约存 11 小时，AGX Orin 自带 64 GB eMMC 也放得下。
 
 落盘布局（folder 默认 platform_data/stations/<工位>/recordings/，可用 recording.dir 改到大容量盘）：
   <工位>_<YYYYmmdd-HHMMSS>.mkv          一段录像（H.264；Jetson 硬件编码，其他机器 OpenCV）
@@ -26,8 +28,8 @@ from pathlib import Path
 import json
 
 BACKENDS = ('auto', 'gstreamer-nv', 'opencv')
-DEFAULTS = {'segmentS': 300, 'keyframeEveryS': 1.0, 'backend': 'auto', 'width': None, 'dir': None}
-REQUIRED = ('fps', 'bitrateKbps', 'quotaGB')
+DEFAULTS = {'fps': 10, 'width': 1224, 'bitrateKbps': 4000, 'quotaGB': 20, 'segmentS': 300, 'keyframeEveryS': 1.0,
+            'backend': 'auto', 'dir': None}
 INDEX = 'segments.jsonl'
 VIDEO_SUFFIX = '.mkv'
 FRAMES_SUFFIX = '.frames.csv'
@@ -39,8 +41,8 @@ REOPEN_PAUSE_S = 5.0     # 编码器打不开时，隔这么久再试，避免�
 def recording_errors(recording):
     """校验工位配置的 recording 段，返回问题清单；None（没配）表示不录像。
 
-    enabled=true 时 fps、bitrateKbps、quotaGB 必填；其余可选项有技术性默认值（DEFAULTS）。
-    没启用时也检查已写字段的类型，免得启用那天才发现写错。
+    没写的字段用 DEFAULTS；写了的检查类型与范围。没启用时也检查，免得启用那天才发现写错。
+    width 写 null 表示按相机原尺寸录。
     """
     if recording is None:
         return []
@@ -50,8 +52,6 @@ def recording_errors(recording):
     enabled = recording.get('enabled', False)
     if not isinstance(enabled, bool):
         found.append('recording.enabled 必须是 true 或 false')
-    if enabled is True:
-        found += [f'启用录像时必须填写 recording.{key}' for key in REQUIRED if recording.get(key) is None]
     for key in ('fps', 'quotaGB', 'segmentS', 'keyframeEveryS'):
         value = recording.get(key)
         if value is not None and (type(value) not in (int, float) or value <= 0):

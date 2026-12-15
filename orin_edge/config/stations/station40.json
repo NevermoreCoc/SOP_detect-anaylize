@@ -5,7 +5,7 @@
     "source": "视频源。kind=file 时用 video（data/video_registry.json 登记的视频 sha256）按实时速度回放，loop 表示播完重头再来；kind=rtsp 时用 url + credentials（环境变量名，账号密码放在 /etc/sop-board.env，不写进本文件）、codec（h264/h265）、transport（tcp/udp）、decoder（auto/gstreamer-nv/gstreamer/ffmpeg）；kind=mvs 时用 serial（海康 MVS 相机的序列号，可空但仅单机时自动选）走 MVS SDK 取 BGR8 帧，可选 width/height（ROI 裁剪）、fps，以及曝光/增益：exposureAuto、gainAuto 取 off/once/continuous，off 时用 exposureUs（微秒）与 gain 固定值；画面偏暗先用 continuous 自动拉亮，稳定后用 probe_stream 回读数值再固化；kind=usb 时用 device（摄像头序号如 0，或 /dev/videoN 路径）走 V4L2 打开 UVC 摄像头，可选 width、height、fps、fourcc（如 MJPG；1080p 高帧率 UVC 常在 MJPG 下才能给满帧率），不给就用相机默认格式。",
     "runtime": "运行时节奏与模型。sampleIntervalS 采样间隔（秒）；sampleEveryFrames 按帧采样，null 表示按时间；judgeEveryS 判定间隔（秒，判定按“轮开始到现在”重算）；device 推理设备（cpu / cuda:0）；engines 本机 TensorRT 引擎路径（只能在生成它的设备与 TensorRT 版本上用）；previewFps/previewWidth 预览帧率与宽度；reconnectS 相机断线重连间隔（秒）。",
     "cycle": "轮切分。mode=kernel_complete：第一次识别到工步动作开始，内核判完所有必做项结束；mode=external：只由外部指令起止。idleTimeoutS 无动作多久按未完成结束（秒），kernel_complete 必填；maxDurationS 最长时长，null 表示不设上限。",
-    "recording": "录像（可选，不写或 enabled=false 表示不录）。只对实时相机源生效，录像存为 mkv 分段并附逐帧墙钟时间，供 PC 拉取后抽帧标注。enabled=true 时必填：fps 录像帧率、bitrateKbps 码率（千比特/秒，Jetson 硬件编码时生效）、quotaGB 本机录像总配额（超出从最旧的段删起）；可选：width 录像宽度（偶数，等比缩放，留空按相机原尺寸）、segmentS 每段秒数（默认 300，按墙钟整点对齐）、keyframeEveryS 关键帧间隔（默认 1 秒）、backend 编码方式（auto/gstreamer-nv/opencv）、dir 录像根目录（默认 platform_data/stations/<工位>/recordings）。帧率、分辨率、码率、配额没有默认值，按现场磁盘与标注需要定。",
+    "recording": "录像（不写或 enabled=false 表示不录）。只对实时相机源生效，录像存为 mkv 分段并附逐帧墙钟时间，供 PC 拉取后抽帧标注。没写的字段用推荐缺省值（标准档）：fps 10（与识别采样同频）、width 1224（原图一半，null 表示按相机原尺寸）、bitrateKbps 4000（约 1.8 GB/小时）、quotaGB 20（本机录像总配额，超出从最旧的段删起）、segmentS 300（每段秒数，按墙钟整点对齐）、keyframeEveryS 1、backend auto（Jetson 硬件编码，其他机器 OpenCV）、dir 录像根目录（默认 platform_data/stations/<工位>/recordings，有 NVMe 时建议改到 NVMe）。PC 工位页可选档位后随下发换型生效。",
     "developmentTrust": "开发期信任的检查项 id 列表：命中的检查项可以按开发证据采信（受工艺与证据等级限制），正式验收后应为空。",
     "shifts": "班次时间表；为空表示不按班次切分。",
     "deploy": "当前上线的工艺与工位绑定版本，必须指向 config/published 下已存在的版本；换型只改这里。"
@@ -38,6 +38,14 @@
     "idleTimeoutS": 120,
     "maxDurationS": null,
     "note": "空闲超时 120 秒、不限最长时长（用户 2026-11-19 确认）"
+  },
+  "recording": {
+    "enabled": true,
+    "fps": 10,
+    "width": 1224,
+    "bitrateKbps": 4000,
+    "quotaGB": 20,
+    "segmentS": 300
   },
   "developmentTrust": [],
   "shifts": [],

@@ -113,14 +113,13 @@ PC 不必轮询；参数不合法或找不到资源时返回 400/404 并记一�
 
 ## 录像（数据飞轮）
 
-工位配置加 `recording` 段并设 `enabled: true` 后，实时相机源在识别的同时把画面录下来，供 PC 拉取后抽帧、标注、再训练：
+工位配置的 `recording` 段设 `enabled: true` 后，实时相机源在识别的同时把画面录下来，供 PC 拉取后抽帧、标注、再训练。没写的字段用推荐缺省值（“标准”档，PC 工位页可改选“省空间”“高清”或自定义）：
 
 ```json
-"recording": {"enabled": true, "fps": <录像帧率>, "bitrateKbps": <码率>, "quotaGB": <本机配额>,
-              "width": null, "segmentS": 300, "dir": "/mnt/nvme/recordings"}
+"recording": {"enabled": true, "fps": 10, "width": 1224, "bitrateKbps": 4000, "quotaGB": 20, "segmentS": 300}
 ```
 
-- 帧率、码率、配额**没有默认值**，按现场磁盘和标注需要填写；`width` 留空按相机原尺寸录。
+- 10 帧/秒与识别采样同频；宽 1224 是原图 2448×2048 的一半（检测模型输入 640，不损失训练信息）；4 Mbps 约 1.8 GB/小时，20 GB 约存 11 小时。`width: null` 按相机原尺寸录；有 NVMe 时用 `dir` 把录像放过去并加大配额。
 - 编码在独立线程，跟不上就丢帧计数，不拖慢取流和判定；Jetson 上走 `nvv4l2h264enc` 硬件编码，其他机器用 OpenCV 自带编码（仅调试）。
 - 每段是 `<工位>_<开始时间>.mkv`，按墙钟整 `segmentS` 秒对齐切段，旁边的 `.frames.csv` 记逐帧墙钟时间（与轮记录的 `startedAt` 同一基准），`segments.jsonl` 是段索引。
 - 总大小超过 `quotaGB` 从最旧的段删起；断电留下的未收尾段在下次启动时补登（`recovered: true`）。
