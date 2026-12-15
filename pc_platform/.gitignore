@@ -1,0 +1,30 @@
+# 环境
+.venv/
+.venv_rtm/
+__pycache__/
+*.pyc
+
+# 视频（原始视频与输出视频都不入库）
+*.mp4
+*.avi
+*.mov
+*.mkv
+
+# 模型权重
+*.pth
+*.pth.tmp
+*.pt
+*.onnx
+
+# 运行输出
+outputs/
+*.csv.tmp
+
+# ultralytics 标签缓存
+*.cache
+
+# 平台运行数据（运行记录、画面信息缓存、预览视频、关键帧）
+platform_data/
+
+# 画布打包依赖（打包结果 frontend/dist/*.bundle.js 入库）
+node_modules/

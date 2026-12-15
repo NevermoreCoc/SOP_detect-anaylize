@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "sop.station.v1",
+  "_comments": {
+    "用途": "单个工位的本地配置：视频源、运行时节奏、轮切分与当前上线的工艺/绑定版本。PC 可通过 POST /api/edge/stations/<id>/config 改写上线指针，本文件由 Orin 本地保存。",
+    "source": "视频源。kind=file 时用 video（data/video_registry.json 登记的视频 sha256）按实时速度回放，loop 表示播完重头再来；kind=rtsp 时用 url + credentials（环境变量名，账号密码放在 /etc/sop-board.env，不写进本文件）、codec（h264/h265）、transport（tcp/udp）、decoder（auto/gstreamer-nv/gstreamer/ffmpeg）；kind=mvs 时用 serial（海康 MVS 相机的序列号，可空但仅单机时自动选）走 MVS SDK 取 BGR8 帧，可选 width/height（ROI 裁剪）、fps，以及曝光/增益：exposureAuto、gainAuto 取 off/once/continuous，off 时用 exposureUs（微秒）与 gain 固定值；画面偏暗先用 continuous 自动拉亮，稳定后用 probe_stream 回读数值再固化；kind=usb 时用 device（摄像头序号如 0，或 /dev/videoN 路径）走 V4L2 打开 UVC 摄像头，可选 width、height、fps、fourcc（如 MJPG；1080p 高帧率 UVC 常在 MJPG 下才能给满帧率），不给就用相机默认格式。",
+    "runtime": "运行时节奏与模型。sampleIntervalS 采样间隔（秒）；sampleEveryFrames 按帧采样，null 表示按时间；judgeEveryS 判定间隔（秒，判定按“轮开始到现在”重算）；device 推理设备（cpu / cuda:0）；engines 本机 TensorRT 引擎路径（只能在生成它的设备与 TensorRT 版本上用）；previewFps/previewWidth 预览帧率与宽度；reconnectS 相机断线重连间隔（秒）。",
+    "cycle": "轮切分。mode=kernel_complete：第一次识别到工步动作开始，内核判完所有必做项结束；mode=external：只由外部指令起止。idleTimeoutS 无动作多久按未完成结束（秒），kernel_complete 必填；maxDurationS 最长时长，null 表示不设上限。",
+    "developmentTrust": "开发期信任的检查项 id 列表：命中的检查项可以按开发证据采信（受工艺与证据等级限制），正式验收后应为空。",
+    "shifts": "班次时间表；为空表示不按班次切分。",
+    "deploy": "当前上线的工艺与工位绑定版本，必须指向 config/published 下已存在的版本；换型只改这里。"
+  },
+  "id": "station40",
+  "name": "40工位 · 油箱组件",
+  "line": "油箱组件",
+  "source": {
+    "kind": "mvs",
+    "serial": "DA9810489",
+    "exposureAuto": "continuous",
+    "gainAuto": "continuous"
+  },
+  "runtime": {
+    "sampleIntervalS": 0.1,
+    "sampleEveryFrames": null,
+    "judgeEveryS": 1.0,
+    "device": "cuda:0",
+    "engines": {
+      "parts": "models/engines/oil-tank-station40-reference-v4/parts.engine",
+      "wrenchHeads": "models/engines/oil-tank-station40-reference-v4/wrenchHeads.engine",
+      "penKeypoints": "models/engines/oil-tank-station40-reference-v4/penKeypoints.engine"
+    },
+    "previewFps": 30,
+    "previewWidth": 960,
+    "reconnectS": 5.0
+  },
+  "cycle": {
+    "mode": "kernel_complete",
+    "idleTimeoutS": 120,
+    "maxDurationS": null,
+    "note": "空闲超时 120 秒、不限最长时长（用户 2026-11-19 确认）"
+  },
+  "developmentTrust": [],
+  "shifts": [],
+  "deploy": {
+    "recipe": {
+      "id": "oil-tank",
+      "version": 6
+    },
+    "binding": {
+      "id": "oil-tank-station40-reference",
+      "version": 3
+    }
+  }
+}

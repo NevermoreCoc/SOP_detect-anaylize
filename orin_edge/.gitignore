@@ -1,0 +1,26 @@
+# 环境
+.venv/
+__pycache__/
+*.pyc
+
+# 视频（原始视频与输出视频都不入库）
+*.mp4
+*.avi
+*.mov
+*.mkv
+
+# 模型权重与本地生成的 TensorRT engine 都不入库
+*.pth
+*.pth.tmp
+*.pt
+*.onnx
+models/engines/
+
+# 运行数据（轮记录、复核、工单、抓拍、关键帧、转换日志）
+platform_data/
+
+# ultralytics 标签缓存
+*.cache
+
+# 画布打包依赖（打包结果 prototype_sop/board.bundle.js 入库）
+node_modules/

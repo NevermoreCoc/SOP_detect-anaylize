@@ -1,0 +1,5 @@
+# Board service (看板页面、Orin 上报接收、合规与节拍统计, 2026-12-13).
+fastapi==0.115.12
+uvicorn==0.34.2
+# Tests only: FastAPI TestClient.
+httpx==0.28.1

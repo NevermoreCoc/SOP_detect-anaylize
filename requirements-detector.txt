@@ -1,5 +1,0 @@
-# Detection trial; keep the existing hand-pose environment versions.
---extra-index-url https://download.pytorch.org/whl/cpu
--r requirements.txt
-torchvision==0.21.0+cpu
-ultralytics==8.4.176

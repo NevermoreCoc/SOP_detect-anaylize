@@ -1,0 +1,167 @@
+# Orin 工位端部署
+
+Orin 上只跑**实时识别**（根目录 `serve.py`）；工序编排、训练、回归、真值修正留在 PC 的工程端（用户 2026-11-19 决定）。相机是海康，经 RTSP 接入。
+
+> 状态（2026-12-13）：以下脚本和步骤在 PC 上写成并通过单元测试，**尚未在 Orin 实机上跑过**。第一次部署请按顺序执行，每步的检查结果有问题就停下来反馈。JetPack 版本未确定，按 JetPack 6 写，`check_env.py` 会报出实际版本。
+
+## 1. 准备系统（需要管理员，自己执行）
+
+1. 刷 JetPack 6（Ubuntu 22.04、Python 3.10）。JetPack 5 也能用，但 Python 是 3.8，需确认各包有对应版本。
+2. 性能模式（会改系统电源设置，按现场要求决定）：`sudo nvpmodel -m 0`，`sudo jetson_clocks`。
+3. 确认自带组件：`dpkg -l | grep -E "nvidia-l4t-gstreamer|tensorrt"`，`gst-inspect-1.0 nvv4l2decoder`。
+4. Orin 与相机在同一网段；看板端口 8780 对产线局域网开放。
+
+## 2. 代码与 Python 环境
+
+```bash
+sudo mkdir -p /opt/orin_edge && sudo chown $USER /opt/orin_edge
+git clone <仓库地址> /opt/orin_edge     # 或从 PC 拷贝
+cd /opt/orin_edge
+python3 -m venv --system-site-packages .venv   # 让虚拟环境用 JetPack 自带的 OpenCV（含 GStreamer）和 TensorRT
+. .venv/bin/activate
+```
+
+- **PyTorch**：不要从 PyPI 装（aarch64 上是 CPU 版）。按 NVIDIA「PyTorch for Jetson」或 Ultralytics「NVIDIA Jetson」指南，安装与 JetPack 版本匹配的 torch / torchvision 轮子。
+- 其他包：`pip install -r deploy/orin/requirements-edge.txt`，然后
+  `pip uninstall -y opencv-python opencv-contrib-python opencv-python-headless`（ultralytics、mediapipe 会顺带装 pip 版 OpenCV，它没有 GStreamer，会挡住系统自带的）。
+- mediapipe 0.10.14 是否有对应 Python 版本的 aarch64 轮子需在设备上确认；没有时告诉我，再看替代方案（手部关键点换成 GPU 上的姿态模型等）。
+
+检查：
+
+```bash
+python deploy/orin/check_env.py
+```
+
+全部打勾再继续。重点：「OpenCV + GStreamer」须为“有”，「PyTorch CUDA」须为“可用”。
+
+## 3. 同步配置和模型
+
+Orin 需要与 PC 一致的配置：`config/published/`（已发布工艺与绑定）、`config/stations/`（工位指针）、`config/atoms.json`、`config/recognition.json`、`config/settings.json`，以及工位绑定里登记的模型权重（`models/pt/.../weights/last.pt`，不在 git 里，需另行拷贝；指纹不一致会拒绝加载）。在 PC 上发布新版本后，`git pull` 或重新拷贝这些文件，再通过看板或 PC 调用 `POST /api/edge/stations/<工位>/live/reload`（或 restart 服务）。
+
+也可以让 PC 直接下发（换型、工单、模型都不用手工拷）：`POST /api/edge/stations/<工位>/config`（工艺 + 绑定，版本只增不改）、`/workorder`（工单）、`/models`（`.pt`，本机转 engine）。Orin 收到后校验、上线、记一条上线记录并重载该工位；工位自己的视频源和 runtime 仍留在本机，PC 不在线时照旧按本地版本运行。接口清单见根目录 [README.md](../../README.md)。
+
+## 4. 生成 TensorRT 引擎（在 Orin 上执行）
+
+```bash
+python deploy/orin/export_engines.py --station station40 --dry-run   # 先看要导出哪些模型
+python deploy/orin/export_engines.py --station station40
+```
+
+引擎只能在构建它的那台设备（同一 GPU、同一 TensorRT 版本）上用，不要从别处拷。脚本最后打印的 `runtime` 字段合并进 `config/stations/station40.json`，例如：
+
+```json
+"runtime": {"sampleIntervalS": 0.1, "judgeEveryS": 1.0, "device": "cuda:0",
+            "engines": {"parts": "models/engines/oil-tank-station40-reference-v4/parts.engine", "...": "..."}}
+```
+
+引擎的指纹会写进每条轮记录（`runtime.engineSha256`）。MediaPipe 手部模型仍在 CPU 上运行。
+
+## 5. 接入海康相机
+
+1. 在相机网页里确认码流：主码流 `/Streaming/Channels/101`，子码流 `102`；编码 H.264 或 H.265。识别用 1080p 左右即可，高分辨率主码流会增加解码和缩放开销。
+2. 账号密码写入 `/etc/sop-board.env`（模板 `deploy/orin/sop-board.env.example`，`chmod 600`），**不要写进工位配置或命令行**。
+3. 把 `config/stations/station40.json` 的 `source` 改为：
+
+```json
+"source": {"kind": "rtsp", "url": "rtsp://{user}:{password}@192.168.1.64:554/Streaming/Channels/101",
+           "credentials": "HIK_STATION40", "codec": "h264", "transport": "tcp", "decoder": "auto"}
+```
+
+H.265 相机写 `"codec": "h265"`。`decoder: auto` 在 Jetson 上用 GStreamer 硬件解码，其他机器用 FFmpeg。
+
+4. 测试（读取 `/etc/sop-board.env` 里的账号）：
+
+```bash
+set -a; . /etc/sop-board.env; set +a
+python deploy/orin/probe_stream.py --station station40 --seconds 10 --snapshot /tmp/station40.jpg
+```
+
+看解码方式是否为 `gstreamer-nv`、帧率是否接近相机设置、快照画面是否是工位全景。
+
+## 5.1 接入 USB 摄像头（UVC）
+
+USB 摄像头免驱，走 Linux 的 V4L2。先用 `ls /dev/video*` 确认设备号，把工位 `source` 改为：
+
+```json
+"source": {"kind": "usb", "device": 0, "width": 1280, "height": 720, "fps": 30, "fourcc": "MJPG"}
+```
+
+`device` 可以写序号 `0`（即 `/dev/video0`，多摄像头时按实际设备号填）或 `/dev/videoN` 路径；
+`width`、`height`、`fps`、`fourcc` 都可省略，省略时用相机默认格式。1080p 高帧率的 UVC 相机
+通常要写 `"fourcc": "MJPG"` 才能给满帧率（YUYV 未压缩在 USB 带宽下会被压到几帧）。
+运行服务的账号要能读设备：一般加入 `video` 组（`sudo usermod -aG video $USER`，重新登录生效）。
+
+测试：
+
+```bash
+python deploy/orin/probe_stream.py --station station40 --seconds 10 --snapshot /tmp/station40.jpg
+```
+
+USB 工位打印“解码方式：v4l2”，看分辨率、帧率是否符合预期、快照是否是工位全景。
+
+## 5.2 接入海康 USB3 Vision 工业相机（MV-CS050-10UC，MVS SDK）
+
+USB3 Vision（GenICam）相机**不是 UVC**，`/dev/video*` 与 V4L2 都用不上，必须装海康 MVS SDK：
+
+1. 在 Orin 上安装 MVS（本机已装 5.1.1，位于 `/opt/MVS`，含 aarch64 的 Python 封装）。
+   SDK 不在默认位置时设 `MVCAM_SDK_PATH`；服务进程会自动设置 `MVCAM_COMMON_RUNENV`。
+2. 相机接 Orin 的 **USB3 口**（蓝色口，别经 USB2 hub）。确认能枚举：
+   ```bash
+   ls /opt/MVS/bin/MVS.sh          # 图形客户端，可先看相机是否在线
+   ```
+   运行服务的账号需要对相机有访问权限（MVS 安装时带的 udev 规则；被 MVS 客户端占用时打不开）。
+3. 把工位 `source` 改为（`serial` 是相机序列号，多台相机时必填）：
+   ```json
+   "source": {"kind": "mvs", "serial": "DA9810489",
+              "exposureAuto": "continuous", "gainAuto": "continuous"}
+   ```
+   曝光/增益两种用法：
+   - `exposureAuto` / `gainAuto` 取 `off`、`once`、`continuous`。画面偏暗时先用 `continuous`
+     让相机自动拉亮（自动模式开启时不会写固定值）；
+   - 稳定后在 `probe_stream` 结束时看“相机参数：exposureUs=…，gain=…”回读值，再把配置改成
+     `"exposureAuto": "off", "exposureUs": <回读值>, "gainAuto": "off", "gain": <回读值>`，
+     避免生产过程中亮度漂移。
+   还可选 `width`、`height`（注意是 **ROI 裁剪**，不是缩放）、`fps`；不写就用相机默认值。
+   像素格式固定请求 BGR8（SDK 主机侧转换）。
+4. 测试：
+   ```bash
+   python deploy/orin/probe_stream.py --station station40 --seconds 10 --snapshot /tmp/station40.jpg
+   ```
+   正常会打印“识别到：MV-CS050-10UC（序列号）”“解码方式：mvs”以及分辨率/帧率/相机参数。
+
+注意：MVS 的服务和我们的进程不能同时打开同一台相机（独占访问）；用 MVS 客户端调完参数后要关掉它。
+
+## 6. 启动服务
+
+先手动跑一次：
+
+```bash
+set -a; . /etc/sop-board.env; set +a
+python serve.py --host 0.0.0.0 --port 8780 \
+  --board-url "$BOARD_PLATFORM_URL" --autostart station40
+```
+
+`BOARD_PLATFORM_URL` 指向看板服务（不是 PC 工程平台），`SOP_EDGE_TOKEN` 与看板环境变量保持一致。旧变量 `PC_PLATFORM_URL` 已废弃：部署机上改名并把端口从 8767 改为 8766；未配置时 systemd 启动脚本会直接报错。上述 `--autostart`、`--board-url`、`--host`、`--port` 也可以写进 `config/settings.json` 的 `server` 分组（命令行仍是最高优先级），装机时把固定项写进配置、systemd 里只留 `python serve.py` 即可。Orin 主动上报运行状态、实时事件、JPEG 画面、轮记录和关键帧，断网时后台重试；状态心跳独立发送，单个事件失败不会让看板误判为断连。看板或 PC 重启都不会停止 Orin 的实时识别。
+
+看板与 PC 平台各自独立部署（不在本仓库）：看板接收 Orin 上报并显示，PC 负责编排、下发与汇总。Orin 只需要能访问看板地址；PC 调用 Orin 的 `POST /api/edge/stations/<id>/config`、`/workorder`、`/models`、`/control` 即可，无需在 Orin 上调用 PC 接口。
+
+看板页面与工位屏由看板端部署，本仓库不提供页面；Orin 只提供 `preview.jpg` / `.mjpg` 视频与 `/api/edge/stations/<工位>/ws`（或 `/events`）结构化结果。
+
+确认正常后装成服务（开机自启、退出自动重启）：
+
+```bash
+sudo cp deploy/orin/sop-board.service /etc/systemd/system/   # 先按实际修改 User、路径和 --autostart，并确认 env 里的 BOARD_PLATFORM_URL
+sudo systemctl daemon-reload && sudo systemctl enable --now sop-board
+journalctl -u sop-board -f
+```
+
+## 7. 数据
+
+- 轮记录、上线记录、关键帧都在 `platform_data/stations/<工位>/`（不在 git 里）。配置 `BOARD_PLATFORM_URL` 后轮记录和关键帧会自动推送到看板的同一数据目录，重复推送同一条记录不会产生重复轮次。复核与合规统计在看板/PC 侧完成。
+- 关键帧每轮约十几张、每张几十 KB；长期运行需按天清理或归档（暂未自动清理）。
+
+## 8. 已知事项
+
+- 现在的识别证据多为候选级，且识别结果里没有“空闲”证据，内核会把大多数轮判为**待复核**（与 PC 离线运行一致），合规率分母会很小。这需要后续提高证据等级（验收模型）或决定可容忍的未观测间隔（`max_tolerated_gap_s`），属于业务决定。
+- 实时模式下 MediaPipe 只在采样帧上运行（默认每秒 10 次），离线提取是逐帧运行，手部结果会有细微差别。
+- PC（i5-12500，CPU）实测：每秒约 7.5～10 次采样，每次判定 0.1～0.25 秒，随一轮变长而增加。Orin 上检测模型走 TensorRT 应更快，但 MediaPipe 和判定在 ARM CPU 上可能更慢，需实测；跟不上时会丢帧（采样间隔变大），状态里的“帧/秒”会显示实际速率。

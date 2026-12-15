@@ -1,6 +1,0 @@
-{
-    "python.defaultInterpreterPath": "d:\\hands_detection\\rtmpose_video_solution\\.venv_rtm\\Scripts\\python.exe",
-    "python.analysis.extraPaths": [
-        "d:\\hands_detection\\rtmpose_video_solution\\.venv_rtm\\Lib\\site-packages"
-    ]
-}

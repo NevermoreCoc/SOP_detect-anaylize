@@ -1,0 +1,575 @@
+// 工位、工单与模型下发页：左侧选工位，右侧配置该工位的 Orin 地址、相机源、工单与模型。
+// 地址存在 PC 的 platform_data/edges.json（页面保存的优先于启动参数 --edge），改完立即生效。
+// 看板地址存在 platform_data/board.json（页面优先于 --board）：下发工位时同时发一份到看板。
+// 相机源写回 app/stations/<id>.json 的 source。判定与识别都在 Orin 上完成，本页只做编排与下发。
+const $ = id => document.getElementById(id);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const remember = {get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} }};
+
+const S = {stations: [], models: [], videos: [], selected: null, busy: null, messages: {}, form: {}, probe: {},
+  conversion: {}, live: {}, sourceOpen: false, report: null, exceptions: [], reportOpen: false, board: null};
+
+async function api(path, body, method) {
+  const verb = method || (body === undefined ? 'GET' : 'POST');
+  const response = await fetch(path, verb === 'GET' ? {} : {method: verb, headers: {'Content-Type': 'application/json'},
+    body: body === undefined ? undefined : JSON.stringify(body)});
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || data.detail || response.statusText);
+  return data;
+}
+
+export async function open() {
+  if (!$('stations').dataset.built) { build(); $('stations').dataset.built = '1'; }
+  await refresh();
+  loadLive(S.selected);
+  // 每 15 秒刷新一次实时状态：Orin 恢复后，记下的“启动”意图会自动补发。
+  if (!S.timer) {
+    S.timer = setInterval(() => {
+      if (!document.hidden && !S.busy && S.selected) loadLive(S.selected);
+    }, 15000);
+  }
+}
+
+function build() {
+  $('stations').innerHTML = `<div class="stations-page">
+    <section class="panel station-push-head">
+      <div class="push-intro"><h2>工位、工单与模型下发</h2>
+        <p class="muted">先选工位，填好 Orin 地址点“测试连接”会同时保存地址并确认工位在线；再下发换型、工单和权重。
+          工艺与绑定要先发布新版本；权重在 Orin 本机转成 TensorRT engine。下发换型会同时发一份到看板。</p></div>
+      <label>操作人<input id="push-by" value="${esc(remember.get('push-operator'))}" placeholder="填写操作人" autocomplete="off"></label>
+      <label>说明<input id="push-note" placeholder="换型下发" autocomplete="off"></label>
+      <label>看板地址<input id="board-url" placeholder="http://192.168.1.10:8766" autocomplete="off"></label>
+      <button id="board-save" title="保存后，下发工位时同时发一份到看板">保存看板地址</button>
+      <p class="muted" id="board-hint"></p>
+    </section>
+    <div class="push-layout">
+      <aside class="panel station-list"><h3>工位</h3><div id="station-list"></div></aside>
+      <section id="station-detail" class="station-detail"></section>
+    </div>
+    <details class="panel report-panel" id="report-panel-open">
+      <summary><span>下发留痕与异常</span><span class="muted" id="report-summary"></span></summary>
+      <div id="report-body"><p class="empty">展开后加载…</p></div>
+    </details>
+  </div>`;
+  $('push-by').oninput = e => remember.set('push-operator', e.target.value.trim());
+  $('board-save').onclick = saveBoard;
+  const page = $('stations');
+  page.onclick = e => {
+    const pick = e.target.closest('[data-pick]');
+    if (pick) { S.selected = pick.dataset.pick; render(); loadLive(S.selected); return; }
+    const button = e.target.closest('[data-act]');
+    if (!button || !button.dataset.station) return;
+    const {act, station} = button.dataset;
+    if (act === 'testEdge') testEdge(station);
+    if (act === 'clearEdge') clearEdge(station);
+    if (act === 'saveSource') saveSource(station);
+    if (act === 'push') push(station);
+    if (act === 'workorder') workorder(station);
+    if (act === 'model') dispatchModel(station);
+    if (act === 'conversion') conversion(station);
+    if (act === 'control') control(station, button.dataset.control);
+    if (act === 'live') loadLive(station);
+  };
+  page.oninput = e => {
+    const key = e.target.dataset.field;
+    const holder = e.target.closest('[data-station]');
+    if (!key || !holder) return;
+    (S.form[holder.dataset.station] ??= {})[key] = e.target.value;
+  };
+  // 切换“相机/录像”要换字段，重新渲染时记住已填内容与折叠状态。
+  page.onchange = e => {
+    const holder = e.target.closest('[data-station]');
+    if (!holder || e.target.dataset.field !== 'src.kind') return;
+    (S.form[holder.dataset.station] ??= {})['src.kind'] = e.target.value;
+    render();
+  };
+  $('report-panel-open').addEventListener('toggle', e => {
+    S.reportOpen = e.target.open;
+    if (e.target.open && !S.report) refreshReport();
+  });
+}
+
+async function refresh() {
+  try {
+    S.stations = (await api('/api/stations')).stations || [];
+  } catch (error) {
+    S.stations = [];
+    S.messages = {};
+    $('station-list').innerHTML = `<p class="push-error">工位列表读取失败：${esc(error.message)}</p>`;
+    $('station-detail').innerHTML = '';
+    return;
+  }
+  try { S.models = (await api('/api/model-dispatch/candidates')).models || []; } catch { S.models = []; }
+  try { S.board = await api('/api/settings/board'); } catch { S.board = null; }
+  try {
+    const videos = await api('/api/videos');
+    S.videos = Array.isArray(videos) ? videos : videos.videos || [];
+  } catch { S.videos = []; }
+  for (const station of S.stations) S.form[station.id] ??= {};
+  await refreshReport();
+  paintBoard();
+  render();
+}
+
+// 看板地址：页面保存的值优先于启动参数，下发换型时同时发一份到看板。
+function paintBoard(message, failed) {
+  const input = $('board-url');
+  const hint = $('board-hint');
+  if (input && document.activeElement !== input) input.value = S.board?.url || '';
+  if (!hint) return;
+  if (message) { hint.textContent = message; hint.className = failed ? 'push-error' : 'push-done'; return; }
+  hint.className = 'muted';
+  hint.textContent = S.board?.url
+    ? `当前看板：${S.board.url}（${S.board.source || '已配置'}）；下发换型会同时发一份过去`
+    : '还没有配置看板地址：下发换型只发到 Orin';
+}
+
+async function saveBoard() {
+  const url = ($('board-url').value || '').trim();
+  try {
+    S.board = url ? await api('/api/settings/board', {url}, 'PUT')
+      : await api('/api/settings/board', undefined, 'DELETE');
+    paintBoard(S.board.url ? `看板地址已保存：${S.board.url}` : '已清除看板地址', false);
+  } catch (error) {
+    paintBoard(`看板地址保存失败：${error.message}`, true);
+  }
+  await refreshReport();
+}
+
+async function refreshReport() {
+  try {
+    S.report = await api('/api/reports/dispatch');
+    S.exceptions = (await api('/api/exceptions?limit=50')).exceptions || [];
+  } catch (error) {
+    S.report = null;
+    S.exceptions = [];
+    $('report-body').innerHTML = `<p class="push-error">下发记录读取失败：${esc(error.message)}</p>`;
+    return;
+  }
+  renderReport();
+}
+
+function renderReport() {
+  const body = $('report-body');
+  const summary = $('report-summary');
+  if (!body || !summary || !S.report) return;
+  const totals = S.report.totals;
+  summary.textContent = totals.total ? `共 ${totals.total} 次 · 成功 ${totals.ok} · 失败 ${totals.failed}` : '还没有下发记录';
+  const kinds = {deploy: '换型', workorder: '工单', model: '模型', board: '看板同步'};
+  const rows = S.report.byKind.map(r => `<tr><td>${esc(kinds[r.key] || r.key)}</td><td>${r.total}</td>
+    <td>${r.ok}</td><td>${r.failed}</td><td>${r.failRate === null ? '—' : `${(r.failRate * 100).toFixed(1)}%`}</td></tr>`).join('');
+  body.innerHTML = `<p class="muted">异常只记录下发接口实际返回的内容。</p>
+    <div class="table-wrap"><table><thead><tr><th>类型</th><th>次数</th><th>成功</th><th>失败</th><th>失败率</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="5">还没有下发记录</td></tr>'}</tbody></table></div>
+    ${S.exceptions.length ? `<h3>最近的异常</h3><ul class="alerts">${S.exceptions.slice(-10).reverse().map(e =>
+      `<li><b>${esc(kinds[e.kind] || e.kind)}</b> ${esc(e.station)} · ${esc(e.at)} · ${esc(e.error || '')}</li>`).join('')}</ul>`
+      : '<p class="empty">没有异常。</p>'}`;
+}
+
+function version(deploy, key) {
+  const entry = deploy?.[key];
+  return entry ? `${esc(entry.id)} v${esc(entry.version)}` : '未设置';
+}
+
+function modelOptions() {
+  return S.models.map(m => `<option value="${esc(m.path)}">${esc(m.path)} · ${esc((m.sha256 || '').slice(0, 8))}</option>`).join('');
+}
+
+function videoName(video) {
+  return video.name || String(video.path || '').split(/[\\/]/).pop() || String(video.sha256 || '').slice(0, 8);
+}
+
+function sourceSummary(station) {
+  const source = station.source || {};
+  if (source.kind === 'rtsp') return `相机 RTSP · ${source.url || '未填地址'}`;
+  if (source.kind === 'usb') return `USB 相机 · ${source.device ?? '未填设备'}`;
+  if (source.kind === 'mvs') return `MVS 工业相机 · ${source.serial || '单机自动选择'}`;
+  if (source.kind === 'file') {
+    const found = S.videos.find(v => v.sha256 === source.video);
+    return `录像回放 · ${found ? videoName(found) : String(source.video || '').slice(0, 8)}`;
+  }
+  return '未配置视频源';
+}
+
+function ready(station) {
+  return Boolean(station.edge) && !(station.errors?.length);
+}
+
+function listItem(station) {
+  const selected = station.id === S.selected;
+  const state = ready(station) ? 'ok' : 'warn';
+  const label = ready(station) ? '可下发' : station.edge ? '配置有问题' : '未配地址';
+  return `<button class="station-item ${selected ? 'selected' : ''}" data-pick="${esc(station.id)}">
+    <span class="station-item-name">${esc(station.name)}</span>
+    <span class="station-item-meta">${esc(station.id)} · 工艺 v${esc(station.deploy?.recipe?.version ?? '—')} / 绑定 v${esc(station.deploy?.binding?.version ?? '—')}</span>
+    <span class="station-state ${state}">${label}</span>
+  </button>`;
+}
+
+function probeLine(station) {
+  const result = S.probe[station.id];
+  if (!result) {
+    return station.edge
+      ? `<p class="edge-result">已配置：${esc(station.edgeUrl)}（${esc(station.edgeSource || '')}），还没有测试连接</p>`
+      : '<p class="edge-result err">还没有配置 Orin 地址，填好后先点“测试连接”</p>';
+  }
+  if (!result.ok) return `<p class="edge-result err">连接失败：${esc(result.error || '')}</p>`;
+  const deploy = result.deploy;
+  const parts = [`连接正常（${result.latencyMs} ms）`];
+  if (result.hasStation && deploy) parts.push(`Orin 上工艺 ${esc(deploy.recipe?.id)} v${esc(deploy.recipe?.version)} · 工位绑定 ${esc(deploy.binding?.id)} v${esc(deploy.binding?.version)}`);
+  else parts.push(esc(result.message || ''));
+  if (result.errors?.length) parts.push(`Orin 报配置问题：${esc(result.errors.join('；'))}`);
+  return `<p class="edge-result ok">${parts.join(' · ')}</p>`;
+}
+
+function sourceFields(station) {
+  const source = station.source || {};
+  const form = S.form[station.id] || {};
+  const pick = (key, fallback) => form[key] ?? source[key.replace('src.', '')] ?? fallback ?? '';
+  if (pick('src.kind', 'rtsp') === 'file') {
+    return `<label>录像<select data-field="src.video">${S.videos.map(v =>
+      `<option value="${esc(v.sha256)}" ${v.sha256 === pick('src.video') ? 'selected' : ''}>${esc(videoName(v))} · ${esc(v.source || '')}</option>`).join('')
+      || '<option value="">视频库里还没有录像</option>'}</select></label>`;
+  }
+  if (pick('src.kind', 'rtsp') === 'usb') {
+    return `<label>设备<input data-field="src.device" value="${esc(pick('src.device'))}"
+        placeholder="0 或 /dev/video0" autocomplete="off"></label>
+      <label>宽<input data-field="src.width" value="${esc(pick('src.width', 1280))}" inputmode="numeric" autocomplete="off"></label>
+      <label>高<input data-field="src.height" value="${esc(pick('src.height', 720))}" inputmode="numeric" autocomplete="off"></label>
+      <label>帧率<input data-field="src.fps" value="${esc(pick('src.fps', 30))}" inputmode="numeric" autocomplete="off"></label>
+      <label>像素格式<input data-field="src.fourcc" value="${esc(pick('src.fourcc', 'MJPG'))}"
+        placeholder="MJPG" autocomplete="off"></label>`;
+  }
+  if (pick('src.kind', 'rtsp') === 'mvs') {
+    return `<label>序列号<input data-field="src.serial" value="${esc(pick('src.serial'))}"
+        placeholder="留空＝单机自动选择" autocomplete="off"></label>
+      <label>宽<input data-field="src.width" value="${esc(pick('src.width'))}" placeholder="相机默认" inputmode="numeric" autocomplete="off"></label>
+      <label>高<input data-field="src.height" value="${esc(pick('src.height'))}" placeholder="相机默认" inputmode="numeric" autocomplete="off"></label>
+      <label>帧率<input data-field="src.fps" value="${esc(pick('src.fps'))}" placeholder="相机默认" inputmode="decimal" autocomplete="off"></label>
+      <label>曝光(μs)<input data-field="src.exposureUs" value="${esc(pick('src.exposureUs'))}"
+        placeholder="off 时生效" inputmode="decimal" autocomplete="off"></label>
+      <label>增益<input data-field="src.gain" value="${esc(pick('src.gain'))}"
+        placeholder="off 时生效" inputmode="decimal" autocomplete="off"></label>
+      <label>自动曝光<select data-field="src.exposureAuto">${['continuous', 'once', 'off'].map(v =>
+        `<option value="${v}" ${v === pick('src.exposureAuto', 'continuous') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label>自动增益<select data-field="src.gainAuto">${['continuous', 'once', 'off'].map(v =>
+        `<option value="${v}" ${v === pick('src.gainAuto', 'continuous') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
+  }
+  return `<label>RTSP 地址<input data-field="src.url" value="${esc(pick('src.url'))}"
+      placeholder="rtsp://{user}:{password}@192.168.1.64:554/Streaming/Channels/101" autocomplete="off"></label>
+    <label>凭据前缀<input data-field="src.credentials" value="${esc(pick('src.credentials'))}"
+      placeholder="HIK_STATION40" autocomplete="off"></label>
+    <label>传输<select data-field="src.transport">${['tcp', 'udp'].map(v =>
+      `<option value="${v}" ${v === pick('src.transport', 'tcp') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <label>解码<select data-field="src.decoder">${['auto', 'gstreamer-nv', 'gstreamer', 'ffmpeg'].map(v =>
+      `<option value="${v}" ${v === pick('src.decoder', 'auto') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <label>编码<select data-field="src.codec">${['h264', 'h265'].map(v =>
+      `<option value="${v}" ${v === pick('src.codec', 'h264') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
+}
+
+function detail(station) {
+  const message = S.messages[station.id] || '';
+  const failed = message && !message.startsWith('已');
+  const busy = S.busy === station.id;
+  const canSend = ready(station) && !busy;
+  const conv = S.conversion[station.id];
+  const form = S.form[station.id] || {};
+  const kind = form['src.kind'] ?? station.source?.kind ?? 'rtsp';
+  return `<div data-station="${esc(station.id)}">
+    <header class="detail-head">
+      <div class="station-title"><strong>${esc(station.name)}</strong><span class="muted">${esc(station.id)}</span></div>
+      <span class="station-state ${ready(station) ? 'ok' : 'warn'}">${ready(station) ? '可下发' : station.edge ? '配置有问题' : '未配置地址'}</span>
+    </header>
+    <p class="versions">工艺 ${version(station.deploy, 'recipe')} · 工位绑定 ${version(station.deploy, 'binding')}</p>
+    ${station.errors?.length ? `<p class="push-error">配置有问题：${esc(station.errors.join('；'))}</p>` : ''}
+    ${message ? `<p class="push-message ${failed ? 'push-error' : 'push-done'}">${esc(message)}</p>` : ''}
+
+    <section class="detail-card"><h3>1 · 连接 Orin</h3>
+      <div class="form-row">
+        <label>Orin 地址<input data-field="edge" value="${esc(form.edge ?? station.edgeUrl ?? '')}"
+          placeholder="http://192.168.1.20:8780" autocomplete="off"></label>
+        <button class="primary" data-act="testEdge" data-station="${esc(station.id)}" ${busy ? 'disabled' : ''}
+          title="测试连通性并保存这个地址">${busy ? '测试中…' : '测试连接'}</button>
+        ${station.edgeSource === '页面配置' ? `<button data-act="clearEdge" data-station="${esc(station.id)}" ${busy ? 'disabled' : ''}>清除</button>` : ''}
+      </div>
+      ${probeLine(station)}
+    </section>
+
+    <details class="detail-card source-block" ${S.sourceOpen ? 'open' : ''}>
+      <summary><h3>2 · 相机源</h3><span class="muted">${esc(sourceSummary(station))}</span></summary>
+      <div class="form-row">
+        <label>类型<select data-field="src.kind">
+          <option value="rtsp" ${kind === 'rtsp' ? 'selected' : ''}>RTSP 相机</option>
+          <option value="mvs" ${kind === 'mvs' ? 'selected' : ''}>MVS 工业相机（USB3 Vision，Orin 直连）</option>
+          <option value="usb" ${kind === 'usb' ? 'selected' : ''}>USB 相机（UVC，Orin 直连）</option>
+          <option value="file" ${kind === 'file' ? 'selected' : ''}>录像回放</option>
+        </select></label>
+        ${sourceFields(station)}
+        <button data-act="saveSource" data-station="${esc(station.id)}" ${busy ? 'disabled' : ''}>保存相机源</button>
+      </div>
+      <p class="muted">密码不写进配置：用凭据前缀读环境变量 <code>前缀_USER</code>／<code>前缀_PASSWORD</code>，
+        或写 platform_data/stations/${esc(station.id)}/secrets.json。已存在的 Orin 工位保留自己的视频源，这里只在它首次按模板创建时生效。
+        MVS 工业相机填相机序列号（Orin 上 <code>probe_stream.py</code> 或 MVS 客户端可查，留空表示单机自动选择）；UVC 相机填 Orin 上的序号或设备节点（<code>v4l2-ctl --list-devices</code> 可查）。这里的相机源会随下发合并进 Orin 的本地工位配置，取值与 Orin 的校验一致。</p>
+    </details>
+
+    <section class="detail-card"><h3>3 · 工单</h3>
+      <div class="form-row">
+        <label>工单编号<input data-field="number" value="${esc(form.number ?? '')}" placeholder="必须填写" autocomplete="off"></label>
+        <label>产品型号<input data-field="product" value="${esc(form.product ?? '')}" placeholder="选填" autocomplete="off"></label>
+        <label>批次<input data-field="batch" value="${esc(form.batch ?? '')}" placeholder="选填" autocomplete="off"></label>
+        <label>装配顺序<input data-field="sequence" value="${esc(form.sequence ?? '')}" placeholder="选填" autocomplete="off"></label>
+        <button data-act="workorder" data-station="${esc(station.id)}" ${canSend ? '' : 'disabled'}>下发工单</button>
+      </div>
+    </section>
+
+    <section class="detail-card"><h3>4 · 模型</h3>
+      <div class="form-row">
+        <label>权重<select data-field="weights">${modelOptions() || '<option value="">没有可下发的 .pt</option>'}</select></label>
+        <button data-act="model" data-station="${esc(station.id)}" ${canSend && S.models.length ? '' : 'disabled'}>下发模型</button>
+        <button data-act="conversion" data-station="${esc(station.id)}" ${station.edge ? '' : 'disabled'}>查询转换</button>
+      </div>
+      ${conv ? `<p class="muted">转换状态：${esc(conv.conversion?.state || '未知')}${
+        conv.conversion?.error ? ` · ${esc(conv.conversion.error)}` : ''}</p>` : ''}
+    </section>
+
+    <section class="detail-card"><h3>5 · 实时运行（看板画面来自这里）</h3>
+      <div class="form-row">
+        <button class="primary" data-act="control" data-control="start" data-station="${esc(station.id)}" ${canSend ? '' : 'disabled'}>启动</button>
+        <button data-act="control" data-control="stop" data-station="${esc(station.id)}" ${station.edge && !busy ? '' : 'disabled'}>停止</button>
+        <button data-act="control" data-control="pause" data-station="${esc(station.id)}" ${station.edge && !busy ? '' : 'disabled'}>暂停</button>
+        <button data-act="control" data-control="resume" data-station="${esc(station.id)}" ${station.edge && !busy ? '' : 'disabled'}>继续</button>
+        <button data-act="control" data-control="reset" data-station="${esc(station.id)}" ${station.edge && !busy ? '' : 'disabled'}>复位</button>
+        <button data-act="control" data-control="skip" data-station="${esc(station.id)}" ${station.edge && !busy ? '' : 'disabled'}>跳过</button>
+        <button data-act="control" data-control="capture" data-station="${esc(station.id)}" ${station.edge && !busy ? '' : 'disabled'}>抓拍</button>
+        <button data-act="live" data-station="${esc(station.id)}" ${station.edge ? '' : 'disabled'}>刷新状态</button>
+      </div>
+      <div id="live-line">${liveLine(station)}</div>
+    </section>
+
+    <div class="push-bar">
+      <button class="primary" data-act="push" data-station="${esc(station.id)}" ${canSend ? '' : 'disabled'}
+        title="${station.errors?.length ? '工位配置有错误，先修正后再下发' : station.edge ? '下发换型到 Orin' : '先填 Orin 地址并保存'}"
+        >${busy ? '下发中…' : '下发换型'}</button>
+      <span class="muted">把 PC 上已发布的工艺与工位绑定下发到 Orin；已有工位只更新上线版本。</span>
+    </div>
+  </div>`;
+}
+
+function liveLine(station) {
+  const live = S.live[station.id];
+  if (!station.edge) return '<p class="muted">先配置 Orin 地址。</p>';
+  if (!live) return '<p class="muted">还没有读取实时状态，点“刷新状态”或“启动”。</p>';
+  if (live.failed) return `<p class="edge-result err">实时状态读取失败：${esc(live.failed)}</p>`;
+  const parts = [`状态 ${esc(live.state || '未知')}`];
+  if (live.paused) parts.push('已暂停');
+  if (live.samplesPerS) parts.push(`${Number(live.samplesPerS).toFixed(1)} 采样/秒`);
+  if (live.processed !== undefined) parts.push(`已处理 ${esc(live.processed)} 帧`);
+  if (live.workorder?.number) parts.push(`工单 ${esc(live.workorder.number)}`);
+  if (live.source?.state) parts.push(`视频源 ${esc(live.source.state)}`);
+  if (live.error) parts.push(`错误 ${esc(live.error)}`);
+  if (live.pending) parts.push(`待补发：${esc(live.pending)}`);
+  return `<p class="${live.state === 'running' ? 'edge-result ok' : 'edge-result'}">${parts.join(' · ')}（看板画面由此推流）</p>`;
+}
+
+function render() {
+  const list = $('station-list');
+  const detailEl = $('station-detail');
+  if (!list || !detailEl) return;
+  if (!S.stations.length) {
+    list.innerHTML = '<p class="muted">没有工位。</p>';
+    detailEl.innerHTML = '<div class="empty">还没有工位配置（backend/app/stations/）。</div>';
+    return;
+  }
+  if (!S.stations.some(s => s.id === S.selected)) S.selected = S.stations[0].id;
+  list.innerHTML = S.stations.map(listItem).join('');
+  detailEl.innerHTML = detail(S.stations.find(s => s.id === S.selected));
+  const panel = $('report-panel-open');
+  if (panel) panel.open = S.reportOpen;
+}
+
+function field(stationId, name) {
+  // 以页面上实际填写的值为准：预填的值不会进 S.form，只看缓存会误判成“没填”。
+  const input = document.querySelector(`#station-detail [data-field="${name}"]`);
+  const value = input ? input.value : (S.form[stationId] || {})[name];
+  return String(value ?? '').trim();
+}
+
+function needOperator(stationId) {
+  const by = $('push-by').value.trim();
+  if (!by) { S.messages[stationId] = '请填写操作人'; render(); $('push-by').focus(); }
+  return by;
+}
+
+async function act(stationId, run) {
+  S.busy = stationId;
+  delete S.messages[stationId];
+  render();
+  try {
+    S.messages[stationId] = await run();
+  } catch (error) {
+    S.messages[stationId] = error.message;
+  }
+  S.busy = null;
+  render();
+  await refreshReport();
+}
+
+async function testEdge(stationId) {
+  const url = field(stationId, 'edge');
+  (S.form[stationId] ??= {}).edge = url;
+  if (!url) { S.messages[stationId] = '请先填写 Orin 地址，例如 http://192.168.1.20:8780'; render(); return; }
+  await act(stationId, async () => {
+    // 测试连接同时保存地址：保存后立即试连，地址不对就以校验错误提示。
+    const saved = await api(`/api/stations/${stationId}/edge`, {url}, 'PUT');
+    S.form[stationId].edge = saved.url;
+    const probe = await api(`/api/stations/${stationId}/edge/test`, {url: saved.url});
+    S.probe[stationId] = probe;
+    await refresh();
+    if (!probe.ok) throw new Error(`地址已保存，但${probe.error || '连不上 Orin'}`);
+    return `地址已保存并连接成功：${saved.url}`;
+  });
+}
+
+async function clearEdge(stationId) {
+  await act(stationId, async () => {
+    const result = await api(`/api/stations/${stationId}/edge`, undefined, 'DELETE');
+    S.form[stationId].edge = result.url || '';
+    delete S.probe[stationId];
+    await refresh();
+    return result.url ? `已清除，回退到启动参数 ${result.url}` : '已清除页面配置的地址';
+  });
+}
+
+async function saveSource(stationId) {
+  const kind = field(stationId, 'src.kind') || 'rtsp';
+  const source = {kind};
+  // 空输入不写进配置：Orin 对这些字段的语义是“不给就用相机默认值”。
+  const optional = key => {
+    const raw = field(stationId, `src.${key}`);
+    const value = Number(raw);
+    return raw === '' || !Number.isFinite(value) ? null : value;
+  };
+  if (kind === 'file') {
+    source.video = field(stationId, 'src.video');
+    source.loop = true;
+    if (!source.video) { S.messages[stationId] = '请先选择一段录像'; render(); return; }
+  } else if (kind === 'mvs') {
+    const serial = field(stationId, 'src.serial');
+    if (serial) source.serial = serial;
+    for (const key of ['width', 'height']) {
+      const value = optional(key);
+      if (Number.isInteger(value) && value > 0) source[key] = value;
+    }
+    const fps = optional('fps');
+    if (fps !== null && fps > 0) source.fps = fps;
+    const exposureUs = optional('exposureUs');
+    if (exposureUs !== null && exposureUs > 0) source.exposureUs = exposureUs;
+    const gain = optional('gain');
+    if (gain !== null && gain >= 0) source.gain = gain;
+    source.exposureAuto = field(stationId, 'src.exposureAuto') || 'continuous';
+    source.gainAuto = field(stationId, 'src.gainAuto') || 'continuous';
+  } else if (kind === 'usb') {
+    const device = field(stationId, 'src.device');
+    if (!device) { S.messages[stationId] = '请填写 USB 相机设备，例如 0 或 /dev/video0'; render(); return; }
+    source.device = /^\d+$/.test(device) ? Number(device) : device;
+    for (const key of ['width', 'height', 'fps']) {
+      const value = optional(key);
+      if (Number.isInteger(value) && value > 0) source[key] = value;
+    }
+    const fourcc = field(stationId, 'src.fourcc');
+    if (fourcc) source.fourcc = fourcc;
+  } else {
+    source.url = field(stationId, 'src.url');
+    for (const key of ['credentials', 'transport', 'decoder', 'codec']) {
+      const value = field(stationId, `src.${key}`);
+      if (value) source[key] = value;
+    }
+    if (!source.url) { S.messages[stationId] = '请填写 RTSP 地址，例如 rtsp://{user}:{password}@192.168.1.20:554/…'; render(); return; }
+  }
+  await act(stationId, async () => {
+    const result = await api(`/api/stations/${stationId}/source`, source, 'PUT');
+    S.form[stationId] = {...S.form[stationId], 'src.kind': result.source.kind};
+    await refresh();
+    return result.errors?.length ? `相机源已保存，但工位仍有配置问题：${result.errors.join('；')}` : '相机源已保存';
+  });
+}
+
+async function push(stationId) {
+  const by = needOperator(stationId);
+  if (!by) return;
+  await act(stationId, async () => {
+    const result = await api(`/api/stations/${stationId}/push`, {by, note: $('push-note').value.trim()});
+    await refresh();
+    const board = result.boardError ? `看板未下发：${result.boardError}`
+      : result.board ? '已同步看板' : '未配置看板地址，只发到 Orin';
+    return `已下发 工艺 v${result.pushed.recipe.version} · 工位绑定 v${result.pushed.binding.version}；${board}`;
+  });
+}
+
+async function workorder(stationId) {
+  const by = needOperator(stationId);
+  if (!by) return;
+  const number = field(stationId, 'number');
+  if (!number) { S.messages[stationId] = '请填写工单编号'; render(); return; }
+  await act(stationId, async () => {
+    const body = {number, by, note: $('push-note').value.trim()};
+    for (const key of ['product', 'batch', 'sequence']) {
+      const value = field(stationId, key);
+      if (value) body[key] = value;
+    }
+    const result = await api(`/api/stations/${stationId}/workorder`, body);
+    return `已下发工单 ${result.edge?.workorder?.number || number}`;
+  });
+}
+
+async function dispatchModel(stationId) {
+  const by = needOperator(stationId);
+  if (!by) return;
+  const weights = field(stationId, 'weights');
+  if (!weights) { S.messages[stationId] = '没有可下发的 .pt 权重'; render(); return; }
+  await act(stationId, async () => {
+    const result = await api(`/api/stations/${stationId}/models`, {weights, by, note: $('push-note').value.trim()});
+    S.conversion[stationId] = result.edge || null;
+    return `已下发权重 ${result.filename}（${result.sha256.slice(0, 12)}…），engine 在 Orin 本机转换`;
+  });
+}
+
+async function conversion(stationId) {
+  await act(stationId, async () => {
+    S.conversion[stationId] = await api(`/api/stations/${stationId}/model-conversion`);
+    const job = S.conversion[stationId].conversion || {};
+    return `转换状态：${job.state || '未知'}`;
+  });
+}
+
+async function loadLive(stationId) {
+  if (!stationId) return;
+  try {
+    S.live[stationId] = await api(`/api/stations/${stationId}/live`);
+  } catch (error) {
+    S.live[stationId] = {failed: error.message};
+  }
+  paintLive(stationId);
+}
+
+// 只换状态那一行：轮询时不动输入框，免得正在填的内容被打断。
+function paintLive(stationId) {
+  const box = $('live-line');
+  const station = S.stations.find(s => s.id === stationId);
+  if (box && station && S.selected === stationId) box.innerHTML = liveLine(station);
+}
+
+async function control(stationId, action) {
+  const by = $('push-by').value.trim() || 'PC';
+  await act(stationId, async () => {
+    const result = await api(`/api/stations/${stationId}/control`, {action, by});
+    S.live[stationId] = result.live || {};
+    if (result.pending) {
+      const label = action === 'start' ? '启动' : '停止';
+      return `已记录${label}意图，Orin 当前不可用（${result.error}）；恢复后会自动${label}`;
+    }
+    return `已下发：${action}（当前状态 ${result.live?.state || '未知'}）`;
+  });
+  loadLive(stationId);
+}

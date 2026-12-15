@@ -1,0 +1,22 @@
+# systemd unit for the operations side on the edge box. Copy to /etc/systemd/system/sop-board.service,
+# adjust User, paths and --autostart, then: sudo systemctl daemon-reload && sudo systemctl enable --now sop-board
+#
+# 上报地址统一来自 /etc/sop-board.env 的 BOARD_PLATFORM_URL，指向看板服务（默认端口 8766）。
+# 旧变量 PC_PLATFORM_URL 已废弃：部署机上请改名并把端口从 8767 改为 8766；未配置时服务会拒绝启动。
+[Unit]
+Description=SOP 运营端（实时识别与看板）
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=sop
+WorkingDirectory=/opt/orin_edge
+EnvironmentFile=/etc/sop-board.env
+ExecStartPre=/bin/sh -c 'case "$$BOARD_PLATFORM_URL" in http://*|https://*) exit 0;; esac; echo "BOARD_PLATFORM_URL 必须设为看板地址，例如 http://192.168.1.10:8766" >&2; exit 1'
+ExecStart=/opt/orin_edge/.venv/bin/python serve.py --host 0.0.0.0 --port 8780 --board-url ${BOARD_PLATFORM_URL} --autostart station40
+Restart=always
+RestartSec=5
+# Cameras that drop out are reopened by the runtime; this restarts the service only if it exits.
+
+[Install]
+WantedBy=multi-user.target

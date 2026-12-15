@@ -1,0 +1,103 @@
+"""PC 把已发布的工艺与绑定下发到 Orin：只传版本内容与上线指针，失败不改本地状态。"""
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+import app.configs
+
+STATION = 'station40'
+
+
+class DeliverTests(unittest.TestCase):
+    def setUp(self):
+        from app.api import create_app
+        from app.storage import Store
+        self.tmp = tempfile.TemporaryDirectory()
+        self.configs = Path(self.tmp.name) / 'configs'
+        for kind in ('stations', 'recipes', 'bindings'):
+            shutil.copytree(app.configs.CONFIG_ROOT / kind, self.configs / kind)
+        self.sent = []
+
+        def poster(url, **kwargs):
+            self.sent.append((url, kwargs))
+            return {'deploy': kwargs['payload']['recipe'], 'written': []}
+
+        self.poster = poster
+        self.app = create_app(Store(Path(self.tmp.name) / 'data'), configs=self.configs, start_worker=False,
+                              edges={STATION: 'http://127.0.0.1:8780'}, edge_token='secret')
+        self.client = TestClient(self.app)
+        self.client.__enter__()
+
+    def tearDown(self):
+        self.client.__exit__(None, None, None)
+        self.tmp.cleanup()
+
+    def test_station_list_shows_deploy_and_edge(self):
+        rows = self.client.get('/api/stations').json()['stations']
+        row = next(r for r in rows if r['id'] == STATION)
+        self.assertEqual(row['name'], '40工位 · 油箱组件')
+        self.assertTrue(row['edge'])
+        self.assertEqual(row['deploy']['recipe']['id'], 'oil-tank')
+        self.assertEqual(row['errors'], [])
+
+    def test_push_sends_the_published_pair(self):
+        from unittest.mock import patch
+        with patch('app.station.deploy.post', new=self.poster):
+            refused = self.client.post(f'/api/stations/{STATION}/push', json={'by': ''})
+            self.assertEqual(refused.status_code, 400)
+            done = self.client.post(f'/api/stations/{STATION}/push', json={'by': '工艺B', 'note': '换型'})
+        self.assertEqual(done.status_code, 200, done.text)
+        url, kwargs = self.sent[-1]
+        self.assertEqual(url, f'http://127.0.0.1:8780/api/edge/stations/{STATION}/config')
+        self.assertEqual(kwargs['token'], 'secret')
+        self.assertEqual(kwargs['payload']['by'], '工艺B')
+        self.assertEqual(kwargs['payload']['station']['id'], STATION)
+        self.assertNotIn('deploy', kwargs['payload']['station'])
+        self.assertEqual(kwargs['payload']['station']['name'], '40工位 · 油箱组件')
+        recipe = app.configs.load('recipes', 'oil-tank', None, self.configs)
+        binding = app.configs.load('bindings', 'oil-tank-station40-reference', None, self.configs)
+        self.assertEqual(kwargs['payload']['recipe']['version'], recipe['version'])
+        self.assertEqual(kwargs['payload']['binding']['version'], binding['version'])
+        self.assertEqual(done.json()['pushed'],
+                         {'recipe': {'id': 'oil-tank', 'version': recipe['version']},
+                          'binding': {'id': 'oil-tank-station40-reference', 'version': binding['version']}})
+
+    def test_push_uses_the_board_target_and_syncs_the_pc_pointer(self):
+        from app.station import stations
+        from unittest.mock import patch
+        target = {'recipe': {'id': 'oil-tank', 'version': 5},
+                  'binding': {'id': 'oil-tank-station40-reference', 'version': 3}}
+        with patch('app.station.deploy.post', new=self.poster):
+            done = self.client.post(f'/api/stations/{STATION}/push',
+                                    json={'by': '工艺B', 'note': '看板指定版本', 'target': target})
+        self.assertEqual(done.status_code, 200, done.text)
+        self.assertEqual(self.sent[-1][1]['payload']['recipe']['version'], 5)
+        self.assertEqual(done.json()['pushed'], target)
+        self.assertEqual(stations.load(STATION, self.configs)['deploy'], target)
+
+    def test_failed_edge_push_does_not_move_the_pc_pointer(self):
+        from app.station import stations
+        from unittest.mock import patch
+        original = stations.load(STATION, self.configs)['deploy']
+        target = {'recipe': {'id': 'oil-tank', 'version': 5}, 'binding': original['binding']}
+        with patch('app.station.deploy.post', side_effect=ValueError('Orin 不可达')):
+            response = self.client.post(f'/api/stations/{STATION}/push', json={'by': '工艺B', 'target': target})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(stations.load(STATION, self.configs)['deploy'], original)
+
+    def test_push_needs_a_configured_orin(self):
+        from unittest.mock import patch
+        with patch('app.station.deploy.post', new=self.poster):
+            response = self.client.post(f'/api/stations/{STATION}/push', json={'by': '工艺B'})
+            self.assertEqual(response.status_code, 200)
+            unknown = self.client.post('/api/stations/nope/push', json={'by': '工艺B'})
+        self.assertEqual(unknown.status_code, 400)
+        self.assertIn('没有配置 Orin 地址', unknown.json()['error'])
+        self.assertEqual(len(self.sent), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,185 @@
+{
+  "schemaVersion": "sop.binding.v2",
+  "id": "oil-tank-station40-reference",
+  "version": 2,
+  "recipeId": "oil-tank",
+  "station": "40工位（参考录像机位）",
+  "sources": [
+    {
+      "id": "station40-reference-video",
+      "kind": "video",
+      "videoSha256": "c588fdcebca03d91538302f7eb562f3dfeebe79c038c047a239cb80eea1b675a",
+      "note": "examples/input/40工位油箱组件.mp4"
+    }
+  ],
+  "roles": {
+    "body": [
+      "tank"
+    ],
+    "couplings": [
+      "coupling_A",
+      "coupling_B"
+    ],
+    "indicator": [
+      "indicator"
+    ],
+    "pad": [
+      "cleaning_pad"
+    ],
+    "seal": [
+      "tank_o_ring"
+    ],
+    "mount": [
+      "o_ring_mount"
+    ],
+    "paintContainer": [
+      "paint_can"
+    ]
+  },
+  "targetNames": {
+    "tank": "油箱",
+    "coupling_A": "接头A",
+    "coupling_B": "接头B",
+    "indicator": "油位指示器",
+    "cleaning_pad": "百洁布",
+    "tank_o_ring": "油箱O型圈",
+    "o_ring_mount": "O型圈安装位置",
+    "paint_can": "红色油漆罐"
+  },
+  "models": {
+    "parts": {
+      "kind": "detector",
+      "weights": "outputs/detector_paint_20261014_01/fit/weights/last.pt",
+      "factsFile": "detections.jsonl",
+      "note": "15类零件／工具检测器",
+      "sha256": "4a28b568852f6cb200588fe81cfded0b1ede0e9b9fea1628cc8bcf0ffa724b1d"
+    },
+    "wrenchHeads": {
+      "kind": "detector",
+      "weights": "outputs/wrench_heads_v1_20261017/fit/weights/last.pt",
+      "factsFile": "wrench_heads.jsonl",
+      "note": "两类扳头检测器",
+      "sha256": "da6d2859d7e8f90d65abf2f8be43ad683b862306a09202d5e264302165793e93"
+    },
+    "penKeypoints": {
+      "kind": "keypoints",
+      "weights": "outputs/pen_keypoints_v2_20261016/fit/weights/last.pt",
+      "factsFile": "pen_keypoints.jsonl",
+      "minBoxConfidence": 0.5,
+      "note": "笔头／笔尾关键点；笔头被遮挡记为类别1",
+      "sha256": "4f71bf8d9c66e9bf9ecf57a93b04ad1ef7ffa984f61946f9802d60176045b593"
+    },
+    "hands": {
+      "kind": "hands",
+      "implementation": "mediapipe",
+      "factsFile": "hands.jsonl"
+    }
+  },
+  "objects": {
+    "wrench": {
+      "model": "parts",
+      "classes": [
+        "torque_wrench"
+      ]
+    },
+    "couplingHead": {
+      "model": "wrenchHeads",
+      "classes": [
+        "wrench_head_coupling"
+      ]
+    },
+    "indicatorHead": {
+      "model": "wrenchHeads",
+      "classes": [
+        "wrench_head_indicator"
+      ]
+    },
+    "couplingAssembly": {
+      "model": "parts",
+      "classes": [
+        "coupling_with_plug"
+      ],
+      "instances": "multiple"
+    },
+    "coupling": {
+      "model": "parts",
+      "classes": [
+        "coupling_with_plug_and_nut",
+        "coupling_with_plug"
+      ],
+      "instances": "multiple"
+    },
+    "nut": {
+      "model": "parts",
+      "classes": [
+        "nut"
+      ],
+      "instances": "multiple"
+    },
+    "indicator": {
+      "model": "parts",
+      "classes": [
+        "level_indicator"
+      ]
+    },
+    "tank": {
+      "model": "parts",
+      "classes": [
+        "tank"
+      ]
+    },
+    "alcoholBottle": {
+      "model": "parts",
+      "classes": [
+        "alcohol_bottle"
+      ]
+    },
+    "pad": {
+      "model": "parts",
+      "classes": [
+        "cleaning_pad"
+      ]
+    },
+    "seal": {
+      "model": "parts",
+      "classes": [
+        "tank_o_ring"
+      ]
+    },
+    "airGun": {
+      "model": "parts",
+      "classes": [
+        "air_gun"
+      ]
+    },
+    "pen": {
+      "model": "parts",
+      "classes": [
+        "paint_pen"
+      ],
+      "keypoints": "penKeypoints"
+    },
+    "paintCan": {
+      "model": "parts",
+      "classes": [
+        "red_paint_can"
+      ]
+    }
+  },
+  "objectsNote": "“指示器工装”(indicator_fixture)不映射任何逻辑对象：其框与指示器扳头重合，是否同一物体待用户确认（2026-10-17）。",
+  "identity": {
+    "coupling": {
+      "rule": "nearer_to",
+      "reference": "indicator",
+      "nearer": "coupling_A",
+      "farther": "coupling_B",
+      "note": "用户2026-10-16：靠近油位指示器的接头为A；两个接头与指示器同帧可见时才可判定。"
+    }
+  },
+  "recognitionDefaults": {
+    "maxGripDistanceRatio": 0.05,
+    "debounceFrames": 2,
+    "factsClock": "parts",
+    "note": "握持点须落在物体框内，余量为框对角线的5%（2026-10-16整轮诊断）；去抖按帧计。"
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "sop.settings.v1",
+  "_comments": {
+    "说明": "进程级运行参数。缺项用 edge/settings.py 的 DEFAULTS 兜底；未知参数、类型不对会在启动时直接报错；改完重启服务生效。业务判据（检查项、区域、证据等级、max_tolerated_gap_s、标准耗时）不在这里，见 config/published 下的工艺与 config/recognition.json。",
+    "server": "启动参数。命令行给了就优先用命令行，其次环境变量 BOARD_PLATFORM_URL（只对看板地址），最后用这里。host 监听地址（产线局域网用 0.0.0.0）；port 端口；data 运营数据目录；configs 已发布配置根目录（这两个相对仓库根，也可写绝对路径）；autostart 启动时自动开始实时识别的工位 id 数组（仅在该工位没有持久化运行记录时作为回退，平台启停/暂停过的工位以 data/stations/<工位>/runtime.json 为准，服务重启后自动恢复）；boardUrl 看板地址，null 表示不上报。",
+    "live": "轮切分与关键帧节奏。idleLookbackS：轮未开始或未结束时向前回看的窗口（秒），决定“多早的动作还能算进这一轮”；keyframeEveryS：关键帧最小间隔（秒），越小关键帧越密、磁盘占用越大；manualSpanS：人工确认（强制跳过）按瞬时处理的时间片（秒），给一个极小值避免被轮窗口边界裁掉。",
+    "recognition": "识别算法打分。maxScoreS：标准顺序对齐打分时，单条证据超过这个时长不再加分（防止一个长动作压过多个短动作）；matchCostS：对齐接受一次完成要扣的固定代价，证据时长必须超过它才划算（滤掉一闪而过的误检）；occlusionReach：手与物体框的距离阈值，按框对角线比例计算，小于它算“手在物体上”。改动会影响判定结果。",
+    "uplink": "向看板 / PC 上报。heartbeatS：状态心跳间隔（秒）；retryS：上报失败后的重试间隔（秒）；idleWaitS：事件/轮次队列与预览等待的轮询间隔（秒）；statusTimeoutS/eventTimeoutS/previewTimeoutS：状态、事件、预览图单次请求超时（秒）；cycleTimeoutS/keyframeTimeoutS：轮记录与关键帧上传超时（秒）；eventQueueSize：事件队列容量，满了丢最旧。",
+    "api": "api.eventTimeoutS：本机 SSE 与 WebSocket 无事件时发送保活的间隔（秒）。",
+    "storage": "platform_data 落盘。retryAttempts/retryPauseS：文件被占用（Windows 上替换/打开冲突）时的重试次数与每次间隔（秒）。"
+  },
+  "server": {
+    "_comment": "见 _comments.server。命令行参数优先于这里。",
+    "host": "0.0.0.0",
+    "port": 8780,
+    "data": "platform_data",
+    "configs": "config",
+    "autostart": [],
+    "boardUrl": "http://192.168.43.112:8766"
+  },
+  "live": {
+    "_comment": "见 _comments.live。",
+    "idleLookbackS": 30.0,
+    "keyframeEveryS": 0.5,
+    "manualSpanS": 0.1
+  },
+  "recognition": {
+    "_comment": "见 _comments.recognition。这三个值参与判定，改动前先看对判定结果的影响。",
+    "maxScoreS": 5.0,
+    "matchCostS": 0.5,
+    "occlusionReach": 0.5
+  },
+  "uplink": {
+    "_comment": "见 _comments.uplink。",
+    "heartbeatS": 2.0,
+    "retryS": 1.0,
+    "idleWaitS": 0.5,
+    "statusTimeoutS": 5.0,
+    "eventTimeoutS": 5.0,
+    "previewTimeoutS": 5.0,
+    "cycleTimeoutS": 15.0,
+    "keyframeTimeoutS": 15.0,
+    "eventQueueSize": 200
+  },
+  "api": {
+    "_comment": "见 _comments.api。",
+    "eventTimeoutS": 10.0
+  },
+  "storage": {
+    "_comment": "见 _comments.storage。",
+    "retryAttempts": 50,
+    "retryPauseS": 0.01
+  }
+}

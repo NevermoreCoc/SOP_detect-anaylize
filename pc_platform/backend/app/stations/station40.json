@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "sop.station.v1",
+  "id": "station40",
+  "name": "40工位 · 油箱组件",
+  "line": "油箱组件",
+  "deploy": {
+    "recipe": {
+      "id": "oil-tank",
+      "version": 6
+    },
+    "binding": {
+      "id": "oil-tank-station40-reference",
+      "version": 3
+    }
+  },
+  "source": {
+    "kind": "mvs",
+    "exposureAuto": "continuous",
+    "gainAuto": "continuous"
+  },
+  "runtime": {
+    "sampleIntervalS": 0.1,
+    "judgeEveryS": 1.0,
+    "device": "cpu",
+    "engines": {}
+  },
+  "cycle": {
+    "mode": "kernel_complete",
+    "idleTimeoutS": 120,
+    "maxDurationS": null,
+    "note": "空闲超时 120 秒、不限最长时长（用户 2026-11-19 确认）"
+  },
+  "developmentTrust": [],
+  "shifts": []
+}

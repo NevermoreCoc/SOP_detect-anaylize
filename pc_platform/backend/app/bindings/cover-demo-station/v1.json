@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "sop.binding.v1",
+  "id": "cover-demo-station",
+  "version": 1,
+  "recipeId": "cover",
+  "station": "合成示例工位",
+  "sources": [
+    {
+      "id": "cover-demo-camera",
+      "kind": "synthetic"
+    }
+  ],
+  "roles": {
+    "seal": [
+      "cover_seal"
+    ],
+    "cover": [
+      "cover_body"
+    ],
+    "fasteners": [
+      "bolt_A",
+      "bolt_B",
+      "bolt_C"
+    ]
+  },
+  "targetNames": {
+    "cover_seal": "端盖密封圈",
+    "cover_body": "端盖",
+    "bolt_A": "螺栓A",
+    "bolt_B": "螺栓B",
+    "bolt_C": "螺栓C"
+  }
+}

@@ -1,0 +1,6 @@
+# PC management service and model training; recognition and judgment run only on Orin.
+-r requirements-detector.txt
+fastapi==0.115.12
+uvicorn==0.34.2
+# Tests only: FastAPI TestClient.
+httpx==0.28.1

@@ -1,0 +1,18 @@
+{
+  "name": "sop-board",
+  "private": true,
+  "version": "1.0.0",
+  "description": "SOP 运营看板前端打包：React 源码经 esbuild 输出到 frontend/board.bundle.js，产物随仓库提交，运行时不需要 Node",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/board/index.jsx --bundle --format=esm --minify --target=es2020 --outfile=../board.bundle.js --jsx=automatic --loader:.js=jsx --define:process.env.NODE_ENV=\\\"production\\\" --legal-comments=eof"
+  },
+  "dependencies": {
+    "@xyflow/react": "12.3.6",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.2"
+  }
+}

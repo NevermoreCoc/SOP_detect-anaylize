@@ -1,0 +1,10 @@
+# 环境
+.venv/
+__pycache__/
+*.pyc
+
+# 看板运行数据（轮记录、复核、部署记录、关键帧）
+platform_data/
+
+# 画布打包依赖（打包结果 frontend/board.bundle.js 入库）
+node_modules/
