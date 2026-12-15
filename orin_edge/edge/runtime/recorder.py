@@ -10,8 +10,9 @@
   <工位>_<YYYYmmdd-HHMMSS>.frames.csv   逐帧墙钟时间：frame,wall（秒，Unix 时间）
   segments.jsonl                        段索引（只追加）：段落盘一行 type=segment，配额删除一行 type=removed
 
-为什么要逐帧时间：编码器按固定帧率给帧打时间戳，相机实际帧率有波动，录像里的时间会慢慢偏离
-真实时间；轮记录用的是墙钟（与 CameraSource.wall_time 同一基准），所以按 frames.csv 对齐才准。
+为什么要逐帧时间：编码器按固定帧率（索引里的 nominalFps）给帧打时间戳，相机实际帧率（索引里的 fps）
+有波动，录像里的时间会慢慢偏离真实时间；轮记录用的是墙钟（与 CameraSource.wall_time 同一基准），
+所以按 frames.csv 对齐才准：录像内第 n 帧的播放时间是 n / nominalFps，墙钟是 frames.csv 第 n 行。
 段按墙钟整点对齐切（segmentS 的整数倍），断电时最多丢最后一段的尾巴；mkv 容器被中断也能读出已写部分。
 """
 import datetime
@@ -317,6 +318,7 @@ class Recorder:
                   'startWall': round(first, 3), 'endWall': round(last, 3),
                   'start': iso(first), 'end': iso(last), 'frameCount': count,
                   'fps': round((count - 1) / span, 3) if span > 0 else None,
+                  'nominalFps': float(self.config['fps']),
                   'size': list(size) if size else None, 'bytes': video.stat().st_size if video.exists() else 0,
                   'backend': backend, 'dropped': dropped, 'at': iso(self.wall())}
         if recovered:

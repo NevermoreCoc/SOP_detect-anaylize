@@ -155,6 +155,7 @@ class RecorderTest(unittest.TestCase):
         self.assertAlmostEqual(segments[0]['startWall'], BASE + 5)
         self.assertAlmostEqual(segments[1]['startWall'], BASE + 10)
         self.assertAlmostEqual(segments[1]['fps'], 10.0, places=2)
+        self.assertEqual(segments[1]['nominalFps'], 10.0)
         self.assertEqual(segments[0]['bytes'], 5000)
         rows = recorder.read_frames(self.folder / segments[1]['frames'])
         self.assertEqual(rows[0], (0, round(BASE + 10, 3)))
