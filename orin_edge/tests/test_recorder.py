@@ -1,0 +1,322 @@
+"""工位录像：配置校验、限帧、按墙钟切段、逐帧时间、段索引、配额清理、断电补登，以及挂到相机源上。
+
+不连真相机、不用硬件编码器：编码器用替身（往文件里写字节），帧是合成的纯色图，
+墙钟时间是构造的数值；只有最后一个用例用 OpenCV 自带编码器真写一小段录像。
+"""
+import shutil
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+from edge.runtime import recorder, video_source
+from edge.station import deploy, stations
+
+BASE = 1_700_000_000.0          # 10 的整数倍，便于看清切段边界
+CONFIG = {'enabled': True, 'fps': 10, 'bitrateKbps': 4000, 'quotaGB': 1}
+
+
+def frame(width=64, height=48, value=0):
+    return np.full((height, width, 3), value, np.uint8)
+
+
+class FakeWriter:
+    """替身编码器：每写一帧往文件追加 100 字节，便于测配额。"""
+    opened = []
+
+    def __init__(self, path):
+        self.path, self.frames = Path(path), 0
+        self.path.write_bytes(b'')
+        FakeWriter.opened.append(self)
+
+    def write(self, image):
+        self.frames += 1
+        with open(self.path, 'ab') as handle:
+            handle.write(b'x' * 100)
+
+    def release(self):
+        pass
+
+
+def fake_factory(path, backend, fps, size, bitrate, keyframe):
+    return FakeWriter(path), 'fake'
+
+
+def failing_factory(*args):
+    raise RuntimeError('编码器打不开')
+
+
+def settings(**extra):
+    return {**recorder.DEFAULTS, **CONFIG, **extra}
+
+
+class RecordingConfigTest(unittest.TestCase):
+    """recording 段校验：没配就不录；启用时帧率、码率、配额必填，不给默认值。"""
+
+    def test_absent_or_disabled_is_fine(self):
+        self.assertEqual(recorder.recording_errors(None), [])
+        self.assertEqual(recorder.recording_errors({'enabled': False}), [])
+        self.assertIsNone(recorder.recording_settings({'id': 's'}))
+        self.assertIsNone(recorder.recording_settings({'id': 's', 'recording': {'enabled': False, 'fps': 10}}))
+
+    def test_enabled_requires_fps_bitrate_quota(self):
+        problems = recorder.recording_errors({'enabled': True})
+        self.assertEqual(len(problems), 3)
+        self.assertEqual(recorder.recording_errors(CONFIG), [])
+
+    def test_bad_values_rejected(self):
+        for bad in ({'enabled': 'yes'}, {'fps': 0}, {'bitrateKbps': 4000.5}, {'quotaGB': -1}, {'segmentS': 5},
+                    {'width': 641}, {'width': 100}, {'backend': 'x264'}, {'dir': ''}, []):
+            with self.subTest(bad=bad):
+                self.assertTrue(recorder.recording_errors(bad if isinstance(bad, list) else {**CONFIG, **bad}))
+
+    def test_settings_fill_technical_defaults(self):
+        merged = recorder.recording_settings({'id': 's', 'recording': CONFIG})
+        self.assertEqual(merged['segmentS'], 300)
+        self.assertEqual(merged['backend'], 'auto')
+        self.assertIsNone(merged['width'])
+
+    def test_station_errors_include_recording(self):
+        station = stations.load('station40')
+        self.assertTrue(any('recording' in p for p in stations.errors({**station, 'recording': {'enabled': True}})))
+
+    def test_folder(self):
+        station = {'id': 'station40', 'recording': CONFIG}
+        self.assertEqual(recorder.recording_folder(station, '/data/stations'),
+                         Path('/data/stations') / 'station40' / 'recordings')
+        station['recording'] = {**CONFIG, 'dir': '/mnt/nvme/rec'}
+        self.assertEqual(recorder.recording_folder(station, '/data/stations'), Path('/mnt/nvme/rec') / 'station40')
+
+    def test_pc_can_push_recording_section(self):
+        station = stations.load('station40')
+        merged = deploy.update_station(station, {'recording': CONFIG})
+        self.assertEqual(merged['recording'], CONFIG)
+        with self.assertRaises(ValueError):
+            deploy.update_station(station, {'recording': 'on'})
+
+
+class HelpersTest(unittest.TestCase):
+    def test_output_size_keeps_aspect_and_even(self):
+        self.assertEqual(recorder.output_size((2448, 2048), None), (2448, 2048))
+        self.assertEqual(recorder.output_size((2448, 2048), 1224), (1224, 1024))
+        self.assertEqual(recorder.output_size((1281, 721), None), (1280, 720))
+        self.assertEqual(recorder.output_size((640, 480), 1280), (640, 480))
+
+    def test_backend_choice(self):
+        self.assertEqual(recorder.choose_backend('auto', True, True), 'gstreamer-nv')
+        self.assertEqual(recorder.choose_backend('auto', True, False), 'opencv')
+        self.assertEqual(recorder.choose_backend('opencv', True, True), 'opencv')
+        with self.assertRaises(RuntimeError):
+            recorder.choose_backend('gstreamer-nv', False, True)
+
+    def test_gst_pipeline(self):
+        text = recorder.gst_pipeline('/r/a.mkv', 8000, 25)
+        self.assertIn('nvv4l2h264enc bitrate=8000000', text)
+        self.assertIn('iframeinterval=25', text)
+        self.assertIn('idrinterval=25', text)
+        self.assertIn('matroskamux', text)
+        self.assertIn('location="/r/a.mkv"', text)
+
+
+class RecorderTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        FakeWriter.opened = []
+
+    def tearDown(self):
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def make(self, factory=fake_factory, **extra):
+        return recorder.Recorder('station40', settings(**extra), self.folder, writer_factory=factory)
+
+    def test_offer_limits_to_recording_fps(self):
+        """相机 25 帧/秒、录像 10 帧/秒：2 秒内约收 20 帧，不为追赶连收。"""
+        rec = self.make()
+        for n in range(50):
+            rec.offer(frame(), BASE + n * 0.04)
+        self.assertIn(rec.queue.qsize(), (20, 21))
+
+    def test_full_queue_drops_and_counts(self):
+        rec = self.make()
+        for n in range(rec.queue.maxsize + 5):
+            rec.offer(frame(), BASE + n * 0.1)
+        self.assertEqual(rec.dropped, 5)
+
+    def test_segments_cut_on_wall_clock_boundaries(self):
+        """segmentS=10：帧跨过整 10 秒就换一段；索引写清起止、帧数和实际帧率；逐帧时间逐行对上。"""
+        rec = self.make(segmentS=10)
+        for n in range(150):                       # BASE+5 .. BASE+19.9，跨过 BASE+10
+            rec.write(frame(), BASE + 5 + n * 0.1)
+        rec.close_segment()
+        segments = rec.segments()
+        self.assertEqual([s['frameCount'] for s in segments], [50, 100])
+        self.assertAlmostEqual(segments[0]['startWall'], BASE + 5)
+        self.assertAlmostEqual(segments[1]['startWall'], BASE + 10)
+        self.assertAlmostEqual(segments[1]['fps'], 10.0, places=2)
+        self.assertEqual(segments[0]['bytes'], 5000)
+        rows = recorder.read_frames(self.folder / segments[1]['frames'])
+        self.assertEqual(rows[0], (0, round(BASE + 10, 3)))
+        self.assertEqual(len(rows), 100)
+        self.assertTrue(segments[0]['file'].startswith('station40_') and segments[0]['file'].endswith('.mkv'))
+
+    def test_resolution_change_starts_new_segment(self):
+        rec = self.make()
+        rec.write(frame(64, 48), BASE + 1)
+        rec.write(frame(32, 24), BASE + 1.1)
+        rec.close_segment()
+        self.assertEqual([s['size'] for s in rec.segments()], [[64, 48], [32, 24]])
+
+    def test_width_scales_frames(self):
+        rec = self.make(width=32)
+        rec.write(frame(64, 48), BASE + 1)
+        rec.close_segment()
+        self.assertEqual(rec.segments()[0]['size'], [32, 24])
+
+    def test_quota_removes_oldest(self):
+        """配额约 2.5 段：写满 4 段后只剩最新的 2 段，删除写进索引。"""
+        rec = self.make(segmentS=10, quotaGB=2500 / 1024 ** 3)
+        for n in range(40):                        # 每段 10 帧 × 100 字节 = 1000 字节
+            rec.write(frame(), BASE + n)
+        rec.close_segment()
+        kept = rec.segments()
+        self.assertEqual(len(kept), 2)
+        self.assertAlmostEqual(kept[0]['startWall'], BASE + 20)
+        self.assertFalse((self.folder / f"{Path(FakeWriter.opened[0].path).name}").exists())
+        removed = [r for r in recorder.read_index(self.folder) if r['type'] == 'removed']
+        self.assertEqual(len(removed), 2)
+
+    def test_encoder_failure_is_reported_and_retried_later(self):
+        rec = self.make(factory=failing_factory)
+        rec.write(frame(), BASE)
+        rec.write(frame(), BASE + 1)               # 还在等待期：不重试，直接丢
+        self.assertEqual(rec.state, 'error')
+        self.assertIn('编码器打不开', rec.error)
+        self.assertEqual(rec.dropped, 2)
+        rec.writer_factory = fake_factory
+        rec.write(frame(), BASE + recorder.REOPEN_PAUSE_S + 0.1)
+        self.assertEqual(rec.state, 'recording')
+        self.assertIsNone(rec.error)
+        rec.close_segment()
+
+    def test_recover_unfinished_segment_after_power_loss(self):
+        """上次没收尾：视频和逐帧时间都在、索引里没有 → 启动时补登，并标 recovered。"""
+        (self.folder / 'station40_20231114-221320.mkv').write_bytes(b'x' * 300)
+        (self.folder / 'station40_20231114-221320.frames.csv').write_text(
+            f'frame,wall\n0,{BASE:.3f}\n1,{BASE + 0.1:.3f}\n2,{BASE + 0.2:.3f}\n3,{BASE + 0.3:.3f}\n4,17000',
+            encoding='utf-8')                                    # 最后一行截断了，但仍能解析成数字
+        (self.folder / recorder.INDEX).write_text('{"type": "segm', encoding='utf-8')   # 写了一半的索引行
+        rec = self.make()
+        segments = rec.segments()
+        self.assertEqual(len(segments), 1)
+        self.assertTrue(segments[0]['recovered'])
+        self.assertEqual(segments[0]['frameCount'], 4)
+        self.assertAlmostEqual(segments[0]['endWall'], BASE + 0.3)
+        self.assertEqual(segments[0]['bytes'], 300)
+        rec.write(frame(), BASE + 100)                            # 之后的新段照常进索引，不被半行拖累
+        rec.close_segment()
+        self.assertEqual(len(rec.segments()), 2)
+
+    def test_thread_writes_queued_frames_before_closing(self):
+        rec = self.make().start()
+        for n in range(5):
+            rec.offer(frame(), BASE + n * 0.1)
+        rec.close()
+        self.assertEqual(rec.state, 'stopped')
+        self.assertEqual(rec.segments()[0]['frameCount'], 5)
+        status = rec.status()
+        self.assertEqual((status['segments'], status['written'], status['current']), (1, 5, None))
+
+    def test_empty_segment_is_not_indexed(self):
+        rec = self.make().start()
+        rec.close()
+        self.assertEqual(rec.segments(), [])
+
+    def test_opencv_backend_writes_readable_video(self):
+        """真用 OpenCV 自带编码器写 5 帧，再顺序读回 5 帧（开发机路径；Jetson 上走硬件编码）。"""
+        import cv2
+        rec = self.make(factory=recorder.open_writer, backend='opencv')
+        for n in range(5):
+            rec.write(frame(value=n * 40), BASE + n * 0.1)
+        rec.close_segment()
+        cap = cv2.VideoCapture(str(self.folder / rec.segments()[0]['file']))
+        count = 0
+        while cap.read()[0]:
+            count += 1
+        cap.release()
+        self.assertEqual(count, 5)
+
+
+class FakeCap:
+    def __init__(self, frames):
+        self.frames = list(frames)
+
+    def isOpened(self):
+        return True
+
+    def read(self):
+        if self.frames:
+            time.sleep(0.005)
+            return True, self.frames.pop(0)
+        return False, None
+
+    def release(self):
+        pass
+
+
+class RecordingSink:
+    def __init__(self, *args):
+        self.offered, self.closed = [], False
+
+    def start(self):
+        return self
+
+    def offer(self, image, wall):
+        self.offered.append(wall)
+
+    def status(self):
+        return {'state': 'recording', 'offered': len(self.offered)}
+
+    def close(self):
+        self.closed = True
+
+
+class CameraAttachTest(unittest.TestCase):
+    """录像器挂在实时相机源上：每帧都交给录像器（墙钟与 wall_time 一致），关源时一并收尾。"""
+
+    def station(self, recording):
+        return {'id': 'station40', 'source': {'kind': 'usb', 'device': 0}, 'runtime': {'reconnectS': 60},
+                'recording': recording}
+
+    def test_frames_flow_to_recorder_and_close_together(self):
+        station = self.station(CONFIG)
+        camera = video_source.UsbSource(station, opener=lambda s: (FakeCap([frame()] * 3), 'fake'))
+        sink = video_source.attach_recorder(camera, station, '/unused', recorder_factory=RecordingSink)
+        deadline = time.monotonic() + 2
+        while camera.frames < 3 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(camera.describe()['recording']['state'], 'recording')
+        camera.close()
+        self.assertTrue(sink.closed)
+        self.assertTrue(all(w > 1e9 for w in sink.offered))
+
+    def test_not_attached_when_disabled(self):
+        station = self.station({'enabled': False})
+        camera = video_source.UsbSource(station, opener=lambda s: (FakeCap([]), 'fake'))
+        self.assertIsNone(video_source.attach_recorder(camera, station, '/unused', recorder_factory=RecordingSink))
+        self.assertIsNone(camera.describe()['recording'])
+        camera.close()
+
+    def test_unwritable_folder_keeps_camera_running(self):
+        def broken(*args):
+            raise PermissionError('只读文件系统')
+        station = self.station(CONFIG)
+        camera = video_source.UsbSource(station, opener=lambda s: (FakeCap([]), 'fake'))
+        self.assertIsNone(video_source.attach_recorder(camera, station, '/unused', recorder_factory=broken))
+        self.assertEqual(camera.describe()['recording']['state'], 'error')
+        camera.close()
+
+
+if __name__ == '__main__':
+    unittest.main()

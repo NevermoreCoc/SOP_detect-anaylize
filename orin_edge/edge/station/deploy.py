@@ -126,7 +126,7 @@ def create_station(station_id, data, recipe, binding):
     }
 
 
-MERGE_FIELDS = ('name', 'line', 'source', 'runtime', 'cycle', 'developmentTrust', 'shifts')
+MERGE_FIELDS = ('name', 'line', 'source', 'runtime', 'cycle', 'recording', 'developmentTrust', 'shifts')
 
 
 def update_station(station, supplied):
@@ -137,7 +137,7 @@ def update_station(station, supplied):
     下发改了身份会与文件名不一致。
     runtime 按字段合并而不是整段替换：PC 一般只改采样节奏，本机的 engines 路径是导出产物，
     不能因为下发没带 engines 就被清空。
-    异常：station 段或其中 runtime/source/cycle/developmentTrust/shifts 类型不对时抛 ValueError，
+    异常：station 段或其中 runtime/source/cycle/recording/developmentTrust/shifts 类型不对时抛 ValueError，
     调用方据此整条拒绝，不落地半套配置。
     """
     if supplied is None:
@@ -149,7 +149,7 @@ def update_station(station, supplied):
         value = supplied.get(key)
         if value is None:
             continue
-        if key in ('source', 'runtime', 'cycle') and not isinstance(value, dict):
+        if key in ('source', 'runtime', 'cycle', 'recording') and not isinstance(value, dict):
             raise ValueError(f'station.{key} 必须是对象')
         if key in ('developmentTrust', 'shifts') and not isinstance(value, list):
             raise ValueError(f'station.{key} 必须是数组')

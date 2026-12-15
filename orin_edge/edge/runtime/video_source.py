@@ -181,6 +181,7 @@ class CameraSource:
         self.latest, self.stop_event = LatestFrame(), threading.Event()
         self.t0, self.wall0 = clock(), wall()
         self.state, self.error, self.decoder, self.size, self.frames = 'connecting', None, None, None, 0
+        self.recorder, self.recording_error = None, None   # 工位启用录像时由 attach_recorder 挂上
         self.thread = threading.Thread(target=self.loop, name=f'{self.kind}-{station["id"]}', daemon=True)
         self.thread.start()
 
@@ -210,7 +211,11 @@ class CameraSource:
                     self.size = (frame.shape[1], frame.shape[0])
                     self.frames += 1
                     # 流时间用单调时钟差值，避免系统时间被校时后时间轴回退
-                    self.latest.put(frame, self.clock() - self.t0, self.frames)
+                    t = self.clock() - self.t0
+                    self.latest.put(frame, t, self.frames)
+                    recorder = self.recorder
+                    if recorder is not None:
+                        recorder.offer(frame, self.wall_time(t))   # 只入队，编码在录像线程里做
             finally:
                 cap.release()
             self.stop_event.wait(self.reconnect_s)
@@ -224,9 +229,17 @@ class CameraSource:
         return self.wall0 + t
 
     def close(self):
-        """停取流线程，最多等 5 秒；相机句柄由线程里的 finally 释放。"""
+        """停取流线程，最多等 5 秒；相机句柄由线程里的 finally 释放。挂了录像就再收尾录像。"""
         self.stop_event.set()
         self.thread.join(timeout=5)
+        if self.recorder is not None:
+            self.recorder.close()
+
+    def recording(self):
+        """录像状态（给 describe 用）；没启用录像时为 None。"""
+        if self.recorder is not None:
+            return self.recorder.status()
+        return {'state': 'error', 'error': self.recording_error} if self.recording_error else None
 
 
 class RtspSource(CameraSource):
@@ -244,7 +257,7 @@ class RtspSource(CameraSource):
     def describe(self):
         """给状态接口看的源描述：类型、配置里的地址模板（不含凭据）、实际解码器、状态、帧数。"""
         return {'kind': 'rtsp', 'url': self.source['url'], 'decoder': self.decoder, 'state': self.state,
-                'error': self.error, 'size': self.size, 'frames': self.frames}
+                'error': self.error, 'size': self.size, 'frames': self.frames, 'recording': self.recording()}
 
 
 class UsbSource(CameraSource):
@@ -261,7 +274,8 @@ class UsbSource(CameraSource):
     def describe(self):
         """给状态接口看的源描述：类型、设备、解码方式、状态、实际尺寸与帧数。"""
         return {'kind': 'usb', 'device': self.source.get('device'), 'decoder': self.decoder,
-                'state': self.state, 'error': self.error, 'size': self.size, 'frames': self.frames}
+                'state': self.state, 'error': self.error, 'size': self.size, 'frames': self.frames,
+                'recording': self.recording()}
 
 
 class MvsSource(CameraSource):
@@ -278,7 +292,8 @@ class MvsSource(CameraSource):
     def describe(self):
         """给状态接口看的源描述：类型、序列号、解码方式、状态、实际尺寸与帧数。"""
         return {'kind': 'mvs', 'serial': self.source.get('serial'), 'decoder': self.decoder,
-                'state': self.state, 'error': self.error, 'size': self.size, 'frames': self.frames}
+                'state': self.state, 'error': self.error, 'size': self.size, 'frames': self.frames,
+                'recording': self.recording()}
 
 
 class FileSource:
@@ -402,8 +417,29 @@ class FileSource:
         self.cap.release()
 
 
+def attach_recorder(camera, station, data_root, recorder_factory=None):
+    """工位启用了录像（recording.enabled）就给实时相机源挂一个录像器，返回它；没启用返回 None。
+
+    只给实时相机挂：录像回放源本身就是录像，不再重录。recorder_factory 供测试注入。
+    """
+    from edge.runtime import recorder
+    config = recorder.recording_settings(station)
+    if config is None:
+        return None
+    factory = recorder_factory or recorder.Recorder
+    try:
+        camera.recorder = factory(station['id'], config, recorder.recording_folder(station, data_root)).start()
+    except OSError as error:      # 录像盘不可写只影响录像：识别照常，原因显示在状态里
+        camera.recording_error = f'录像目录不可用：{error}'
+        print(f'工位 {station["id"]} 录像未启动：{error}', flush=True)
+        return None
+    return camera.recorder
+
+
 def open_source(station, data_root, registry, root, realtime=True):
     """按工位配置打开视频源：rtsp→RtspSource，mvs→MvsSource，usb→UsbSource，file→FileSource。
+
+    实时相机源在工位启用录像时同时挂上录像器（attach_recorder）。
 
     参数：station 工位配置；data_root 相机凭据目录；registry 录像登记表；root 工程根（录像相对路径）；
     realtime 录像是否按实时速度回放。
@@ -411,12 +447,11 @@ def open_source(station, data_root, registry, root, realtime=True):
     """
     from edge.core.run.videos import find, video_file
     source = station['source']
-    if source['kind'] == 'rtsp':
-        return RtspSource(station, data_root)
-    if source['kind'] == 'mvs':
-        return MvsSource(station)
-    if source['kind'] == 'usb':
-        return UsbSource(station)
+    if source['kind'] in ('rtsp', 'mvs', 'usb'):
+        camera = {'rtsp': lambda: RtspSource(station, data_root), 'mvs': lambda: MvsSource(station),
+                  'usb': lambda: UsbSource(station)}[source['kind']]()
+        attach_recorder(camera, station, data_root)
+        return camera
     entry = find(source['video'], registry)
     return FileSource(video_file(entry, root), source.get('startS', 0.0), source.get('endS'),
                       source.get('loop', True), realtime)

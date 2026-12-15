@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import edge.core.config
+from edge.runtime.recorder import recording_errors
 
 SCHEMA = 'sop.station.v1'
 SOURCE_KINDS = ('rtsp', 'mvs', 'usb', 'file')
@@ -131,6 +132,7 @@ def errors(station, root=edge.core.config.CONFIG_ROOT):
             if model not in binding['models']:
                 found.append(f'runtime.engines 的 {model} 不是工位绑定里的模型')
     found += source_errors(station.get('source'))
+    found += recording_errors(station.get('recording'))
     found += runtime_errors(station.get('runtime', {}))
     found += cycle_errors(station.get('cycle'))
     for n, shift in enumerate(station.get('shifts', [])):

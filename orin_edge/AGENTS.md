@@ -59,6 +59,7 @@ python deploy/orin/export_engines.py --station station40
 | `edge/settings.py` | 读取 `config/settings.json` 的进程级运行参数；缺项用默认值，未知参数报错 |
 | `edge/runtime/live.py` | 实时运行时：取流 → 采样 → 识别 → 内核 → 轮记录／事件／控制指令 |
 | `edge/runtime/video_source.py` | 海康 RTSP（GStreamer 硬解）与录像回放源 |
+| `edge/runtime/recorder.py` | 工位录像：按墙钟切段编码、逐帧时间、段索引、配额清理（工位配置 `recording` 段） |
 | `edge/runtime/events.py` | 事件总线 |
 | `edge/station/stations.py` | 工位配置与运行时装配 |
 | `edge/station/deploy.py` | 接收 PC 下发的工艺与绑定（版本只增不改） |

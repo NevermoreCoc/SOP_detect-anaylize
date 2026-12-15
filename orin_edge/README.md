@@ -32,6 +32,7 @@ edge/             Orin 工位端，按领域分组
     live.py       实时运行时、轮切分、控制指令
     video_source.py 海康 RTSP（GStreamer 硬解）、MVS 工业相机、USB（V4L2）与录像回放源
     mvs_camera.py  海康 USB3 Vision 工业相机（MV-CS050-10UC）的 MVS SDK 封装
+    recorder.py   工位录像：按墙钟切段编码存盘，附逐帧时间，供 PC 拉取标注
     events.py     事件总线
   station/        工位生命周期
     stations.py   工位配置与运行时装配
@@ -108,6 +109,21 @@ PC 不必轮询；参数不合法或找不到资源时返回 400/404 并记一�
 - 轮切分：第一次识别到工步动作开始；内核判定全部完成时结束；或 120 秒无工步动作按未完成结束。每工位可单独配置。
 - 暂停只停采样与判定，取流和预览继续；复位丢弃未结束轮且不写记录；强制跳过按人工观察注入（位置类要指明目标，次数类要填数量），内核的顺序与证据来源限制仍然生效。
 - 工单与操作员写入轮记录；没有就是空，不编造。
+
+## 录像（数据飞轮）
+
+工位配置加 `recording` 段并设 `enabled: true` 后，实时相机源在识别的同时把画面录下来，供 PC 拉取后抽帧、标注、再训练：
+
+```json
+"recording": {"enabled": true, "fps": <录像帧率>, "bitrateKbps": <码率>, "quotaGB": <本机配额>,
+              "width": null, "segmentS": 300, "dir": "/mnt/nvme/recordings"}
+```
+
+- 帧率、码率、配额**没有默认值**，按现场磁盘和标注需要填写；`width` 留空按相机原尺寸录。
+- 编码在独立线程，跟不上就丢帧计数，不拖慢取流和判定；Jetson 上走 `nvv4l2h264enc` 硬件编码，其他机器用 OpenCV 自带编码（仅调试）。
+- 每段是 `<工位>_<开始时间>.mkv`，按墙钟整 `segmentS` 秒对齐切段，旁边的 `.frames.csv` 记逐帧墙钟时间（与轮记录的 `startedAt` 同一基准），`segments.jsonl` 是段索引。
+- 总大小超过 `quotaGB` 从最旧的段删起；断电留下的未收尾段在下次启动时补登（`recovered: true`）。
+- 只在实时识别运行时录像（暂停时照录）；录像状态在 `/live` 状态的 `source.recording` 里。
 
 ## 数据
 
