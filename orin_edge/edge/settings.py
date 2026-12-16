@@ -53,6 +53,9 @@ DEFAULTS = {
         'retryAttempts': 50,       # 文件被占用时的重试次数
         'retryPauseS': 0.01,
     },
+    'recording': {
+        'dir': '',                 # 本机录像根目录（如 /mnt/nvme/SOP_videos）；空表示 platform_data/stations/<工位>/recordings
+    },
 }
 
 
@@ -76,7 +79,8 @@ def _checked(where, value, fallback):
             raise ValueError(f'{where} 必须是整数')
         return int(value) if isinstance(fallback, int) else float(value)
     if isinstance(fallback, str):
-        if not isinstance(value, str) or not value:
+        # 默认值为空字符串的参数（目前是录像根目录）允许留空，表示“不配置、用代码里的默认位置”
+        if not isinstance(value, str) or (not value and fallback):
             raise ValueError(f'{where} 必须是非空字符串')
         return value
     if isinstance(fallback, list):

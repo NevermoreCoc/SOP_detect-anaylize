@@ -12,6 +12,10 @@ Wants=network-online.target
 User=sop
 WorkingDirectory=/opt/orin_edge
 EnvironmentFile=/etc/sop-board.env
+# Jetson 上先加载 torch/TensorRT 后，GStreamer 的 nvvidconv / nvv4l2h264enc 插件会因静态 TLS 不足
+# 加载失败（cannot allocate memory in static TLS block），录像随之报 "no element nvvidconv"。
+# 进程启动时预加载 GLdispatch，插件就能正常加载；非 Jetson 机器上这个文件不存在只会多一行加载器警告。
+Environment=LD_PRELOAD=/usr/lib/aarch64-linux-gnu/libGLdispatch.so.0
 ExecStartPre=/bin/sh -c 'case "$$BOARD_PLATFORM_URL" in http://*|https://*) exit 0;; esac; echo "BOARD_PLATFORM_URL 必须设为看板地址，例如 http://192.168.1.10:8766" >&2; exit 1'
 ExecStart=/opt/orin_edge/.venv/bin/python serve.py --host 0.0.0.0 --port 8780 --board-url ${BOARD_PLATFORM_URL} --autostart station40
 Restart=always

@@ -30,6 +30,14 @@ class SettingsFileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(load(Path(tmp) / 'settings.json'), DEFAULTS)
 
+    def test_recording_dir_can_be_blank(self):
+        """录像根目录是可选的本机配置：空表示用默认位置，也可以写绝对路径。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            merged = load(write(tmp, {'schemaVersion': SCHEMA, 'recording': {'dir': ''}}))
+            self.assertEqual(merged['recording']['dir'], '')
+            merged = load(write(tmp, {'schemaVersion': SCHEMA, 'recording': {'dir': '/mnt/nvme/SOP_videos'}}))
+            self.assertEqual(merged['recording']['dir'], '/mnt/nvme/SOP_videos')
+
     def test_partial_file_keeps_other_defaults(self):
         """验证只写少数字段时，同节其余字段与整节缺省都回落到默认值。"""
         with tempfile.TemporaryDirectory() as tmp:

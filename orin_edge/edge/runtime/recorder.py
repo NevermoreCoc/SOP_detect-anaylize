@@ -7,7 +7,8 @@
 10 帧/秒与识别采样同频；宽 1224 是 MV-CS050 原图 2448×2048 的一半（检测模型输入 640，不损失训练信息）；
 4 Mbps H.264 约 1.8 GB/小时；本机配额 20 GB 约存 11 小时，AGX Orin 自带 64 GB eMMC 也放得下。
 
-落盘布局（folder 默认 platform_data/stations/<工位>/recordings/，可用 recording.dir 改到大容量盘）：
+落盘布局（folder 默认 platform_data/stations/<工位>/recordings/；本机 config/settings.json 的
+recording.dir 可改到大容量盘，实际写到 <dir>/<工位>/，PC 下发工位配置不会覆盖这个路径）：
   <工位>_<YYYYmmdd-HHMMSS>.mkv          一段录像（H.264；Jetson 硬件编码，其他机器 OpenCV）
   <工位>_<YYYYmmdd-HHMMSS>.frames.csv   逐帧墙钟时间：frame,wall（秒，Unix 时间）
   segments.jsonl                        段索引（只追加）：段落盘一行 type=segment，配额删除一行 type=removed
@@ -26,6 +27,8 @@ import time
 from pathlib import Path
 
 import json
+
+from edge.settings import SETTINGS
 
 BACKENDS = ('auto', 'gstreamer-nv', 'opencv')
 DEFAULTS = {'fps': 10, 'width': 1224, 'bitrateKbps': 4000, 'quotaGB': 20, 'segmentS': 300, 'keyframeEveryS': 1.0,
@@ -81,12 +84,15 @@ def recording_settings(station):
     return {**DEFAULTS, **recording}
 
 
-def recording_folder(station, data_root):
-    """录像目录：配了 recording.dir 就是 <dir>/<工位>，否则 <data_root>/<工位>/recordings。"""
+def recording_folder(station, data_root, root=None):
+    """录像目录：本机 settings.recording.dir 优先，写到 <root>/<工位>/；没配时放 <data_root>/<工位>/recordings。
+
+    root 参数供测试或临时覆盖。生产路径放在本机 settings，不进工位配置，PC 下发换型不会把录像目录改回默认。
+    """
     recording = station.get('recording') or {}
-    if recording.get('dir'):
-        return Path(recording['dir']) / station['id']
-    return Path(data_root) / station['id'] / 'recordings'
+    if root is None:
+        root = SETTINGS['recording']['dir'] or recording.get('dir') or ''
+    return Path(root) / station['id'] if root else Path(data_root) / station['id'] / 'recordings'
 
 
 def output_size(size, width):
@@ -107,9 +113,11 @@ def choose_backend(wanted, gstreamer, jetson):
 
 
 def gst_pipeline(path, bitrate_kbps, gop_frames):
-    """Jetson 硬件编码管线：BGR → NVMM NV12 → nvv4l2h264enc → mkv 文件。
+    """Jetson 硬件编码管线：BGR → BGRx → NVMM NV12 → nvv4l2h264enc → mkv 文件。
 
     每 gop_frames 帧一个 IDR 并重复 SPS/PPS，PC 端可在关键帧处无损剪切、从任意段开头解码。
+    两个实测约束（MV-CS050 + JetPack 5 OpenCV 4.5.4）：管线要显式写 appsrc，OpenCV 不会补；
+    nvvidconv 不接受 BGR，必须先转成 BGRx，直接声明 BGR 会报 could not link videoconvert to nvvconv。
     """
     return ('appsrc ! videoconvert ! video/x-raw,format=BGRx ! nvvidconv ! video/x-raw(memory:NVMM),format=NV12 ! '
             f'nvv4l2h264enc bitrate={int(bitrate_kbps) * 1000} control-rate=1 iframeinterval={int(gop_frames)} '
@@ -118,19 +126,28 @@ def gst_pipeline(path, bitrate_kbps, gop_frames):
 
 
 def open_writer(path, backend, fps, size, bitrate_kbps, keyframe_every_s):
-    """打开一段录像的编码器，返回 (writer, 实际后端名)；打不开抛 RuntimeError。"""
+    """打开一段录像的编码器，返回 (writer, 实际后端名)；打不开抛 RuntimeError。
+
+    auto 模式下硬编管线打不开时退回 OpenCV 自带编码：Jetson 上先加载 torch/TensorRT 后，
+    GStreamer 的 nvvidconv/nvv4l2 插件可能因静态 TLS 不足而加载失败（"cannot allocate memory
+    in static TLS block"），这时不该让整个录像不可用。显式指定 gstreamer-nv 则保持报错，不静默降级。
+    """
     import cv2
     from edge.runtime.video_source import has_gstreamer, is_jetson
     chosen = choose_backend(backend, has_gstreamer(), is_jetson())
     if chosen == 'gstreamer-nv':
         gop = max(1, int(round(fps * keyframe_every_s)))
         writer = cv2.VideoWriter(gst_pipeline(path, bitrate_kbps, gop), cv2.CAP_GSTREAMER, 0, float(fps), size, True)
-    else:
-        # 开发调试用：pip 版 OpenCV 多半没有 H.264 编码器，用 MPEG-4 Part 2，码率由 OpenCV 自定
-        writer = cv2.VideoWriter(str(path), cv2.CAP_FFMPEG, cv2.VideoWriter_fourcc(*'mp4v'), float(fps), size)
+        if writer.isOpened():
+            return writer, chosen
+        writer.release()
+        if backend != 'auto':
+            raise RuntimeError(f'无法打开录像编码器（gstreamer-nv）：{path}')
+    # 开发调试用：pip 版 OpenCV 多半没有 H.264 编码器，用 MPEG-4 Part 2，码率由 OpenCV 自定
+    writer = cv2.VideoWriter(str(path), cv2.CAP_FFMPEG, cv2.VideoWriter_fourcc(*'mp4v'), float(fps), size)
     if not writer.isOpened():
-        raise RuntimeError(f'无法打开录像编码器（{chosen}）：{path}')
-    return writer, chosen
+        raise RuntimeError(f'无法打开录像编码器（opencv）：{path}')
+    return writer, 'opencv'
 
 
 def resize(frame, size):

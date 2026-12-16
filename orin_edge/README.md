@@ -119,7 +119,8 @@ PC 不必轮询；参数不合法或找不到资源时返回 400/404 并记一�
 "recording": {"enabled": true, "fps": 10, "width": 1224, "bitrateKbps": 4000, "quotaGB": 20, "segmentS": 300}
 ```
 
-- 10 帧/秒与识别采样同频；宽 1224 是原图 2448×2048 的一半（检测模型输入 640，不损失训练信息）；4 Mbps 约 1.8 GB/小时，20 GB 约存 11 小时。`width: null` 按相机原尺寸录；有 NVMe 时用 `dir` 把录像放过去并加大配额。
+- 10 帧/秒与识别采样同频；宽 1224 是原图 2448×2048 的一半（检测模型输入 640，不损失训练信息）；4 Mbps 约 1.8 GB/小时，20 GB 约存 11 小时。`width: null` 按相机原尺寸录。
+- **录像目录不在工位配置里**：由本机 `config/settings.json` 的 `recording.dir` 指定（写到 `<dir>/<工位>/`，留空则用 `platform_data/stations/<工位>/recordings`），PC 下发换型不会覆盖；换盘后改这一项并重启服务。
 - 编码在独立线程，跟不上就丢帧计数，不拖慢取流和判定；Jetson 上走 `nvv4l2h264enc` 硬件编码，其他机器用 OpenCV 自带编码（仅调试）。
 - 每段是 `<工位>_<开始时间>.mkv`，按墙钟整 `segmentS` 秒对齐切段，旁边的 `.frames.csv` 记逐帧墙钟时间（与轮记录的 `startedAt` 同一基准），`segments.jsonl` 是段索引。
 - 总大小超过 `quotaGB` 从最旧的段删起；断电留下的未收尾段在下次启动时补登（`recovered: true`）。

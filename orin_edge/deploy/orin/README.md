@@ -165,3 +165,4 @@ journalctl -u sop-board -f
 - 现在的识别证据多为候选级，且识别结果里没有“空闲”证据，内核会把大多数轮判为**待复核**（与 PC 离线运行一致），合规率分母会很小。这需要后续提高证据等级（验收模型）或决定可容忍的未观测间隔（`max_tolerated_gap_s`），属于业务决定。
 - 实时模式下 MediaPipe 只在采样帧上运行（默认每秒 10 次），离线提取是逐帧运行，手部结果会有细微差别。
 - PC（i5-12500，CPU）实测：每秒约 7.5～10 次采样，每次判定 0.1～0.25 秒，随一轮变长而增加。Orin 上检测模型走 TensorRT 应更快，但 MediaPipe 和判定在 ARM CPU 上可能更慢，需实测；跟不上时会丢帧（采样间隔变大），状态里的“帧/秒”会显示实际速率。
+- **录像硬编插件加载失败**：日志出现 `Failed to load plugin ... libGLdispatch.so.0: cannot allocate memory in static TLS block`，随后 `no element "nvvidconv"`，是因为进程先加载了 torch/TensorRT，静态 TLS 用尽后再 dlopen GStreamer 插件失败。systemd 单元已设 `LD_PRELOAD=/usr/lib/aarch64-linux-gnu/libGLdispatch.so.0`；手动运行 `serve.py` 时先 `export LD_PRELOAD=/usr/lib/aarch64-linux-gnu/libGLdispatch.so.0`。没修好时 `backend=auto` 会自动退回 OpenCV 软件编码，录像仍能落盘（CPU 占用更高、码率不可控），`segments.jsonl` 里的 `backend` 字段可确认实际用了哪种。

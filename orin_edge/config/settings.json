@@ -7,7 +7,8 @@
     "recognition": "识别算法打分。maxScoreS：标准顺序对齐打分时，单条证据超过这个时长不再加分（防止一个长动作压过多个短动作）；matchCostS：对齐接受一次完成要扣的固定代价，证据时长必须超过它才划算（滤掉一闪而过的误检）；occlusionReach：手与物体框的距离阈值，按框对角线比例计算，小于它算“手在物体上”。改动会影响判定结果。",
     "uplink": "向看板 / PC 上报。heartbeatS：状态心跳间隔（秒）；retryS：上报失败后的重试间隔（秒）；idleWaitS：事件/轮次队列与预览等待的轮询间隔（秒）；statusTimeoutS/eventTimeoutS/previewTimeoutS：状态、事件、预览图单次请求超时（秒）；cycleTimeoutS/keyframeTimeoutS：轮记录与关键帧上传超时（秒）；eventQueueSize：事件队列容量，满了丢最旧。",
     "api": "api.eventTimeoutS：本机 SSE 与 WebSocket 无事件时发送保活的间隔（秒）。",
-    "storage": "platform_data 落盘。retryAttempts/retryPauseS：文件被占用（Windows 上替换/打开冲突）时的重试次数与每次间隔（秒）。"
+    "storage": "platform_data 落盘。retryAttempts/retryPauseS：文件被占用（Windows 上替换/打开冲突）时的重试次数与每次间隔（秒）。",
+    "recording": "本机录像存储。dir：录像根目录，实际写到 <dir>/<工位>/；留空表示放在 platform_data/stations/<工位>/recordings。这个路径只在本机配置，PC 下发工位配置不会覆盖；换盘或改目录后重启服务生效。"
   },
   "server": {
     "_comment": "见 _comments.server。命令行参数优先于这里。",
@@ -16,7 +17,7 @@
     "data": "platform_data",
     "configs": "config",
     "autostart": [],
-    "boardUrl": "http://192.168.43.112:8766"
+    "boardUrl": "http://10.186.130.55:8766"
   },
   "live": {
     "_comment": "见 _comments.live。",
@@ -50,5 +51,9 @@
     "_comment": "见 _comments.storage。",
     "retryAttempts": 50,
     "retryPauseS": 0.01
+  },
+  "recording": {
+    "_comment": "见 _comments.recording。dir 只在本机生效，PC 下发不会改它。",
+    "dir": "/mnt/nvme/SOP_videos"
   }
 }

@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import numpy as np
@@ -85,10 +86,17 @@ class RecordingConfigTest(unittest.TestCase):
 
     def test_folder(self):
         station = {'id': 'station40', 'recording': CONFIG}
-        self.assertEqual(recorder.recording_folder(station, '/data/stations'),
+        self.assertEqual(recorder.recording_folder(station, '/data/stations', root=''),
                          Path('/data/stations') / 'station40' / 'recordings')
-        station['recording'] = {**CONFIG, 'dir': '/mnt/nvme/rec'}
-        self.assertEqual(recorder.recording_folder(station, '/data/stations'), Path('/mnt/nvme/rec') / 'station40')
+        self.assertEqual(recorder.recording_folder(station, '/data/stations', root='/mnt/nvme/SOP_videos'),
+                         Path('/mnt/nvme/SOP_videos') / 'station40')
+
+    def test_local_settings_win_over_station_dir(self):
+        """录像根目录来自本机 settings；PC 下发里即使带了 dir 也不改变生产路径。"""
+        station = {'id': 'station40', 'recording': {**CONFIG, 'dir': '/old/path'}}
+        with mock.patch.dict(recorder.SETTINGS['recording'], {'dir': '/mnt/nvme/SOP_videos'}):
+            self.assertEqual(recorder.recording_folder(station, '/data/stations'),
+                             Path('/mnt/nvme/SOP_videos') / 'station40')
 
     def test_pc_can_push_recording_section(self):
         station = stations.load('station40')
@@ -119,6 +127,46 @@ class HelpersTest(unittest.TestCase):
         self.assertIn('idrinterval=25', text)
         self.assertIn('matroskamux', text)
         self.assertIn('location="/r/a.mkv"', text)
+
+
+class WriterFallbackTest(unittest.TestCase):
+    """硬编管线打不开时的取路策略：auto 退回 OpenCV，显式 gstreamer-nv 保持失败可见。"""
+
+    class Writer:
+        """替身 VideoWriter：带 nvvidconv 的硬编管线打不开，普通文件路径能打开。"""
+
+        def __init__(self, target, *args):
+            text = str(target)
+            self.target, self.opened = target, 'nvvidconv' not in text
+
+        def isOpened(self):
+            return self.opened
+
+        def release(self):
+            pass
+
+    def open_with(self, backend):
+        import cv2
+        from edge.runtime import video_source
+        original = cv2.VideoWriter
+        cv2.VideoWriter = self.Writer
+        try:
+            with mock.patch.object(video_source, 'has_gstreamer', return_value=True), \
+                    mock.patch.object(video_source, 'is_jetson', return_value=True):
+                return recorder.open_writer('/tmp/x.mkv', backend, 10, (640, 360), 4000, 1)
+        finally:
+            cv2.VideoWriter = original
+
+    def test_auto_falls_back_to_opencv(self):
+        """模拟静态 TLS 导致 nvvidconv 缺失：auto 不应让录像整体不可用。"""
+        writer, backend = self.open_with('auto')
+        self.assertEqual(backend, 'opencv')
+        self.assertTrue(writer.isOpened())
+
+    def test_explicit_gstreamer_failure_stays_visible(self):
+        """显式要求硬编时不静默降级，报错让部署者去修环境。"""
+        with self.assertRaises(RuntimeError):
+            self.open_with('gstreamer-nv')
 
 
 class RecorderTest(unittest.TestCase):
@@ -333,6 +381,10 @@ class RecordingsApiTest(unittest.TestCase):
         from edge.api import edge_router
         from edge.records.cycles import CycleStore
         self.tmp = Path(tempfile.mkdtemp())
+        # 本机 settings 把录像指到 NVMe；测试固定回落到临时目录，避免写真实录像区
+        self.settings = mock.patch.dict(recorder.SETTINGS['recording'], {'dir': ''})
+        self.settings.start()
+        self.addCleanup(self.settings.stop)
         self.configs = self.tmp / 'configs'
         (self.configs / 'stations').mkdir(parents=True)
         station = json.loads((edge.core.config.CONFIG_ROOT / 'stations' / 'station40.json').read_text(encoding='utf-8'))
