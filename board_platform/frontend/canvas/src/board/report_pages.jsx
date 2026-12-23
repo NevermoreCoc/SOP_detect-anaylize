@@ -12,9 +12,9 @@ function useSummary(station, filters, bucket) {
 }
 
 function EmptyHint({filters, setFilters}) {
+  const other = filters.sources[0] === 'replay' ? 'live' : 'replay';
   return <Notice>所选数据源（{filters.sources.map(s => SOURCE_NAMES[s]).join('、')}）在这个时间范围内还没有轮记录。
-    <button className="link" onClick={() => setFilters({...filters, sources: [...filters.sources, 'replay']
-      .filter((v, i, a) => a.indexOf(v) === i), range: 'all'})}>改看全部时间的轮记录</button></Notice>;
+    <button className="link" onClick={() => setFilters({...filters, sources: [other], range: 'all'})}>改看{SOURCE_NAMES[other]}的全部时间记录</button></Notice>;
 }
 
 function failedSteps(cycle) { return cycle.steps.filter(s => s.outcome === 'failed'); }

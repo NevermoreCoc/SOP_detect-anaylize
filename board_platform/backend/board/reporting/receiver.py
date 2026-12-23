@@ -9,7 +9,7 @@ from pathlib import Path
 
 from board.records import cycles
 from board.reporting.events import EventHub
-from board.station import stations
+from board.station import display, stations
 
 MAX_JPEG_BYTES = 3 * 1024 * 1024
 RUNTIME_STATES = {'starting', 'loading', 'running', 'stopped', 'error'}
@@ -28,6 +28,7 @@ class EdgeReceiver:
         self.cycle_store, self.configs = cycle_store, Path(configs)
         self.clock, self.stale_after_s = clock, float(stale_after_s)
         self.hubs, self.statuses, self.contacts = {}, {}, {}
+        self.previews, self.videos = {}, {}
         self.lock = threading.RLock()
 
     def hub(self, station_id):
@@ -56,7 +57,8 @@ class EdgeReceiver:
         with self.lock:
             self.statuses[station_id] = status
         self._touch(station_id)
-        return self.status(station_id)
+        # 心跳响应带回本机显示偏好（画面旋转角度），Orin 据此先旋转预览画面再画框，标签保持正向
+        return {**self.status(station_id), 'display': display.load(self.cycle_store.station_dir(station_id))}
 
     def ingest_event(self, station_id, event):
         stations.load(station_id, self.configs)
@@ -72,7 +74,34 @@ class EdgeReceiver:
         stations.load(station_id, self.configs)
         self._touch(station_id)
         self.hub(station_id).put_jpeg(jpeg_bytes(data))
+        with self.lock:
+            self.previews[station_id] = self.clock()
         return {'accepted': True}
+
+    def ingest_video(self, station_id, data):
+        """Orin 独立推流的原始实时画面（不依赖检测判定是否运行，也不代表识别服务在线）。"""
+        stations.load(station_id, self.configs)
+        data = jpeg_bytes(data)
+        with self.lock:
+            previous = self.videos.get(station_id)
+            seq = (previous['seq'] + 1) if previous else 1
+            self.videos[station_id] = {'jpeg': data, 'seq': seq, 'at': self.clock()}
+        return {'accepted': True}
+
+    def preview_fresh(self, station_id, max_age=3.0):
+        with self.lock:
+            at = self.previews.get(station_id)
+        return at is not None and self.clock() - at <= max_age
+
+    def video_fresh(self, station_id, max_age=3.0):
+        with self.lock:
+            item = self.videos.get(station_id)
+        return bool(item and self.clock() - item['at'] <= max_age)
+
+    def video_frame(self, station_id):
+        with self.lock:
+            item = self.videos.get(station_id)
+        return (item['jpeg'], item['seq']) if item else (None, -1)
 
     def ingest_cycle(self, station_id, cycle_id, record):
         stations.load(station_id, self.configs)

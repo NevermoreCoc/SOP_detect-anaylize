@@ -166,7 +166,17 @@ main { padding: 0 20px 24px; }
 .screen-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 16px; }
 .screen-video { position: relative; background: #000; border-radius: 12px; overflow: hidden; min-height: 320px;
   display: flex; flex-direction: column; }
-.screen-video img { width: 100%; max-height: 70vh; object-fit: contain; flex: 1; }
+/* 画面旋转舞台：固定视口高度，90/270 度时交换宽高再旋转，保证整幅画面都落在框内 */
+.video-frame { position: relative; flex: 1; width: 100%; height: 70vh; min-height: 320px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; container-type: size; }
+.video-frame img { position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; width: 100cqw; height: 100cqh;
+  transform: translate(-50%, -50%); object-fit: contain; display: block; }
+.video-frame img.rot-90 { width: 100%; height: 100%; width: 100cqh; height: 100cqw;
+  transform: translate(-50%, -50%) rotate(90deg); }
+.video-frame img.rot-180 { transform: translate(-50%, -50%) rotate(180deg); }
+.video-frame img.rot-270 { width: 100%; height: 100%; width: 100cqh; height: 100cqw;
+  transform: translate(-50%, -50%) rotate(270deg); }
+.rotate-btn { white-space: nowrap; }
 .video-off { flex: 1; display: flex; align-items: center; justify-content: center; color: #898781; }
 .banner { padding: 14px 18px; font-size: 24px; background: var(--surface); border-top: 1px solid var(--border); }
 .banner-ok { background: color-mix(in srgb, var(--good) 22%, var(--surface)); }

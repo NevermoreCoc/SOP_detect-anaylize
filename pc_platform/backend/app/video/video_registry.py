@@ -18,6 +18,7 @@ from app.project_config import ROOT
 
 REGISTRY = ROOT / 'data/video_registry.json'
 PURPOSES = {'training': '训练', 'tuning': '调参', 'test': '测试'}
+VIDEO_EXTENSIONS = ('.mp4', '.mkv', '.avi', '.mov', '.m4v', '.ts', '.flv', '.webm', '.mpg', '.mpeg', '.wmv')
 
 
 def file_sha256(path):
@@ -58,6 +59,51 @@ def purpose_label(entry):
 def check_purpose(purpose):
     if purpose not in PURPOSES:
         raise ValueError(f'录像用途须是{"、".join(PURPOSES.values())}之一')
+
+
+def check_video_file(video):
+    """确认这是一段可回放的录像文件；支持 mp4 / mkv / avi / mov 等常见容器。"""
+    path = Path(video)
+    if not path.is_file():
+        raise ValueError(f'找不到录像文件：{path}')
+    if path.suffix.lower() not in VIDEO_EXTENSIONS:
+        raise ValueError(f'不支持的录像格式：{path.suffix or "无扩展名"}（支持 {"、".join(VIDEO_EXTENSIONS)}）')
+    if path.stat().st_size <= 0:
+        raise ValueError(f'录像文件为空：{path}')
+    return path
+
+
+def ensure(video, source, by='PC', note='', path=REGISTRY, root=ROOT):
+    """把本地任意位置的录像登记为工位相机源候选（不要求训练/调参/测试用途）。
+
+    已登记同一指纹时直接复用；原登记文件已不存在时更新为新路径。返回登记条目。
+    """
+    video = check_video_file(video)
+    if not str(source or '').strip():
+        raise ValueError('录像来源不能为空')
+    registry = load_registry(path)
+    sha = file_sha256(video)
+    existing = next((v for v in registry['videos'] if v['sha256'] == sha), None)
+    if existing is not None:
+        old = video_file(existing, root)
+        if not old.is_file():
+            existing['path'] = _stored_path(video, root)
+            _write(registry, path)
+        return existing
+    entry = {'sha256': sha, 'path': _stored_path(video, root), 'source': str(source).strip(),
+             'registeredBy': str(by or 'PC').strip() or 'PC',
+             'registeredAt': datetime.date.today().isoformat(), 'note': note}
+    registry['videos'].append(entry)
+    _write(registry, path)
+    return entry
+
+
+def _stored_path(video, root=ROOT):
+    """仓库根内的文件存相对路径，仓库外的本地录像保留绝对路径。"""
+    try:
+        return video.resolve().relative_to(Path(root).resolve()).as_posix()
+    except ValueError:
+        return str(video.resolve())
 
 
 def register(video, source, by, note='', path=REGISTRY, root=ROOT, purpose=None, lineage=()):

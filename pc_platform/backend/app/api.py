@@ -9,7 +9,7 @@ app.analysis.extract_video_facts；本服务只路由、排队运行、提供回
     python serve.py                                  # 本地运行全部功能
     python serve.py --edge station40=http://192.168.1.20:8780 --board http://192.168.1.10:8766
 """
-import argparse
+import hashlib
 import json
 import os
 import queue
@@ -256,11 +256,70 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
                                        registry, purpose=data.get('purpose'),
                                        lineage=used_for_training() if data.get('purpose') == 'test' else ())
 
+    @app.get('/api/videos/{sha}/file')
+    def video_file(sha: str):
+        entry = video_registry.find(sha, registry)
+        if entry is None:
+            raise KeyError(sha)
+        path = video_registry.video_file(entry)
+        if not path.is_file():
+            raise KeyError(sha)
+        return FileResponse(path)
+
     @app.post('/api/videos/{sha}/purpose')
     async def video_purpose(sha: str, request: Request):
         data = await body(request)
         return video_registry.set_purpose(sha, data.get('purpose'), data.get('by', ''),
                                           used_for_training() if data.get('purpose') == 'test' else (), registry)
+
+    def station_video_source(station_id):
+        station = station_files.load(station_id, configs)
+        _, binding = station_files.published(station, configs)
+        return station_files.source_id(station, binding)
+
+    @app.post('/api/stations/{station_id}/videos/import')
+    async def import_station_video(station_id: str, request: Request, filename: str = '', by: str = '', note: str = ''):
+        """把 PC 本机任意位置的录像流式上传并登记，供该工位相机源选择（支持 mkv 等格式）。"""
+        source = await run_in_threadpool(station_video_source, station_id)
+        suffix = Path(filename).suffix.lower()
+        if suffix not in video_registry.VIDEO_EXTENSIONS:
+            raise ValueError(f'不支持的录像格式：{suffix or "无扩展名"}（支持 {"、".join(video_registry.VIDEO_EXTENSIONS)}）')
+        upload_dir = Path(store.root) / 'videos'
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        tmp = upload_dir / f'upload-{os.getpid()}-{threading.get_ident()}.tmp'
+        digest, size = hashlib.sha256(), 0
+        try:
+            with tmp.open('wb') as handle:
+                async for chunk in request.stream():
+                    if chunk:
+                        handle.write(chunk)
+                        digest.update(chunk)
+                        size += len(chunk)
+            if size <= 0:
+                raise ValueError('录像文件为空')
+            sha = digest.hexdigest()
+            final = upload_dir / f'{sha}{suffix}'
+            if not final.is_file() or final.stat().st_size != size:
+                tmp.replace(final)
+            elif tmp.exists():
+                tmp.unlink()
+        except BaseException:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            raise
+        entry = await run_in_threadpool(video_registry.ensure, final, source, by or 'PC', note, registry)
+        return {'video': entry}
+
+    @app.post('/api/stations/{station_id}/videos/link')
+    async def link_station_video(station_id: str, request: Request):
+        """直接登记 PC 本机某个路径的录像（不复制文件），供该工位相机源选择。"""
+        data = await body(request)
+        source = await run_in_threadpool(station_video_source, station_id)
+        entry = await run_in_threadpool(video_registry.ensure, data.get('path', ''), source,
+                                        data.get('by') or 'PC', data.get('note') or '', registry)
+        return {'video': entry}
 
     def used_for_training():
         """Fingerprints that fed training or tuning: published bindings' model lineage and dataset records."""
@@ -292,6 +351,11 @@ def create_app(store=None, registry=video_registry.REGISTRY, configs=sop_configs
         judgment = folder / 'judgment.json'
         return {'run': store.read_run(run_id),
                 'judgment': json.loads(judgment.read_text(encoding='utf-8')) if judgment.exists() else None}
+
+    @app.delete('/api/runs/{run_id}')
+    def delete_run(run_id: str):
+        store.delete_run(run_id)
+        return {'deleted': True, 'id': run_id}
 
     @app.post('/api/runs/{run_id}/retry')
     def retry(run_id: str):
@@ -743,25 +807,4 @@ class PageFiles(StaticFiles):
         return response
 
 
-def main():
-    import uvicorn
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--host', default='127.0.0.1', help='监听地址；产线局域网访问用 0.0.0.0')
-    parser.add_argument('--port', type=int, default=8767)
-    parser.add_argument('--configs', type=Path, help='已发布配置的根目录（默认 backend/app/）；试用发布时可指向一份副本')
-    parser.add_argument('--data', type=Path, help='平台数据目录（默认 platform_data/）')
-    parser.add_argument('--edge', nargs='*', default=[], metavar='工位=URL',
-                        help='Orin 地址，用于下发换型、工单与模型，例如 station40=http://192.168.1.20:8780')
-    parser.add_argument('--board', default=os.environ.get('BOARD_PLATFORM_URL'),
-                        help='看板服务地址，下发工位时同时发一份，例如 http://192.168.1.10:8766')
-    args = parser.parse_args()
-    print(f'SOP 平台：http://{args.host}:{args.port}/', flush=True)
-    app = create_app(Store(args.data) if args.data else None,
-                     configs=args.configs or sop_configs.CONFIG_ROOT,
-                     truth=TruthStore(args.data / 'truth') if args.data else None,
-                     edges=parse_edges(args.edge), board=args.board)
-    uvicorn.run(app, host=args.host, port=args.port, log_level='warning')
 
-
-if __name__ == '__main__':
-    main()

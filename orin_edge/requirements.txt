@@ -1,0 +1,33 @@
+# Orin 工位端 Python 依赖（运行 + 单元测试）。
+# 在 JetPack 上基于系统自带的 OpenCV（含 GStreamer）、TensorRT 与 MVS SDK：
+#   python3 -m venv --system-site-packages .venv
+#   . .venv/bin/activate
+#   pip install -r requirements.txt
+#   pip uninstall -y opencv-python opencv-contrib-python opencv-python-headless
+# （ultralytics、mediapipe 会顺带装 pip 版 OpenCV，它没有 GStreamer，会挡住系统自带的）
+#
+# 不在本文件里、需按 Jetson 方式单独安装：
+#   - torch / torchvision：不要从 PyPI 装（aarch64 上是 CPU 版），按 NVIDIA「PyTorch for Jetson」
+#     或 Ultralytics「NVIDIA Jetson」指南装与 JetPack 匹配的轮子
+#   - TensorRT：JetPack 自带组件
+#   - OpenCV：JetPack 自带（带 GStreamer 硬解）
+#   - 海康 MVS SDK（CameraParams_const 等）：装海康官方 MVS 安装包
+#
+# 版本与 PC 端在有 aarch64 轮子时保持一致；JetPack 5 TensorRT 8.5 使用 np.bool，
+# NumPy 1.24 起移除，因此锁在 1.24 以下。
+numpy<1.24
+ultralytics==8.4.176
+# mediapipe 0.10.14 不存在于 PyPI；JetPack 6 / Python 3.10 用有 aarch64 轮子的 0.10.18。
+# mediapipe 不支持 Python 3.8（0.10.18 起只有 cp39+ 轮子，0.10.30 的 py3-none 轮子用了 3.9+ 语法，
+# 在 3.8 上导入报 TypeError），因此本机 3.8 环境不装；手部视觉相关模块需在 Orin（Python 3.10）运行。
+mediapipe==0.10.18; python_version >= "3.9"
+Pillow==10.4.0
+fastapi==0.115.12
+# uvicorn 0.34.2 要求 Python >=3.9；Python 3.8 用 0.33.0。
+uvicorn==0.34.2; python_version >= "3.9"
+uvicorn==0.33.0; python_version < "3.9"
+# WebSocket 接口（/api/edge/stations/{id}/ws）需要 uvicorn 的 WebSocket 实现。
+websockets==13.1
+
+# 测试用：FastAPI TestClient 依赖 httpx。
+httpx==0.28.1

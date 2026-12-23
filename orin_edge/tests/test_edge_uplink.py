@@ -10,7 +10,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-import edge.core.config
+import edge.tools.config
 from edge.runtime.events import EventHub
 from edge.main import create_edge_app
 from edge.reporting.uplink import StationUplink
@@ -77,6 +77,19 @@ class UplinkTests(unittest.TestCase):
         finally:
             uplink.close()
 
+    def test_status_reply_carries_display_rotation_to_runtime(self):
+        """验证看板在状态心跳响应里带回的显示偏好会转给运行时，非法角度忽略。"""
+        seen = []
+        uplink = StationUplink(STATION, 'http://board:8766', None, lambda: {'state': 'running'},
+                               poster=lambda url, **kwargs: {'display': {'rotation': 180}},
+                               on_board_reply=seen.append)
+        uplink._apply_status_reply(uplink.send_status())
+        self.assertEqual(seen, [180])
+        uplink._apply_status_reply({'display': {'rotation': 45}})
+        uplink._apply_status_reply({'display': 'bogus'})
+        uplink._apply_status_reply(None)
+        self.assertEqual(seen, [180])
+
     def test_event_hub_forwards_to_uplink_sink(self):
         """验证同一个 sink 注册两次也只转发一次，事件与 JPEG 都能送到。"""
         class Sink:
@@ -124,7 +137,7 @@ class EdgeServiceTests(unittest.TestCase):
             def __init__(self):
                 self.attached, self.started, self.closed = [], False, False
 
-            def attach(self, station_id, hub, status_provider):
+            def attach(self, station_id, hub, status_provider, on_board_reply=None):
                 self.attached.append(station_id)
                 hub.add_sink(type('Sink', (), {'on_event': lambda self, event: None,
                                                'on_jpeg': lambda self, data: None})())
@@ -137,7 +150,7 @@ class EdgeServiceTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             live, uplink = Live(), Uplink()
-            app = create_edge_app(data=Path(tmp), configs=edge.core.config.CONFIG_ROOT, live=live, uplink=uplink)
+            app = create_edge_app(data=Path(tmp), configs=edge.tools.config.CONFIG_ROOT, live=live, uplink=uplink)
             with TestClient(app):
                 self.assertTrue(uplink.started)
             self.assertIn(STATION, uplink.attached)

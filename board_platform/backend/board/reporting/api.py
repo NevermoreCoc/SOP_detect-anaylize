@@ -54,6 +54,10 @@ def edge_router(receiver, token=None):
     async def preview(station_id: str, request: Request):
         return receiver.ingest_preview(station_id, await jpeg_body(request))
 
+    @router.post('/stations/{station_id}/video.jpg')
+    async def video(station_id: str, request: Request):
+        return receiver.ingest_video(station_id, await jpeg_body(request))
+
     @router.post('/stations/{station_id}/cycles/{cycle_id}')
     async def cycle(station_id: str, cycle_id: str, request: Request):
         return receiver.ingest_cycle(station_id, cycle_id, await json_body(request))

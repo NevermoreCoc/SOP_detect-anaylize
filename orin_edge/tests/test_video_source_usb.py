@@ -8,7 +8,7 @@ from unittest import mock
 
 import numpy as np
 
-from edge.runtime import video_source
+from edge.capture import video_source
 from edge.station import stations
 
 STATION = {'id': 'station40', 'source': {'kind': 'usb', 'device': 0}, 'runtime': {'reconnectS': 0.02}}

@@ -117,6 +117,7 @@ def extract(video, binding, start_s, end_s, interval, output, progress=None):
     files = {m: (output / spec['factsFile']).open('w', encoding='utf-8', newline='\n')
              for m, spec in binding['models'].items()}
     next_t, count, previous = start_s, 0, -1.0
+    failed = False
     try:
         while cap.grab():
             t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
@@ -140,11 +141,21 @@ def extract(video, binding, start_s, end_s, interval, output, progress=None):
             next_t = start_s + count * interval
             if progress:
                 progress(sample_t)
+    except BaseException:
+        failed = True
+        raise
     finally:
         cap.release()
-        facts.close()
-        for handle in files.values():
-            handle.close()
+        # 先关文件句柄，再关模型；模型关闭异常不能覆盖真正的提取错误，也不能让文件句柄泄漏
+        try:
+            for handle in files.values():
+                handle.close()
+        finally:
+            try:
+                facts.close()
+            except Exception:
+                if not failed:
+                    raise
     video_sha = file_sha256(video)
     meta = {'schemaVersion': 'sop.facts.v1', 'fingerprint': facts_fingerprint(video_sha, binding, interval),
             'videoSha256': video_sha, 'video': str(Path(video).resolve()), 'start_s': start_s, 'end_s': end_s,

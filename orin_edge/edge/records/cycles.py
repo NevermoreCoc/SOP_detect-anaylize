@@ -10,31 +10,18 @@
 这里只管落盘与交给上报模块，不改判据也不重算结果。
 """
 import datetime
-import json
 import secrets
 import shutil
 import threading
 from pathlib import Path
 
-from edge.storage import DATA, read_jsonl
+from edge.tools.storage import DATA, append_line, now, read_jsonl
 SCHEMA = 'sop.cycle.v1'
 SOURCES = ('live', 'replay')
 RESULTS = {'PASS': 'ok', 'FAIL': 'ng', 'INDETERMINATE': 'review'}
 END_REASONS = ('complete', 'idle_timeout', 'max_duration', 'manual', 'window_end', 'source_lost')
 FAILED_STATUSES = ('missing', 'partial')
 UNCERTAIN_STATUSES = ('review', 'unknown')
-
-
-def now():
-    """当前墙上时间，带时区的 ISO 字符串（秒精度），用于上线记录的时间戳。"""
-    return datetime.datetime.now().astimezone().isoformat(timespec='seconds')
-
-
-def append_line(path, record):
-    """把一条记录追加成一行 JSON（LF 结尾）；父目录不存在就建。"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open('a', encoding='utf-8', newline='\n') as handle:
-        handle.write(json.dumps(record, ensure_ascii=False) + '\n')
 
 
 class CycleStore:

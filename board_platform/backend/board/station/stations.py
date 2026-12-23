@@ -71,6 +71,17 @@ def published(station, root=core_config.CONFIG_ROOT):
             core_config.load('bindings', d['binding']['id'], d['binding']['version'], root))
 
 
+def recipe_steps(recipe):
+    """工艺检查项的顺序与展示名（与 Orin 实时节点命名一致），供看板在轮未开始时先列出步骤。"""
+    steps = []
+    for card in recipe.get('cards', []):
+        number = card.get('title', '').split(' · ')[0]
+        for check in card.get('checks', []):
+            title = check.get('title', check['id'])
+            steps.append({'check': check['id'], 'target': None, 'name': f'{number} {title}'.strip()})
+    return steps
+
+
 def source_id(station, binding):
     """The binding source this station's video is evidence for."""
     wanted = station.get('sourceId') or binding['sources'][0]['id']

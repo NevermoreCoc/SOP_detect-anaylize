@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "sop.station.v1",
+  "_comments": {
+    "用途": "PC 下发目录中的工位配置：视频源、运行时节奏、轮切分、录像与当前上线版本。本机不要手工修改，修改请在 PC 端改后重新下发；字段取值与校验见 edge/station/stations.py、edge/capture/recorder.py；录像目录不在这里，由本机 config/local/.env 的 recording.dir 决定。"
+  },
+  "id": "station40",
+  "name": "40工位 · 油箱组件",
+  "line": "油箱组件",
+  "source": {
+    "loop": true,
+    "video": "c588fdcebca03d91538302f7eb562f3dfeebe79c038c047a239cb80eea1b675a",
+    "kind": "file"
+  },
+  "runtime": {
+    "sampleIntervalS": 0.1,
+    "sampleEveryFrames": null,
+    "judgeEveryS": 1.0,
+    "device": "cuda:0",
+    "engines": {
+      "parts": "models/engines/oil-tank-station40-reference-v4/parts.engine",
+      "wrenchHeads": "models/engines/oil-tank-station40-reference-v4/wrenchHeads.engine",
+      "penKeypoints": "models/engines/oil-tank-station40-reference-v4/penKeypoints.engine"
+    },
+    "previewFps": 30,
+    "previewWidth": 960,
+    "reconnectS": 5.0
+  },
+  "cycle": {
+    "mode": "kernel_complete",
+    "idleTimeoutS": 120,
+    "maxDurationS": null,
+    "note": "空闲超时 120 秒、不限最长时长（用户 2026-11-19 确认）"
+  },
+  "recording": {
+    "enabled": true,
+    "fps": 10,
+    "width": 1224,
+    "bitrateKbps": 4000,
+    "quotaGB": 20,
+    "segmentS": 300
+  },
+  "developmentTrust": [],
+  "shifts": [],
+  "deploy": {
+    "recipe": {
+      "id": "oil-tank",
+      "version": 6
+    },
+    "binding": {
+      "id": "oil-tank-station40-reference",
+      "version": 3
+    }
+  }
+}

@@ -1,6 +1,87 @@
+import os
+import shutil
+import tempfile
+import hashlib
+
 import cv2
 import mediapipe as mp
 import numpy as np
+
+# --- MediaPipe Windows 中文路径 workaround ---
+# MediaPipe 的 C++ 资源加载器在 Windows 上不认含非 ASCII（如中文）的路径。
+# 当 venv/site-packages 里的 mediapipe 包路径含中文时，把 binarypb/tflite 等
+# 资源文件复制到纯 ASCII 的临时目录，再 patch MediaPipe 的 resource 定位逻辑。
+def _is_ascii(s):
+    return all(ord(c) < 128 for c in str(s))
+
+def _patch_mediapipe_paths():
+    """在 Windows 且项目路径含非 ASCII 字符时 patch MediaPipe 资源加载。"""
+    mp_dir = os.path.dirname(os.path.abspath(mp.__file__))
+    if _is_ascii(mp_dir):
+        return  # 纯 ASCII 路径不需要 patch
+
+    ASCII_TMP = os.path.join(tempfile.gettempdir(), 'mp_resources_ascii')
+    os.makedirs(ASCII_TMP, exist_ok=True)
+    _copy_cache = {}
+
+    def _copy_to_ascii(long_path):
+        s = str(long_path)
+        if _is_ascii(s):
+            return long_path
+        if s in _copy_cache:
+            return _copy_cache[s]
+        if not os.path.isfile(s):
+            return long_path
+        digest = hashlib.md5(s.encode('utf-8')).hexdigest()[:16]
+        ext = os.path.splitext(s)[1]
+        dest = os.path.join(ASCII_TMP, digest + ext)
+        if not os.path.exists(dest) or os.path.getsize(dest) != os.path.getsize(s):
+            shutil.copy2(s, dest)
+        _copy_cache[s] = dest
+        return dest
+
+    from mediapipe.python._framework_bindings import validated_graph_config, resource_util
+
+    # Patch 1: validated_graph.initialize — binarypb 路径
+    _orig_init = validated_graph_config.ValidatedGraphConfig.initialize
+    def _patched_init(self, binary_graph_path=None, graph_config=None):
+        if binary_graph_path and os.path.isfile(str(binary_graph_path)):
+            binary_graph_path = _copy_to_ascii(binary_graph_path)
+        if graph_config is not None:
+            return _orig_init(self, graph_config=graph_config)
+        return _orig_init(self, binary_graph_path=binary_graph_path)
+    validated_graph_config.ValidatedGraphConfig.initialize = _patched_init
+
+    # Patch 2: resource_util.set_resource_dir — 把 mediapipe/modules 复制到 ASCII 位置
+    _ASCII_SP = os.path.join(ASCII_TMP, 'site-packages_ascii')
+    _orig_set_dir = resource_util.set_resource_dir
+
+    def _patch_resource_dir(sp_dir):
+        if _is_ascii(str(sp_dir)):
+            return sp_dir
+        target_modules = os.path.join(_ASCII_SP, 'mediapipe', 'modules')
+        src_modules = os.path.join(str(sp_dir), 'mediapipe', 'modules')
+        if os.path.isdir(src_modules):
+            os.makedirs(target_modules, exist_ok=True)
+            # 逐层补齐缺失或大小不一致的文件，避免旧缓存里只有空目录导致模型加载失败
+            for root, _, files in os.walk(src_modules):
+                rel = os.path.relpath(root, src_modules)
+                dst_dir = target_modules if rel == '.' else os.path.join(target_modules, rel)
+                os.makedirs(dst_dir, exist_ok=True)
+                for name in files:
+                    src_file = os.path.join(root, name)
+                    dst_file = os.path.join(dst_dir, name)
+                    if not os.path.exists(dst_file) or os.path.getsize(dst_file) != os.path.getsize(src_file):
+                        shutil.copy2(src_file, dst_file)
+            return _ASCII_SP
+        return sp_dir
+
+    def _patched_set_dir(path):
+        return _orig_set_dir(_patch_resource_dir(path))
+    resource_util.set_resource_dir = _patched_set_dir
+
+_patch_mediapipe_paths()
+# ---------------------------------------------
 
 class HandProcessor:
     """

@@ -71,6 +71,10 @@ def receive(station_id, data, configs=core_config.CONFIG_ROOT):
     target = {'recipe': {'id': recipe['id'], 'version': recipe['version']},
               'binding': {'id': binding['id'], 'version': binding['version']}}
     changed = {**station, 'deploy': target}
+    supplied = data.get('station') or {}
+    if not created and isinstance(supplied, dict) and isinstance(supplied.get('source'), dict) and supplied['source']:
+        # PC 端选中的相机/录像要同步到看板，Orin 离线时看板按它显示视频
+        changed['source'] = supplied['source']
     problems = stations.errors(changed, configs)
     if problems:
         raise ValueError('；'.join(problems))

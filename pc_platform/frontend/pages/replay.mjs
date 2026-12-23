@@ -4,8 +4,9 @@ import {SHORTCUTS,SPEEDS,alertsBetween,boundaries,findings,jumpTarget,keyAction,
 import {TRUTH_KEYS,begin,cancel,createEditor,dragEdge,finish,finishDrag,followView,isDirty,laneOf,missingNodes,moveEdge,nextNode,orderIssues,panView,payload as truthRows,problem,redo as redoTruth,removeRow,replaceAll,restorable,setFields,setLabel,truthKey,undo as undoTruth,viewOf,zoomView} from '../models/truth_model.mjs';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(path,body){
-  const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+async function api(path,body,method){
+  const init=method?{method}:body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
+  const response=await fetch(path,init);
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||data.detail||response.statusText);
   return data;
@@ -158,14 +159,28 @@ function renderList(){
       <span class="dotline"><span class="run-dot ${esc(r.status==='done'?r.result?.status:r.status)}"></span><strong>${esc(r.recipe.title)} v${r.recipe.version}</strong></span>
       <small>${esc(r.video.path.split(/[\\/]/).pop())} · ${fmt(r.window.start_s)}～${fmt(r.window.end_s)}</small>
       <small>${state}</small>${r.trainingLineage?.length?'<span class="tag warn">训练回看</span>':''}${r.shadow?`<span class="tag" title="${esc(r.shadow.label)}">影子运行 · 仅对比</span>`:''}
-      ${r.status==='failed'?`<button class="small-button" data-retry="${esc(r.id)}">重试</button>`:''}</article>`;}).join('')
+      ${r.status==='failed'?`<button class="small-button" data-retry="${esc(r.id)}">重试</button>`:''}
+      ${['queued','running'].includes(r.status)?'':`<button class="small-button" data-delete="${esc(r.id)}" title="删除这条运行记录">删除</button>`}</article>`;}).join('')
     :`<div class="empty">${S.runs.length?'当前工艺还没有运行记录。':'还没有运行记录。'}<br>点上方“＋ 新建运行”开始。</div>`;
   $('run-list').onclick=async e=>{
     const retry=e.target.closest('[data-retry]');
     if(retry){e.stopPropagation();await api(`/api/runs/${retry.dataset.retry}/retry`,{});await refresh();return;}
+    const del=e.target.closest('[data-delete]');
+    if(del){e.stopPropagation();await deleteRun(del.dataset.delete);return;}
     const item=e.target.closest('[data-run]');if(item&&item.dataset.run!==S.id&&confirmDiscard()){S.id=item.dataset.run;S.node=null;renderList();await loadDetail();}
   };
-  $('run-list').onkeydown=e=>{if(e.key==='Enter')e.target.closest('[data-run]')?.click();};
+  $('run-list').onkeydown=e=>{if(e.key==='Enter'&&!e.target.closest('button'))e.target.closest('[data-run]')?.click();};
+}
+
+async function deleteRun(id){
+  if(!window.confirm('确定删除这条运行记录？回放数据、人工确认记录和关键帧会一并删除；录像、真值和缓存不受影响。'))return;
+  try{
+    await api(`/api/runs/${id}`,undefined,'DELETE');
+    if(S.id===id){remember.del(unsavedKey());S.id=null;S.detail=null;S.node=null;S.ed=null;S.truth=null;S.lmode='recognized';}
+    await refresh();
+    if(!S.id){const next=S.runs.find(r=>r.recipe.id===S.recipe&&r.status==='done')||S.runs.find(r=>r.recipe.id===S.recipe);
+      if(next){S.id=next.id;renderList();await loadDetail();}}
+  }catch(error){window.alert(`未能删除：${error.message}`);}
 }
 
 async function loadDetail(){

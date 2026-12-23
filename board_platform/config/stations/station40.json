@@ -6,7 +6,8 @@
   "source": {
     "kind": "file",
     "video": "c588fdcebca03d91538302f7eb562f3dfeebe79c038c047a239cb80eea1b675a",
-    "loop": true
+    "loop": true,
+    "videoPath": "C:\\Users\\cgf\\Desktop\\cdjg\\项目\\SOP\\开发\\hands_detection_handover_20261207_135836\\hands_detection\\pc_platform\\backend\\examples\\input\\40工位油箱组件.mp4"
   },
   "runtime": {
     "sampleIntervalS": 0.1,

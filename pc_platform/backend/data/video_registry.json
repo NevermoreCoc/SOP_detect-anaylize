@@ -19,6 +19,39 @@
           "note": "当前所有模型（零件、扳头、笔头关键点）的训练画面都取自这段录像"
         }
       ]
+    },
+    {
+      "sha256": "461dbcfdc0d33b76e68713735a66ca8ecd268b6107c9fb6b87ab68caafb2b4ca",
+      "path": "platform_data/recordings_inbox/station40/station40_20261215-164012.mkv",
+      "source": "station40-camera",
+      "purpose": "test",
+      "registeredBy": "cgf",
+      "registeredAt": "2026-12-15",
+      "note": "Orin 录像 station40 2026-12-15T16:40:12.419+08:00 至 2026-12-15T16:44:59.915+08:00；覆盖轮：station40-20261215-164221-401a(review)"
+    },
+    {
+      "sha256": "c07fb4fcc465a15d2f1c2af7caa536912fac34790b5fdbbb38dd7fdcd6a95a08",
+      "path": "platform_data/videos/c07fb4fcc465a15d2f1c2af7caa536912fac34790b5fdbbb38dd7fdcd6a95a08.mkv",
+      "source": "station40-camera",
+      "registeredBy": "cgf",
+      "registeredAt": "2026-12-23",
+      "note": ""
+    },
+    {
+      "sha256": "0fcb7f102c70a002551eaffdaf7047e2c40b3c9ebad3fdc0189f37fa8010c2be",
+      "path": "platform_data/videos/0fcb7f102c70a002551eaffdaf7047e2c40b3c9ebad3fdc0189f37fa8010c2be.mkv",
+      "source": "station40-camera",
+      "registeredBy": "cgf",
+      "registeredAt": "2026-12-23",
+      "note": ""
+    },
+    {
+      "sha256": "0e7d2a42cfad93c0cc35fda4d2c3098cbc520843621518a381b771d555150e4d",
+      "path": "platform_data/videos/0e7d2a42cfad93c0cc35fda4d2c3098cbc520843621518a381b771d555150e4d.mkv",
+      "source": "station40-camera",
+      "registeredBy": "cgf",
+      "registeredAt": "2026-12-23",
+      "note": ""
     }
   ]
 }

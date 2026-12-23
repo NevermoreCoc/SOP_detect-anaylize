@@ -209,6 +209,14 @@ class ReceiveConfigTest(unittest.TestCase):
         self.assertTrue(received['created'])
         self.assertEqual(stations.load(STATION, self.configs)['source']['kind'], 'mvs')
 
+    def test_existing_station_source_is_updated_by_push(self):
+        deploy.receive(STATION, self.body, self.configs)
+        body = copy.deepcopy(self.body)
+        body['station']['source'] = {'kind': 'rtsp', 'url': 'rtsp://{user}:{password}@10.0.0.2/Streaming/Channels/101',
+                                     'credentials': 'HIK_S40'}
+        deploy.receive(STATION, body, self.configs)
+        self.assertEqual(stations.load(STATION, self.configs)['source']['kind'], 'rtsp')
+
     def test_new_station_needs_an_operator_and_a_video_source(self):
         with self.assertRaises(ValueError):
             deploy.receive(STATION, {**self.body, 'by': ''}, self.configs)
@@ -280,6 +288,8 @@ class BoardApiTest(unittest.TestCase):
         listed = self.client.get('/api/board/stations').json()['stations']
         self.assertEqual([s['id'] for s in listed], [STATION])
         self.assertEqual(listed[0]['errors'], [])
+        self.assertEqual(listed[0]['steps'][0], {'check': 'install-couplings', 'target': None,
+                                                 'name': '1＋2a 安装接头组件'})
         self.store.append(cycle_record('ok', 'live'))
         self.store.append(cycle_record('ng', 'live', '2026-11-19T09:30:00+08:00',
                                        cid=f'{STATION}-20261119-093000-0002'))
@@ -293,6 +303,131 @@ class BoardApiTest(unittest.TestCase):
         self.assertEqual(overview[0]['totals']['cycles'], 2)
         self.assertEqual(self.client.get('/api/board/stations/station40/summary?sources=bogus').status_code, 400)
         self.assertEqual(self.client.get('/api/board/stations/nope').status_code, 404)
+
+    def test_display_rotation_is_saved_per_station(self):
+        station = self.client.get(f'/api/board/stations/{STATION}').json()
+        self.assertEqual(station['display'], {'rotation': 0})
+        response = self.client.post(f'/api/board/stations/{STATION}/display', json={'rotation': 90})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), {'rotation': 90})
+        self.assertEqual(self.client.get(f'/api/board/stations/{STATION}').json()['display'], {'rotation': 90})
+        saved = self.tmp / 'stations' / STATION / 'display.json'
+        self.assertTrue(saved.exists())
+        bad = self.client.post(f'/api/board/stations/{STATION}/display', json={'rotation': 45})
+        self.assertEqual(bad.status_code, 400)
+        self.assertEqual(self.client.get(f'/api/board/stations/{STATION}').json()['display'], {'rotation': 90})
+        self.assertEqual(self.client.post('/api/board/stations/nope/display', json={'rotation': 90}).status_code, 404)
+
+    def test_live_preview_falls_back_to_local_source_when_orin_is_offline(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from board.api import board_router
+        from board.reporting.receiver import EdgeReceiver
+
+        class FakeLocal:
+            def __init__(self):
+                self.calls = []
+            def ensure(self, station_id, station, active, pc_url=None):
+                self.calls.append(active)
+                return {'mode': 'local', 'available': True, 'state': 'streaming'} if active else \
+                    {'mode': 'none', 'available': False}
+            def frame(self, station_id):
+                return b'\xff\xd8local\xff\xd9', 1
+
+        receiver = EdgeReceiver(self.store, self.configs)
+        fake = FakeLocal()
+        app = FastAPI()
+        app.include_router(board_router(self.store, self.configs, live=receiver, local_video=fake))
+        with TestClient(app) as client:
+            status = client.get(f'/api/board/stations/{STATION}/live').json()
+            self.assertEqual(status['video']['mode'], 'local')
+            self.assertTrue(status['video']['available'])
+            response = client.get(f'/api/board/stations/{STATION}/preview.jpg')
+            self.assertEqual(response.content, b'\xff\xd8local\xff\xd9')
+            receiver.ingest_status(STATION, {'state': 'running'})
+            receiver.ingest_preview(STATION, b'\xff\xd8edge\xff\xd9')
+            status = client.get(f'/api/board/stations/{STATION}/live').json()
+            self.assertEqual(status['video'], {'mode': 'edge', 'available': True})
+            self.assertEqual(fake.calls[-1], False)
+
+    def test_live_mode_never_shows_replay_recording(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from board.api import board_router
+        from board.reporting.receiver import EdgeReceiver
+
+        class FakeLocal:
+            def __init__(self):
+                self.calls = []
+            def ensure(self, station_id, station, active, pc_url=None):
+                self.calls.append(active)
+                return {'mode': 'local', 'available': True} if active else {'mode': 'none', 'available': False}
+            def frame(self, station_id):
+                return b'\xff\xd8replay\xff\xd9', 1
+
+        receiver = EdgeReceiver(self.store, self.configs)
+        fake = FakeLocal()
+        app = FastAPI()
+        app.include_router(board_router(self.store, self.configs, live=receiver, local_video=fake))
+        with TestClient(app) as client:
+            # 工位配置是录像源，但当前查看“实时”：Orin 在放录像也不能显示，本地录像也不回退
+            receiver.ingest_status(STATION, {'state': 'running', 'recordSource': 'replay'})
+            receiver.ingest_preview(STATION, b'\xff\xd8edge-replay\xff\xd9')
+            live = client.get(f'/api/board/stations/{STATION}/live?mode=live').json()
+            self.assertEqual(live['video'], {'mode': 'none', 'available': False})
+            self.assertEqual(live['videoKind'], 'live')
+            self.assertNotEqual(client.get(f'/api/board/stations/{STATION}/preview.jpg?mode=live').status_code, 200)
+            self.assertFalse(fake.calls[-1])
+            # 切到录像回放才允许显示录像
+            replay = client.get(f'/api/board/stations/{STATION}/live?mode=replay').json()
+            self.assertEqual(replay['video'], {'mode': 'edge', 'available': True})
+
+    def test_video_upload_and_standby_video_display(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from board.api import board_router
+        from board.reporting.receiver import EdgeReceiver
+
+        receiver = EdgeReceiver(self.store, self.configs)
+        app = FastAPI()
+        app.include_router(board_router(self.store, self.configs, live=receiver))
+        with TestClient(app) as client:
+            sha = 'a' * 64
+            self.assertEqual(client.head(f'/api/board/videos/{sha}').status_code, 404)
+            upload = client.post(f'/api/board/videos/{sha}', content=b'video-bytes')
+            self.assertEqual(upload.status_code, 200)
+            self.assertEqual(upload.json()['bytes'], len(b'video-bytes'))
+            self.assertEqual(client.head(f'/api/board/videos/{sha}').status_code, 200)
+            receiver.ingest_status(STATION, {'state': 'stopped'})
+            receiver.ingest_video(STATION, b'\xff\xd8standby\xff\xd9')
+            status = client.get(f'/api/board/stations/{STATION}/live?mode=live').json()
+            self.assertEqual(status['video'], {'mode': 'edge-standby', 'available': True})
+            response = client.get(f'/api/board/stations/{STATION}/preview.jpg?mode=live')
+            self.assertEqual(response.content, b'\xff\xd8standby\xff\xd9')
+
+    def test_replay_playback_tracks_position_and_fast_forward(self):
+        from board.station.playback import PlaybackStore
+        from board.station import stations
+
+        class Clock:
+            now = 100.0
+            def __call__(self):
+                return self.now
+
+        clock = Clock()
+        store = PlaybackStore(self.configs, Path(self.configs).parent / 'platform_data', clock=clock, wall=lambda: 0.0)
+        station = stations.load(STATION, self.configs)
+        first = store.state(STATION, station)
+        self.assertEqual(first['kind'], 'replay')
+        self.assertEqual(first['positionS'], 0.0)
+        clock.now += 5.0
+        self.assertAlmostEqual(store.state(STATION, station)['positionS'], 5.0, places=3)
+        moved = store.seek(STATION, station, delta=30.0)
+        self.assertGreater(moved['version'], first['version'])
+        self.assertAlmostEqual(moved['positionS'], 35.0, places=3)
+        store.touch(STATION, 12.0, 120.0)
+        clock.now += 2.0
+        self.assertAlmostEqual(store.state(STATION, station)['positionS'], 14.0, places=3)
 
     def test_no_review_or_synthetic_routes(self):
         cid = cycle_record()['id']

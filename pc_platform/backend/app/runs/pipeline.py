@@ -6,6 +6,7 @@ sop_kernel through sop_run_view; this module only orchestrates and stores.
 """
 import argparse
 import json
+import shutil
 import time
 from pathlib import Path
 
@@ -150,9 +151,7 @@ def ensure_facts(store, run, progress, extractor=extract):
         extractor(video_file(run['video']), run['binding'], window['start_s'], window['end_s'], run['intervalS'],
                   folder, progress)
     except BaseException:
-        for path in folder.iterdir():
-            path.unlink()
-        folder.rmdir()
+        shutil.rmtree(folder, ignore_errors=True)
         raise
     return folder
 

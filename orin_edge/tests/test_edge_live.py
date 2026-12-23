@@ -17,12 +17,12 @@ from unittest import mock
 import cv2
 import numpy as np
 
-import edge.core.config
+import edge.tools.config
 from edge.station import runtime_state, stations, workorders
 from edge.records.cycles import CycleStore
 from edge.runtime.live import (CycleTracker, EventHub, LiveManager, PreviewWorker, StationRuntime,
-                               recognition_observer)
-from edge.runtime.video_source import FileSource, LatestFrame, choose_decoder, gst_pipeline
+                               recognition_observer, rotate_preview)
+from edge.capture.video_source import FileSource, LatestFrame, choose_decoder, gst_pipeline
 from tests.fixtures import fixture
 
 STATION = 'station40'
@@ -32,7 +32,7 @@ def setup(case='normal', offset=5.0):
     """取当前上线的工艺／绑定／动作库，并把合成事件流整体平移到 offset 之后。"""
     station = stations.load(STATION)
     recipe, binding = stations.published(station)
-    atoms = edge.core.config.load_library()['atoms']
+    atoms = edge.tools.config.load_library()['atoms']
     sim = fixture(recipe, binding, case)['observations']
     # 夹具里的 idle 证据保证视频是完整观测的，所以"没看到"就等于"没做"。
     shifted = [{**o, 'start_s': o['start_s'] + offset, 'end_s': o['end_s'] + offset} for o in sim]
@@ -187,8 +187,8 @@ class ObserverSizeTest(unittest.TestCase):
     def test_size_resolved_when_judging(self):
         """传取值函数时，判定时刻取到的尺寸会传给 build_frames。"""
         size = {'value': None}
-        with mock.patch('edge.core.recognition.engine.build_frames', return_value=[]) as build, \
-                mock.patch('edge.core.recognition.engine.recognize'):
+        with mock.patch('edge.recognition.engine.build_frames', return_value=[]) as build, \
+                mock.patch('edge.recognition.engine.recognize'):
             observe = recognition_observer({}, {'sources': [{'id': 'cam'}]}, 'cam', lambda: size['value'])
             size['value'] = (64, 48)          # 模拟首帧到达后 source.size 才有值
             observe({'parts': {}}, 0.0, 1.0)
@@ -247,6 +247,15 @@ class StationRuntimeTest(unittest.TestCase):
         r = self.store.cycles(STATION, ('replay',))[0]
         self.assertEqual((r['endReason'], r['result']), ('window_end', 'ng'))
 
+    def test_preview_rotation_reported_in_status(self):
+        """验证预览旋转角度写进状态快照，供看板判断是否还需要页面补转；非法角度拒绝。"""
+        rt, _, _ = self.runtime('normal', 20)
+        self.assertEqual(rt.status()['previewRotation'], 0)
+        rt.set_preview_rotation(180)
+        self.assertEqual(rt.status()['previewRotation'], 180)
+        with self.assertRaises(ValueError):
+            rt.set_preview_rotation(45)
+
     def test_record_carries_workorder_and_operator(self):
         """验证轮记录带上当前工单与操作员，状态接口也一并返回它们。"""
         workorders.activate(self.store, STATION, {'number': 'WO-9', 'by': '张工'})
@@ -283,6 +292,27 @@ class StationRuntimeTest(unittest.TestCase):
 
 class PreviewTest(unittest.TestCase):
     """预览线程：积压帧只渲染最新的那一帧。"""
+
+    def test_rotate_preview_moves_frame_and_boxes_without_touching_labels(self):
+        """验证先转画面再换算框坐标：框跟着画面转，标签文字原样交给后续正向绘制。"""
+        frame = np.zeros((4, 6, 3), np.uint8)
+        frame[1, 5] = (1, 2, 3)   # 原图 (x=5, y=1) 的像素
+        boxes = [((1, 1, 3, 2), '接头 B')]
+        rotated, mapped = rotate_preview(frame, boxes, 90)
+        self.assertEqual(rotated.shape[:2], (6, 4))
+        self.assertEqual(tuple(rotated[5, 2]), (1, 2, 3))   # 顺时针 90 后像素落到 (x'=2, y'=5)
+        self.assertEqual(mapped, [((2, 1, 3, 3), '接头 B')])
+        flipped, flipped_boxes = rotate_preview(frame, boxes, 180)
+        self.assertEqual(flipped.shape[:2], (4, 6))
+        self.assertEqual(tuple(flipped[2, 0]), (1, 2, 3))   # 180 后落到 (x'=0, y'=2)
+        self.assertEqual(flipped_boxes, [((3, 2, 5, 3), '接头 B')])
+        turned, turned_boxes = rotate_preview(frame, boxes, 270)
+        self.assertEqual(turned.shape[:2], (6, 4))
+        self.assertEqual(tuple(turned[0, 1]), (1, 2, 3))    # 逆时针 90 后落到 (x'=1, y'=0)
+        self.assertEqual(turned_boxes, [((1, 3, 2, 5), '接头 B')])
+        same, same_boxes = rotate_preview(frame, boxes, 0)
+        self.assertIs(same, frame)
+        self.assertEqual(same_boxes, boxes)
 
     def test_preview_worker_supersedes_backlogged_frames(self):
         """验证渲染忙时积压的帧被丢弃，只渲染最新帧（合成的小图，不是真实画面）。"""
@@ -358,6 +388,28 @@ class SourceTest(unittest.TestCase):
             self.assertIsNone(once.frame_at_or_after(5.0))
             self.assertEqual(once.state, 'ended')
             once.close()
+
+    def test_file_source_starts_at_board_position_and_follows_fast_forward(self):
+        """验证录像识别可按看板当前进度起播，并在看板快进(version 变化)时跳到新位置。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'clip.avi'
+            writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*'MJPG'), 10, (32, 24))
+            for k in range(40):
+                writer.write(np.full((24, 32, 3), k * 5, np.uint8))
+            writer.release()
+            state = {'kind': 'replay', 'video': 'x', 'positionS': 1.5, 'version': 1}
+            source = FileSource(path, realtime=True, initial_s=1.5, sync=lambda: dict(state))
+            try:
+                got = source.frame_at_or_after(0.0, timeout=2.0, frame_min=1)
+                self.assertIsNotNone(got)
+                self.assertGreaterEqual(source.current_pos, 1.4)
+                state.update(positionS=3.0, version=2)
+                deadline = time.monotonic() + 2.0
+                while time.monotonic() < deadline and source.current_pos < 2.9:
+                    time.sleep(0.05)
+                self.assertGreaterEqual(source.current_pos, 2.9)
+            finally:
+                source.close()
 
 
 class ControlTest(unittest.TestCase):
@@ -541,12 +593,12 @@ class HubAndManagerTest(unittest.TestCase):
         """验证缺 idleTimeoutS 时拒绝启动；启动后状态为 running 并记一条 runtime_start，重复停止抛 ValueError。"""
         with tempfile.TemporaryDirectory() as tmp:
             configs = Path(tmp) / 'configs'
-            root = edge.core.config.CONFIG_ROOT
-            shutil.copytree(root / 'stations', configs / 'stations')
-            shutil.copytree(root / 'published' / 'recipes' / 'oil-tank',
-                            configs / 'published' / 'recipes' / 'oil-tank')
-            shutil.copytree(root / 'published' / 'bindings' / 'oil-tank-station40-reference',
-                            configs / 'published' / 'bindings' / 'oil-tank-station40-reference')
+            root = edge.tools.config.CONFIG_ROOT
+            shutil.copytree(root / 'pushed' / 'stations', configs / 'pushed' / 'stations')
+            shutil.copytree(root / 'pushed' / 'published' / 'recipes' / 'oil-tank',
+                            configs / 'pushed' / 'published' / 'recipes' / 'oil-tank')
+            shutil.copytree(root / 'pushed' / 'published' / 'bindings' / 'oil-tank-station40-reference',
+                            configs / 'pushed' / 'published' / 'bindings' / 'oil-tank-station40-reference')
             store = CycleStore(Path(tmp) / 'stations')
             made = []
 
@@ -609,12 +661,12 @@ class FakeRuntime:
 def _manager_with_configs(tmp):
     """把 station40 的配置拷到临时目录，返回用 FakeRuntime 装配的 LiveManager 与数据存储。"""
     configs = Path(tmp) / 'configs'
-    root = edge.core.config.CONFIG_ROOT
-    shutil.copytree(root / 'stations', configs / 'stations')
-    shutil.copytree(root / 'published' / 'recipes' / 'oil-tank',
-                    configs / 'published' / 'recipes' / 'oil-tank')
-    shutil.copytree(root / 'published' / 'bindings' / 'oil-tank-station40-reference',
-                    configs / 'published' / 'bindings' / 'oil-tank-station40-reference')
+    root = edge.tools.config.CONFIG_ROOT
+    shutil.copytree(root / 'pushed' / 'stations', configs / 'pushed' / 'stations')
+    shutil.copytree(root / 'pushed' / 'published' / 'recipes' / 'oil-tank',
+                    configs / 'pushed' / 'published' / 'recipes' / 'oil-tank')
+    shutil.copytree(root / 'pushed' / 'published' / 'bindings' / 'oil-tank-station40-reference',
+                    configs / 'pushed' / 'published' / 'bindings' / 'oil-tank-station40-reference')
     store = CycleStore(Path(tmp) / 'stations')
     manager = LiveManager(store, configs, Path(tmp) / 'stations', None, None, lambda: [],
                           runtime_factory=lambda *a: FakeRuntime())
@@ -678,12 +730,12 @@ class RestoreStateTest(unittest.TestCase):
         from edge.main import create_edge_app
         with tempfile.TemporaryDirectory() as tmp:
             configs = Path(tmp) / 'configs'
-            root = edge.core.config.CONFIG_ROOT
-            shutil.copytree(root / 'stations', configs / 'stations')
-            shutil.copytree(root / 'published' / 'recipes' / 'oil-tank',
-                            configs / 'published' / 'recipes' / 'oil-tank')
-            shutil.copytree(root / 'published' / 'bindings' / 'oil-tank-station40-reference',
-                            configs / 'published' / 'bindings' / 'oil-tank-station40-reference')
+            root = edge.tools.config.CONFIG_ROOT
+            shutil.copytree(root / 'pushed' / 'stations', configs / 'pushed' / 'stations')
+            shutil.copytree(root / 'pushed' / 'published' / 'recipes' / 'oil-tank',
+                            configs / 'pushed' / 'published' / 'recipes' / 'oil-tank')
+            shutil.copytree(root / 'pushed' / 'published' / 'bindings' / 'oil-tank-station40-reference',
+                            configs / 'pushed' / 'published' / 'bindings' / 'oil-tank-station40-reference')
             data_root = Path(tmp) / 'data'
             store = CycleStore(data_root / 'stations')
 

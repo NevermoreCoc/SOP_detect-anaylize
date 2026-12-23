@@ -3,15 +3,18 @@
 不连真相机、不用硬件编码器：编码器用替身（往文件里写字节），帧是合成的纯色图，
 墙钟时间是构造的数值；只有最后一个用例用 OpenCV 自带编码器真写一小段录像。
 """
+import logging
 import shutil
 import tempfile
 import time
 import unittest
+from collections import namedtuple
+from unittest import mock
 from pathlib import Path
 
 import numpy as np
 
-from edge.runtime import recorder, video_source
+from edge.capture import recorder, video_source
 from edge.station import deploy, stations
 
 BASE = 1_700_000_000.0          # 10 的整数倍，便于看清切段边界
@@ -85,10 +88,17 @@ class RecordingConfigTest(unittest.TestCase):
 
     def test_folder(self):
         station = {'id': 'station40', 'recording': CONFIG}
-        self.assertEqual(recorder.recording_folder(station, '/data/stations'),
+        self.assertEqual(recorder.recording_folder(station, '/data/stations', root=''),
                          Path('/data/stations') / 'station40' / 'recordings')
-        station['recording'] = {**CONFIG, 'dir': '/mnt/nvme/rec'}
-        self.assertEqual(recorder.recording_folder(station, '/data/stations'), Path('/mnt/nvme/rec') / 'station40')
+        self.assertEqual(recorder.recording_folder(station, '/data/stations', root='/mnt/nvme/SOP_videos'),
+                         Path('/mnt/nvme/SOP_videos') / 'station40')
+
+    def test_local_settings_win_over_station_dir(self):
+        """录像根目录来自本机 settings；PC 下发里即使带了 dir 也不改变生产路径。"""
+        station = {'id': 'station40', 'recording': {**CONFIG, 'dir': '/old/path'}}
+        with mock.patch.dict(recorder.SETTINGS['recording'], {'dir': '/mnt/nvme/SOP_videos'}):
+            self.assertEqual(recorder.recording_folder(station, '/data/stations'),
+                             Path('/mnt/nvme/SOP_videos') / 'station40')
 
     def test_pc_can_push_recording_section(self):
         station = stations.load('station40')
@@ -119,6 +129,46 @@ class HelpersTest(unittest.TestCase):
         self.assertIn('idrinterval=25', text)
         self.assertIn('matroskamux', text)
         self.assertIn('location="/r/a.mkv"', text)
+
+
+class WriterFallbackTest(unittest.TestCase):
+    """硬编管线打不开时的取路策略：auto 退回 OpenCV，显式 gstreamer-nv 保持失败可见。"""
+
+    class Writer:
+        """替身 VideoWriter：带 nvvidconv 的硬编管线打不开，普通文件路径能打开。"""
+
+        def __init__(self, target, *args):
+            text = str(target)
+            self.target, self.opened = target, 'nvvidconv' not in text
+
+        def isOpened(self):
+            return self.opened
+
+        def release(self):
+            pass
+
+    def open_with(self, backend):
+        import cv2
+        from edge.capture import video_source
+        original = cv2.VideoWriter
+        cv2.VideoWriter = self.Writer
+        try:
+            with mock.patch.object(video_source, 'has_gstreamer', return_value=True), \
+                    mock.patch.object(video_source, 'is_jetson', return_value=True):
+                return recorder.open_writer('/tmp/x.mkv', backend, 10, (640, 360), 4000, 1)
+        finally:
+            cv2.VideoWriter = original
+
+    def test_auto_falls_back_to_opencv(self):
+        """模拟静态 TLS 导致 nvvidconv 缺失：auto 不应让录像整体不可用。"""
+        writer, backend = self.open_with('auto')
+        self.assertEqual(backend, 'opencv')
+        self.assertTrue(writer.isOpened())
+
+    def test_explicit_gstreamer_failure_stays_visible(self):
+        """显式要求硬编时不静默降级，报错让部署者去修环境。"""
+        with self.assertRaises(RuntimeError):
+            self.open_with('gstreamer-nv')
 
 
 class RecorderTest(unittest.TestCase):
@@ -315,9 +365,118 @@ class CameraAttachTest(unittest.TestCase):
             raise PermissionError('只读文件系统')
         station = self.station(CONFIG)
         camera = video_source.UsbSource(station, opener=lambda s: (FakeCap([]), 'fake'))
-        self.assertIsNone(video_source.attach_recorder(camera, station, '/unused', recorder_factory=broken))
+        with self.assertLogs('edge.capture.video_source', level='WARNING'):
+            self.assertIsNone(video_source.attach_recorder(camera, station, '/unused', recorder_factory=broken))
         self.assertEqual(camera.describe()['recording']['state'], 'error')
         camera.close()
+
+
+DiskUsage = namedtuple('DiskUsage', 'total used free')
+
+
+class StorageGuardTest(unittest.TestCase):
+    """挂载点校验与剩余空间低于 15% 停录保护。"""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(self.tmp))
+
+    def test_unmounted_rejects_start_without_creating_dir(self):
+        """未挂载时不建目录直接抛 OSError，attach_recorder 把原因写进 recording.error 且相机继续运行。"""
+        mount = self.tmp / 'nvme'
+        mount.mkdir()
+        folder = mount / 'SOP_videos' / 'station40'
+        with self.assertLogs('edge.capture.recorder', level='WARNING') as captured:
+            with self.assertRaises(OSError) as ctx:
+                recorder.Recorder('station40', settings(), folder, writer_factory=fake_factory,
+                                  require_mount=str(mount), is_mount=lambda p: False)
+        self.assertIn('未挂载', str(ctx.exception))
+        self.assertFalse((mount / 'SOP_videos').exists())
+        self.assertTrue(any('未挂载' in line for line in captured.output))
+
+        station = {'id': 'station40', 'source': {'kind': 'usb', 'device': 0}, 'runtime': {'reconnectS': 60},
+                   'recording': CONFIG}
+        camera = video_source.UsbSource(station, opener=lambda s: (FakeCap([]), 'fake'))
+        app_settings = {'recording': {'dir': str(mount / 'SOP_videos'), 'requireMount': str(mount),
+                                      'minFreePercent': 15.0}}
+        with mock.patch('edge.capture.recorder.os.path.ismount', return_value=False), \
+                self.assertLogs('edge.capture.video_source', level='WARNING'):
+            self.assertIsNone(video_source.attach_recorder(camera, station, self.tmp, app_settings=app_settings))
+        rec_status = camera.describe()['recording']
+        self.assertEqual(rec_status['state'], 'error')
+        self.assertIn('未挂载', rec_status['error'])
+        self.assertFalse((mount / 'SOP_videos').exists())
+        camera.close()
+
+    def test_prefix_trap_outside_mount_rejected(self):
+        """同前缀不同目录（如 /mnt/nvme2）不能绕过挂载点校验。"""
+        mount = self.tmp / 'nvme'
+        other = self.tmp / 'nvme2' / 'SOP_videos' / 'station40'
+        with self.assertRaises(OSError) as ctx:
+            recorder.check_storage(other, require_mount=str(mount), is_mount=lambda p: True)
+        self.assertIn('不在要求的挂载点', str(ctx.exception))
+
+    def test_low_space_blocks_recording_and_logs_once(self):
+        """剩余空间低于 15% 时拒绝写段、置 error 态，连续丢帧只记一条 warning。"""
+        folder = self.tmp / 'rec'
+        low_usage = lambda p: DiskUsage(1000, 900, 100)   # 10.0% < 15.0%
+        with self.assertLogs('edge.capture.recorder', level='WARNING') as captured:
+            rec = recorder.Recorder('station40', settings(segmentS=10), folder, writer_factory=fake_factory,
+                                    min_free_percent=15.0, disk_usage=low_usage)
+            self.assertEqual(rec.state, 'error')
+            self.assertIn('10.0% < 15.0%', rec.error)
+            for n in range(15):
+                rec.write(frame(), BASE + n)
+        self.assertEqual(rec.segments(), [])
+        self.assertEqual(rec.written, 0)
+        self.assertGreater(rec.dropped, 0)
+        self.assertEqual(len([line for line in captured.output if '录像异常' in line]), 1)
+
+    def test_mid_segment_low_space_stops_and_recovers(self):
+        """录像途中空间跌破 15% 会收尾当前段并停录，空间恢复后自动续录。"""
+        folder = self.tmp / 'rec'
+        free_bytes = [500]   # 50% -> 足够
+        rec = recorder.Recorder('station40', settings(segmentS=30), folder, writer_factory=fake_factory,
+                                min_free_percent=15.0, disk_usage=lambda p: DiskUsage(1000, 1000 - free_bytes[0], free_bytes[0]))
+        rec.write(frame(), BASE + 1)
+        rec.write(frame(), BASE + 2)
+        self.assertEqual(rec.state, 'recording')
+        self.assertEqual(rec.written, 2)
+
+        free_bytes[0] = 100   # 10.0% < 15.0%
+        with self.assertLogs('edge.capture.recorder', level='WARNING'):
+            rec.write(frame(), BASE + 8)   # 超过 SPACE_CHECK_INTERVAL_S=5s 触发检查
+        self.assertEqual(rec.state, 'error')
+        self.assertIsNone(rec.current)
+        self.assertEqual(len(rec.segments()), 1)
+
+        free_bytes[0] = 300   # 30.0% >= 15.0%
+        with self.assertLogs('edge.capture.recorder', level='INFO'):
+            rec.write(frame(), BASE + 14)   # 超过 REOPEN_PAUSE_S=5s 恢复
+        self.assertEqual(rec.state, 'recording')
+        self.assertIsNone(rec.error)
+        rec.close_segment()
+        self.assertEqual(len(rec.segments()), 2)
+
+    def test_quota_cleanup_runs_before_space_check(self):
+        """滚动配额清理先执行，旧段释放出空间后允许继续开新段。"""
+        folder = self.tmp / 'rec'
+        usage = [DiskUsage(1000, 900, 100)]   # 初始 10%
+        rec = recorder.Recorder('station40', settings(quotaGB=1, segmentS=10), folder,
+                                writer_factory=fake_factory)
+        rec.write(frame(), BASE + 1)
+        rec.write(frame(), BASE + 2)
+        rec.close_segment()
+        self.assertEqual(len(rec.segments()), 1)   # 200 B
+
+        rec.config = {**rec.config, 'quotaGB': 1.5e-7}   # 161 B：触发先清掉旧段（200 B），再留下一帧新段（100 B）
+        rec.min_free_percent = 15.0
+        rec.disk_usage = lambda p: DiskUsage(1000, 700, 300) if not rec.segments() else usage[0]
+        rec.write(frame(), BASE + 12)
+        self.assertEqual(rec.state, 'recording')
+        rec.close_segment()
+        self.assertEqual(len(rec.segments()), 1)
+        self.assertTrue(rec.segments()[0]['startWall'] >= BASE + 12)
 
 
 
@@ -329,15 +488,19 @@ class RecordingsApiTest(unittest.TestCase):
         from fastapi import FastAPI
         from fastapi.responses import JSONResponse
         from fastapi.testclient import TestClient
-        import edge.core.config
-        from edge.api import edge_router
+        import edge.tools.config
+        from edge.tools.api import edge_router
         from edge.records.cycles import CycleStore
         self.tmp = Path(tempfile.mkdtemp())
+        # 本机 settings 把录像指到 NVMe；测试固定回落到临时目录，避免写真实录像区
+        self.settings = mock.patch.dict(recorder.SETTINGS['recording'], {'dir': ''})
+        self.settings.start()
+        self.addCleanup(self.settings.stop)
         self.configs = self.tmp / 'configs'
-        (self.configs / 'stations').mkdir(parents=True)
-        station = json.loads((edge.core.config.CONFIG_ROOT / 'stations' / 'station40.json').read_text(encoding='utf-8'))
+        (self.configs / 'pushed' / 'stations').mkdir(parents=True)
+        station = json.loads((edge.tools.config.CONFIG_ROOT / 'pushed' / 'stations' / 'station40.json').read_text(encoding='utf-8'))
         station['recording'] = CONFIG
-        (self.configs / 'stations' / 'station40.json').write_text(json.dumps(station, ensure_ascii=False),
+        (self.configs / 'pushed' / 'stations' / 'station40.json').write_text(json.dumps(station, ensure_ascii=False),
                                                                   encoding='utf-8')
         self.store = CycleStore(self.tmp / 'stations')
         self.folder = recorder.recording_folder(station, self.store.root)

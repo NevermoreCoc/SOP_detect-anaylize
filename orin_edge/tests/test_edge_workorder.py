@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import edge.core.config
+import edge.tools.config
 from edge.station import stations, workorders
 from edge.records.cycles import CycleStore
 STATION = 'station40'
@@ -21,9 +21,9 @@ class WorkorderTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.configs = self.tmp / 'configs'
-        root = Path(edge.core.config.CONFIG_ROOT)
-        shutil.copytree(root / 'stations', self.configs / 'stations')
-        shutil.copytree(root / 'published', self.configs / 'published')
+        root = Path(edge.tools.config.CONFIG_ROOT)
+        shutil.copytree(root / 'pushed' / 'stations', self.configs / 'pushed' / 'stations')
+        shutil.copytree(root / 'pushed' / 'published', self.configs / 'pushed' / 'published')
         self.store = CycleStore(self.tmp / 'stations')
 
     def tearDown(self):
@@ -92,9 +92,9 @@ class WorkorderRouteTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.configs = self.tmp / 'configs'
-        root = Path(edge.core.config.CONFIG_ROOT)
-        shutil.copytree(root / 'stations', self.configs / 'stations')
-        shutil.copytree(root / 'published', self.configs / 'published')
+        root = Path(edge.tools.config.CONFIG_ROOT)
+        shutil.copytree(root / 'pushed' / 'stations', self.configs / 'pushed' / 'stations')
+        shutil.copytree(root / 'pushed' / 'published', self.configs / 'pushed' / 'published')
 
     def tearDown(self):
         shutil.rmtree(self.tmp)

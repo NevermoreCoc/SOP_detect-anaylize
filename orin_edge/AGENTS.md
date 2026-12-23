@@ -1,128 +1,204 @@
-# AGENTS.md：本仓库的工作规则
+# 油箱装配 SOP · Orin 工位端（orin_edge）
 
-本仓库**只实现 Jetson AGX Orin 工位端**：相机取流 → 画面事实 → 识别 → 内核判定 → 轮记录 → 看板 / PC 上报。工序编排、训练、回归、真值、发布都在 PC，不在本仓库；不要在这里补 PC 功能。
+本仓库只做 Jetson AGX Orin 工位端：相机取流 → 提取画面事实 → 识别 → 判定 → 生成轮记录 → 上报看板和 PC。工艺编排、训练、回归、发布、工单和模型下发都在 PC 端完成，不要在这里补 PC 功能。
 
-设计依据：[设计.md](设计.md)。目录与接口：[README.md](README.md)。部署：[deploy/orin/README.md](deploy/orin/README.md)。
+断网时使用本地已发布的配置、模型、工单照常生产，联网后补报。
 
-## 0. 角色与边界
+参考文档：设计说明见 `../设计.md`；部署见 `deploy/orin/README.md`；配置约定见 `config/README.md`；已发布版本字段见 `config/pushed/published/README.md`。
 
-- 业务定义（标签含义、阈值、区域位置、判据、合规口径、是否发布）由总体把控人决定。**停下来问，不要自己编值。**
-- Orin 单机完成采集、推理和判定，**断网可独立运行**；PC 只做编排、换型、下发和汇总上报。
-- 训练、真值标注、回归集、演示渲染不在本仓库；出现这类代码或第二套判定实现，要指出来。
+## 启动与常用命令
 
-## 1. 必须遵守
+入口是 `serve.py`，内部用 `uvicorn.run` 启动，并设置 `timeout_graceful_shutdown=3`（SSE/MJPEG/WebSocket 长连接时 Ctrl+C 最多等 3 秒退出）。
 
-- **先说计划再改**。动手前讲清改什么、为什么。
-- **每个新模块配单元测试**；不需要视觉的逻辑与 cv2 / mediapipe / ultralytics 分开（这些库只在用到时导入）。
-- **不编造数据**：没给的值（标准耗时、扭矩范围、阈值）留空；测试夹具必须在说明里标明是合成输入。
-- **判定只在 `edge/core/kernel.py`**。看板、运行时、上报都只读内核结果。Python 是唯一内核。
-- **不删、不改原始视频**（`examples/input/`）和 `data/` 下的历史登记。
-- 行尾 LF；写文件用 `newline='\n'` 或 `write_bytes`。
-- 提交信息用中文，一个工作项一次提交；提交前跑全部测试。
-- 改内核或换模型前，先看清对判定结果的影响（回归对比在 PC 工程端做）。
-
-## 2. 环境与常用命令
-
-Linux（JetPack 6 / Python 3.10；本机调试环境为 Python 3.8，代码需兼容 3.8）。
+`video_serve.py` 是独立视频推流入口（对应 `sop-orin-video.service`）：与 `serve.py` 分开运行，识别服务未启动、退出、停止或出错时仍按相机源向看板推送原始画面；识别服务正常运行时自动释放相机。只启动 `serve.py` 时该兜底推流不会运行，现场需同时启用两个服务或分别启动两个进程。
 
 ```bash
-python -m unittest discover -s tests          # 全量单测，约 6 秒
-
-# 边缘服务（看板 + 实时识别）；启动参数可写进 config/settings.json 的 server 分组
-python serve.py --host 0.0.0.0 --port 8780 --autostart station40
-python serve.py --host 0.0.0.0 --port 8780 \
-  --board-url http://<看板地址>:8766 --autostart station40
-
-# 环境检查与 engine 导出（在 Orin 上执行）
+# 安装依赖（Jetson 上先装 JetPack 自带的 OpenCV/TensorRT）
+python3 -m venv --system-site-packages .venv
+. .venv/bin/activate
+pip install -r requirements.txt
 python deploy/orin/check_env.py
-python deploy/orin/export_engines.py --station station40 --dry-run
-python deploy/orin/export_engines.py --station station40
+
+# 导出 TensorRT engine（在 Orin 上执行）
+python edge/tools/export_engines.py --station station40 --dry-run
+python edge/tools/export_engines.py --station station40
+
+# 启动边缘服务
+python serve.py --host 0.0.0.0 --port 8780 --autostart station40
+python serve.py --host 0.0.0.0 --port 8780 --board-url http://<看板地址>:8766 --autostart station40
+# 另开进程/服务运行独立视频推流（识别服务不可用时看板仍能看到相机画面）
+python video_serve.py --edge-url http://127.0.0.1:8780
+
+# 单元测试
+python -m unittest discover -s tests
 ```
 
-本仓库不含前端；看板页面与复核、合规统计都由 PC / 看板端实现，Orin 只提供 MJPEG 与 WebSocket/SSE 数据。
+启动参数可以不每次手写，放到 `config/local/.env`，例如 `SERVER_HOST=0.0.0.0`、`SERVER_PORT=8780`、`SERVER_BOARD_URL=http://127.0.0.1:8766`、`SERVER_AUTOSTART=station40`。命令行优先级更高；看板地址也支持环境变量 `BOARD_PLATFORM_URL`。
 
-## 3. 代码地图
+## 推理平台与模型
 
-| 路径 | 作用 |
-| --- | --- |
-| `edge/core/paths.py` | `ROOT`、`DATA_DIR` |
-| `edge/core/config.py` | 读取已发布工艺／绑定、动作库 |
-| `edge/core/kernel.py` | **唯一判定内核**：前置、数量、返工、间隙、`next_steps` |
-| `edge/core/recognition/engine.py` | 识别的唯一实现：画面事实 → 观察 |
-| `edge/core/recognition/primitives.py` | 识别原语与去抖成段；参数说明 `config/recognition.json` |
-| `edge/core/facts/` | 取帧提取检测框、MediaPipe 手、笔头关键点；`facts/hands.py` 不 import mediapipe |
-| `edge/core/run/view.py` | 按播放时间生成节点状态、构造内核输入 |
-| `edge/core/run/videos.py` | 录像登记读取与 sha256 |
-| `serve.py`（仓库根目录） | 进程入口薄封装：转调 `edge/main.py` |
-| `edge/main.py` | 应用装配、命令行参数、FastAPI 边缘服务（8780） |
-| `edge/api.py` | Orin 接口：工位、轮记录、工单、操作员、模型下发、控制、SSE/WebSocket/MJPEG |
-| `edge/settings.py` | 读取 `config/settings.json` 的进程级运行参数；缺项用默认值，未知参数报错 |
-| `edge/runtime/live.py` | 实时运行时：取流 → 采样 → 识别 → 内核 → 轮记录／事件／控制指令 |
-| `edge/runtime/video_source.py` | 海康 RTSP（GStreamer 硬解）与录像回放源 |
-| `edge/runtime/recorder.py` | 工位录像：按墙钟切段编码、逐帧时间、段索引、配额清理（工位配置 `recording` 段） |
-| `edge/runtime/events.py` | 事件总线 |
-| `edge/station/stations.py` | 工位配置与运行时装配 |
-| `edge/station/deploy.py` | 接收 PC 下发的工艺与绑定（版本只增不改） |
-| `edge/station/workorders.py` | 工单与操作员（本地持久化，断网可用） |
-| `edge/station/models.py` | 接收 `.pt`、校验 sha256、本地转 engine、进度与失败回执 |
-| `edge/records/cycles.py` / `judging.py` / `explain.py` | 轮记录、内核对结果的解释与记录结构 |
-| `edge/reporting/uplink.py` / `protocol.py` | 向看板上报状态、事件、画面、轮记录与关键帧 |
-| `edge/storage.py` | `platform_data/` 读写 |
-| `config/published/recipes/` / `published/bindings/` | 已发布工艺、工位绑定的版本（只增不改） |
-| `config/stations/` | 工位配置：视频源、上线版本指针、轮切分、runtime |
-| `config/settings.json` | 运行参数：启动参数（`server`）、关键帧间隔、上报心跳/重试/超时、识别算法打分 |
-| `config/atoms.json` | 动作库 |
-| `config/recognition.json` | 识别原语说明与时序参数 |
-| `deploy/orin/` | 部署脚本、systemd、环境变量模板 |
+- **Jetson AGX Orin**：使用工位配置的 `device`（默认 `cuda:0`）和 `engines` 里的 TensorRT engine，状态里上报 `accelerator: "NPU"`。
+- **非 Jetson 机器**：清空 `engines`，改用 `models/pt/` 里的 `.pt` 权重；配置 `device=cpu` 时用 CPU，配置 CUDA/GPU 且本机有 CUDA 时用 GPU，否则自动退回 CPU。
+- 运行时状态会带上 `accelerator`（`CPU` / `GPU` / `NPU`），看板工位屏显示“识别设备”。
+- 绑定里登记的权重路径找不到时，会按 sha256 在 `models/pt/` 下查找对应权重。
+- MediaPipe 优先使用 Tasks API，并通过读取 `.task` 字节传入，避免 Windows 中文路径打不开资源的问题；只有缺少 Tasks API 时才退回旧 solutions。
 
-## 4. 配置与模型的生命周期
+## 目录与代码地图
 
-- 工艺和工位绑定在 PC 上“草稿 → 校验 → 发布为不可变新版本”，Orin 通过 `POST /api/edge/stations/<id>/config` 接收。版本只增不改，同版本不同内容拒绝。
-- 工单通过 `POST .../workorder` 绑定工艺／模型版本；只接受本机已发布版本，没给版本就沿用当前上线版本。
-- 模型：PC 下发 `.pt` + sha256；指纹必须与工位绑定登记一致（先下发引用它的绑定），engine 在本机生成。失败保留旧 engine，绑定模型未转完时状态 `partial`。
-- 证据等级跟着识别配置走，默认 `candidate`；`accepted` 需要验收记录，换模型或改标准顺序会自动退回。
-- 运行参数（关键帧间隔、上报重试与超时、识别算法打分）在 `config/settings.json`，缺项用 `edge/settings.py` 的默认值，未知参数直接报错；下划线开头的键（`_comments`、`_comment`）是注释，校验时忽略；改完重启服务生效。业务判据仍只在 `config/published/recipes` 与 `config/recognition.json`，不要再加一套。
-- 启动参数（`host`、`port`、`data`、`configs`、`autostart`、`boardUrl`）写在 `config/settings.json` 的 `server` 分组；命令行优先级最高，看板地址还可由 `BOARD_PLATFORM_URL` 提供。新增启动参数要同时改 `edge/main.py` 的 `server_options()` 与 `config/settings.json` 的 `_comments.server`。
-- PC 下发类操作（配置、工单、操作员、模型、控制、启停）必须在接口层走 `edge/api.py` 的 `notice()`：写一条 INFO 日志 + 推一条同类型事件，响应里带 `message` 摘要；失败由 `edge/main.py` 的异常处理器记 warning。不要在业务模块里另发一套。
-- `config/` 里的 JSON 用 `_comments`（或已有的 `note`）写说明；**已发布版本 `config/published/**/vN.json` 不加注释字段、不改内容**，说明写在 `config/published/README.md`。
+```
+serve.py          进程入口：解析参数并调用 edge/main.py 装配应用
+requirements.txt  Python 依赖（运行与单测；Jetson 专属依赖见文件内说明）
+config/
+  README.md       两类配置的约定
+  pushed/         PC 端下发/维护，本机不允许手工修改
+    published/    已发布工艺与绑定，版本只增不改
+    stations/     工位配置（视频源、上线版本、轮切分、runtime、录像）
+    vocabulary.json     共用词表：动作库 + 识别原语
+    video_registry.json 已登记录像（指纹、位置、来源、用途），本机只读
+  local/
+    .env          本机启动/运行参数与相机凭据、SOP_EDGE_TOKEN（KEY=VALUE），可人工调整
+edge/
+  main.py         应用装配、启动参数合并
+  capture/        相机取流
+    video_source.py 海康 RTSP、MVS 工业相机、USB 相机、录像回放
+    mvs_camera.py 海康 MVS SDK 封装
+    recorder.py   工位录像（按时间切段，记录逐帧时间）
+  facts/          提取画面事实：取帧、检测框、MediaPipe 手、笔头关键点
+    extract.py    逐帧提取画面事实
+    hands.py      手部几何事实
+    mediapipe_hands.py MediaPipe 手部关键点
+    pen.py        笔头关键点
+    postprocess.py 检测框后处理
+  recognition/    识别：画面事实 → 观察
+    engine.py     逐帧识别入口
+    primitives.py 识别原语
+    alignment.py  顺序对齐
+    inference.py  选择推理设备：Jetson 用 engine，其他机器用 .pt
+  judging/        判定
+    kernel.py     唯一判定内核入口（对外导出）
+    models.py     计划、步骤、观察等数据结构
+    validate.py   计划自洽性校验
+    interval.py   观察裁剪、区间运算与发生合并
+    evidence.py   完成证据、要求时刻与步骤归属
+    evaluate.py   一轮判定主流程
+    compile.py    工艺／绑定编译与校验
+  records/        生成轮记录
+    cycles.py     轮记录、关键帧
+    judging.py    判定结果转轮记录
+    explain.py    结果解释
+    view.py       运行视图（按时间展开内核判定）
+    videos.py     录像登记与文件指纹
+  reporting/      上报看板和 PC
+    uplink.py     向看板和 PC 上报
+    standby_video.py  识别未运行时独立推相机原始实时画面给看板
+    board_playback.py 读取看板录像回放进度，录像识别从看板当前位置开始并跟随快进
+    protocol.py   上报协议
+  runtime/        实时运行时编排
+    live.py       对外入口（导出 LiveManager、StationRuntime、CycleTracker 等）
+    manager.py    LiveManager：多工位运行时管理与控制
+    station_runtime.py StationRuntime：单工位取流、采样、判定、落盘
+    tracker.py    recognition_observer 与 CycleTracker 轮切分
+    preview.py    预览绘制与 PreviewWorker
+    watchdog.py   看门狗
+    events.py     事件总线
+  station/
+    stations.py   工位配置与运行时装配
+    deploy.py     接收 PC 下发的工艺与绑定
+    workorders.py 工单与操作员
+    models.py     接收 .pt、校验 sha256、本地转 engine
+  tools/          共享基础与工具脚本
+    paths.py      仓库根与数据目录
+    config.py     读取已发布配置与词表
+    settings.py   读取本机 .env（解析 KEY=VALUE、补默认值、校验）
+    storage.py    platform_data/ 读写
+    api.py        Orin HTTP/SSE/WebSocket/MJPEG 接口
+    export_engines.py 导出 TensorRT engine
+    apply_update.py / push_update.py 远程更新与回滚
+    backup_orin.py 整机备份
+    harden_system.sh 系统加固
+deploy/orin/      环境检查（check_env.py）与取流验证（probe_stream.py）
+models/           权重（models/pt）与本机 engine（models/engines，不入库）
+examples/input/   参考录像（不入库）
+tests/            单元测试
+platform_data/    运行数据（不入库）
+```
 
-## 5. 已定的业务决定（不要悄悄改）
+## 接口
 
-- 早于前置的操作，若之后在同一位置有效重做 → 返工，不判异常；没重做才是顺序异常。
-- 前置可能发生在未观测时段 → 待复核，不是顺序异常。
-- `max_tolerated_gap_s` 留空（任何未观测间隙都需复核），填多少由总体把控人定。
+### PC → Orin
+
+| 用途 | 接口 | 说明 |
+| --- | --- | --- |
+| 工艺 + 绑定换型 | `POST /api/edge/stations/<id>/config` | 版本只增不改；同版本不同内容拒绝；可带工位模板更新本地配置 |
+| 工单 | `POST /api/edge/stations/<id>/workorder` | 工单号、产品、批次、装配顺序；可绑定本机已有版本 |
+| 操作员 | `POST /api/edge/stations/<id>/operator` | 操作员编号，随轮记录上报 |
+| 模型下发 | `POST /api/edge/stations/<id>/models` | `.pt` 的 base64 + sha256，本机校验后转 engine |
+| 转换进度 | `GET /api/edge/stations/<id>/models/conversion` | 查看排队、转换中、完成或失败 |
+| 控制 | `POST /api/edge/stations/<id>/control` | `start/pause/resume/reset/skip/capture/clear_cache` |
+
+下发结果会写日志、返回 `message` 摘要，并推送对应事件（如 `config_received`、`deploy_changed`、`workorder_activated`、`model_conversion`）。
+
+### Orin → 看板 / PC / 本地
+
+- 状态、事件、画面、轮记录、关键帧：上报到看板（由 `--board-url` / `config/local/.env` 的 `SERVER_BOARD_URL` / 环境变量 `BOARD_PLATFORM_URL` 指定）。
+- 实时结果：`GET /api/edge/stations/<id>/live`、`GET /api/edge/stations/<id>/events`（SSE）、`WS /api/edge/stations/<id>/ws`、`GET .../preview.jpg`、`.../preview.mjpg`。
+- 预览旋转：看板在状态心跳响应里带回 `display.rotation`（0/90/180/270），Orin 先按该角度旋转画面、换算检测框坐标，再画框和标签，标签保持正向；状态里上报 `previewRotation` 表示当前已应用的旋转角度。
+- 录像识别同步：file 源启动时读取看板 `/api/board/stations/<工位>/playback`，从看板当前回放位置起播，不会重头开始；识别中每 0.5 秒跟随看板进度，看板快进/跳转（version 变化）时跳到同一位置。看板不可达时退回 `source.startS`。
+- 控制：`POST .../live/start`、`.../live/stop`、`.../live/reload`、`.../cycle`、`.../control`。
+- 版本：`GET /api/edge/version` 返回当前运行代码的提交号和部署时间。
+- 录像拉取：`GET /api/edge/stations/<id>/recordings` 列出录像段，`GET .../recordings/<文件名>` 下载 `.mkv` 或 `.frames.csv`。
+
+## 配置与模型生命周期
+
+- 配置分两类（详见 `config/README.md`）：
+  - `config/pushed/`：PC 端下发或维护，本机不允许手工改；要改就在 PC 改完重新下发。
+  - `config/local/.env`：本机启动和运行参数，以及相机账号（`HIK_*_USER`/`HIK_*_PASSWORD`）与 `SOP_EDGE_TOKEN`，可以人工调整，重启服务生效。systemd 用 `EnvironmentFile` 把整份文件注入环境，`settings` 解析时跳过凭据键；含密码与令牌，现场 `chmod 600` 且服务账号可读，不要提交真实凭据。
+- `.env` 每行一个 `KEY=VALUE`，键名是「分组_参数」大写（如 `SERVER_HOST`、`SERVER_PORT`、`SERVER_BOARD_URL`、`RECORDING_DIR`、`LIVE_KEYFRAME_EVERY_S`），列表用逗号分隔（如 `SERVER_AUTOSTART=station40`）；`#` 开头为注释，值可用引号包住。
+- 只写要覆盖默认值的项；全部键名、默认值和说明见 `edge/tools/settings.py` 的 `DEFAULTS` / `ENV_KEYS`。未知参数、重复键或类型不对会在启动时报错。
+- 业务判据（检查项、区域、证据等级、标准耗时等）只在 `config/pushed/published/recipes` 和 `config/pushed/vocabulary.json`，不要放到 `.env`。
+- 已发布版本 `vN.json` 只增不改；模型按 sha256 查找；engine 只能在本机或同 TensorRT 版本上使用，换设备要重新导出。
+- 模型下发前先下发引用它的绑定；Orin 本机转 engine，失败保留旧 engine，转换完成前状态为 `partial`。
+- 代码更新用 `edge/tools/push_update.py` 发布已提交代码；不要直接改 Orin 上的文件。
+
+## 运行规则与业务约定
+
+- 轮切分：第一次识别到工步动作开始；判定全部完成结束；或 120 秒无动作按未完成结束。
+- 暂停只停采样和判定，取流和预览继续；复位丢弃未结束轮且不写记录；强制跳过按人工观察注入（位置类要指定目标，次数类要填数量），内核仍会检查顺序和证据来源。
+- 工单和操作员写入轮记录，没有就留空，不编造。
+- 早于前置的操作之后有效重做，算返工，不算顺序异常；前置可能发生在未观测时段，判待复核。
+- `max_tolerated_gap_s` 留空表示任何未观测间隙都待复核，具体填多少由负责人决定。
 - 扭矩确认不是完成条件。
-- 数量按“单次观察明确完成的累计数”，多个片段／来源不相加；同一动作同一目标的重叠证据合并为一次，来源冲突转复核。
-- 工艺 v6 共 14 个检查项，全部候选级；蘸漆要求笔框“外 → 内 → 外”一次完整过程，不设停留秒数；笔尾戳罐不算蘸漆。
+- 数量按“单次观察明确完成的累计数”，多个片段不相加；同一动作同一目标的重叠证据合并为一次，来源冲突转复核。
+- 蘸漆要求笔框“外 → 内 → 外”一次完整过程，不设停留秒数；笔尾戳罐不算蘸漆。
 - 接头 A/B：靠近油位指示器的是 A；只有指示器和两个接头同帧可见才能定身份。
-- 指示器标记只认人工确认（`evidenceSources: ["manual"]`）。
-- MediaPipe 左右标签在未镜像视频上是反的，不要用左右标签做判断。
-- 轮切分：第一次识别到工步动作开始；内核判定完成时结束；或 120 秒无动作按未完成结束；不设最长时长。
-- 合规率按轮统计，任何一步失败该轮即 NG；人工复核优先；待复核单列，不进分母（统计在 PC/看板侧实现）。
-- 标准耗时字段 `standardS` 目前没有数据，不能编。
-- 控制指令语义：暂停只停采样与判定（取流、预览继续）；复位丢弃未结束轮不写记录；强制跳过按人工观察注入，位置类必须给目标、次数类必须给数量；抓拍存最近采样帧；清空缓存只清内存关键帧环。
+- 指示器标记只认人工确认；MediaPipe 左右标签在未镜像视频上是反的，不要用来判断。
+- 合规率按轮统计，任一步失败该轮即 NG；人工复核优先；待复核不进分母（统计在看板端）。
+- 标准耗时目前没有数据，不能编造。
 
-## 6. 未决问题（等总体把控人决定）
+待负责人确认的事项：11-23 草稿是否发布、`max_tolerated_gap_s` 填多少、时序机制在哪些检查项开启、接头 A/B 身份规则、是否需要条件分支或返工循环、第二条验收录像来源、相机接口选 RTSP 还是 USB3 工业相机。
 
-1. 11-23 草稿是否发布（标准顺序版 F1 31% → 79%，换序那一步会变成提示 + 未完成）。
-2. `max_tolerated_gap_s` 填多少。
-3. 批次 1 的时序机制（`exitDebounceFrames`、`voteFrames`、`holdOccludedFrames`）在哪些检查项打开；不要打开 F1 手形过滤（参考录像上误拒 6 只真手）。
-4. 15 类检测器里的“指示器工装”和 `wrench_head_indicator` 是否同一物体。
-5. 接头 A/B 身份：油箱会转动，需要按朝向或相对位置定身份。
-6. 需要条件分支或返工循环时，给一个具体例子再扩展内核。
-7. 新录像：没有第二条录像，就做不了独立验收；这是最大的卡点。
-8. 相机接口统一：RTSP 网络相机，还是 USB3 工业相机 + MVS SDK。
+## 录像
 
-## 7. 坑
+工位配置的 `recording` 段设 `enabled: true` 后，实时相机源在识别同时录像，供 PC 拉取后标注训练。默认“标准”档：10 帧/秒、宽 1224、4 Mbps、配额 20 GB、每段 300 秒；`width: null` 按相机原尺寸录。
 
-- **OpenCV 跳帧不可靠**：HEVC 录像用 `POS_MSEC` / `POS_FRAMES` 会取错帧或失败。一律从头顺序解码。
-- 原片 HEVC 浏览器放不了，平台转 VP8 WebM（一次约 12 分钟）；测试里出现 `VP80 is not supported` 是正常的。
-- 模型按 sha256 找文件，不要按路径找；`models/pt` 下的权重与绑定登记一致才会加载。
-- TensorRT engine 只能在构建它的设备与 TensorRT 版本上用；换机必须重新导出。
-- 两个 React Flow 画布同页时必须各自独立 id；浏览器自动化测试画布时先截图强制绘制。
-- 动作编号 13／14（倒酒精／蘸漆）和物体编号 13／14（罐／笔）是两套编号；模型标签 0 是背景。
+- 录像根目录由本机 `config/local/.env` 的 `RECORDING_DIR` 指定（实际写到 `<dir>/<工位>/`），留空则写到 `platform_data/stations/<工位>/recordings`；PC 下发不会覆盖这个本机路径。
+- 编码在独立线程，跟不上会丢帧计数，不阻塞取流和判定；Jetson 优先用硬件编码。
+- 每段生成 `.mkv` 和 `.frames.csv`（记录每帧墙钟时间），`segments.jsonl` 是段索引；超过配额从最旧段开始删。
+- 只在实时识别运行时录像（暂停时照录）；录像状态在 `/live` 的 `source.recording` 中。
 
-## 8. 文档
+## 数据与已知问题
 
-- 本仓库：`README.md`（目录、接口、运行）、`deploy/orin/README.md`（部署与排查）、`设计.md`（总体设计要求）。
-- PC 侧的工序定义、设计稿、调研、优化项清单不在本仓库。
+- 轮记录、复核结果、工单、操作员、模型转换记录、抓拍、关键帧都在 `platform_data/stations/<工位>/`（不入库）。
+- 模型权重和 engine 不入库；关键帧暂未自动清理。
+- 现有识别证据多为候选级，也没有“空闲”证据，实时轮多数会判待复核。
+- 尚未在真 Orin + 真海康相机上完整验证；`check_env.py` 会输出实际 JetPack 和依赖情况。
+- OpenCV 跳帧不可靠，HEVC 录像要从头顺序解码；浏览器不能直接播 HEVC 原片。
+- 模型按 sha256 找文件，不要按路径找；动作编号 13/14（倒酒精/蘸漆）和物体编号 13/14（罐/笔）是两套编号，模型标签 0 是背景。
+
+## 工作约定
+
+- 业务标签、阈值、区域、判据、合规口径和是否发布由负责人决定，不要自行编值。
+- 判定只在 `edge/judging/kernel.py`，其他模块只读内核结果。
+- 不删改原始录像和 `config/pushed/video_registry.json` 的登记。
+- 新模块配单元测试；不需要视觉的逻辑与 cv2/mediapipe/ultralytics 分开导入。
+- 行尾 LF；提交信息用中文；只做当前需求需要的变更，不擅自提交 Git。

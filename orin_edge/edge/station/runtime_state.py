@@ -11,33 +11,18 @@ LiveManager.restore 恢复，看板重连后读到的就是上次的状态。
 只记期望，不记瞬时的加载中 / 错误态——那些由运行时线程自己管理；这里也不做判定，
 只做读写。工位配置与工艺版本的持久化各自走 config/ 与 workorder.json，不混进来。
 """
-import datetime
 import json
 import threading
 
-from edge.storage import read_json
+from edge.tools.storage import now, read_json, write_json
 
 LOCK = threading.Lock()      # 同一进程多接口并发写 runtime.json 时的互斥
 FILE = 'runtime.json'
 
 
-def now():
-    """当前墙上时间，带时区的 ISO 字符串（秒精度），作为更新时间戳。"""
-    return datetime.datetime.now().astimezone().isoformat(timespec='seconds')
-
-
 def _path(store, station_id):
     """该工位 runtime.json 的完整路径；复用 CycleStore.station_dir 的越界校验。"""
     return store.station_dir(station_id) / FILE
-
-
-def _write(path, data):
-    """原子写 JSON：先写 .tmp 再替换，中途失败不会留下半个文件让读侧解析不了。"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + '.tmp')
-    with tmp.open('w', encoding='utf-8', newline='\n') as handle:
-        handle.write(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
-    tmp.replace(path)
 
 
 def desired(store, station_id):
@@ -68,7 +53,7 @@ def set_running(store, station_id, running, by='', paused=False):
         data = {'running': bool(running),
                 'paused': bool(paused) if running else False,
                 'by': str(by or ''), 'updatedAt': now()}
-        _write(_path(store, station_id), data)
+        write_json(_path(store, station_id), data)
     return data
 
 
@@ -92,5 +77,5 @@ def set_paused(store, station_id, paused):
         data = {'running': bool(current.get('running', True)),
                 'paused': bool(paused),
                 'by': current.get('by', ''), 'updatedAt': now()}
-        _write(path, data)
+        write_json(path, data)
     return data

@@ -6,13 +6,18 @@
 线程模型：每个工位四条守护线程——status 心跳、events 事件、cycles 轮记录、preview 预览；
 上报永远不在运行时线程里做，避免网络卡住拖慢取流与判定。
 """
+import logging
 import queue
 import threading
+import time
 from pathlib import Path
 from urllib.parse import quote
 
 from edge.reporting.protocol import post
-from edge.settings import SETTINGS
+from edge.tools.settings import SETTINGS
+
+log = logging.getLogger('edge.reporting.uplink')
+WARN_REPEAT_S = 60.0
 
 class StationUplink:
     """单个工位向看板上报的实现（EventHub 的 sink）。
@@ -24,16 +29,41 @@ class StationUplink:
     保证上报侧永远不反压运行时。
     """
 
-    def __init__(self, station_id, board_url, cycle_store, status_provider, token=None, poster=post, settings=None):
+    def __init__(self, station_id, board_url, cycle_store, status_provider, token=None, poster=post, settings=None,
+                 clock=time.monotonic, warn_repeat_s=WARN_REPEAT_S, on_board_reply=None):
         self.station_id = station_id
         self.board_url, self.cycle_store, self.status_provider = board_url.rstrip('/'), cycle_store, status_provider
         self.token, self.poster = token, poster
+        self.on_board_reply = on_board_reply
         self.tuning = (settings or SETTINGS)['uplink']
+        self.clock, self.warn_repeat_s = clock, warn_repeat_s
+        self._log_lock, self._failures = threading.Lock(), {}
         self.events, self.cycles = queue.Queue(maxsize=self.tuning['eventQueueSize']), queue.Queue()
         self.stop_event = threading.Event()
         self.jpeg_cond = threading.Condition()
         self.latest_jpeg, self.jpeg_seq = None, 0
         self.threads = []
+
+    def _log_error(self, channel, error):
+        """上报失败记 warning：首次、原因变化或超过限频间隔才写，避免后台重试刷屏。"""
+        now = self.clock()
+        text = str(error)
+        with self._log_lock:
+            prev = self._failures.get(channel)
+            count = (prev['count'] + 1) if prev else 1
+            should_log = prev is None or text != prev['error'] or (now - prev['last_warn'] >= self.warn_repeat_s)
+            last_warn = now if should_log else prev['last_warn']
+            self._failures[channel] = {'count': count, 'last_warn': last_warn, 'error': text}
+        if should_log:
+            log.warning('工位 %s 看板上报(%s)失败（连续 %d 次）：%s', self.station_id, channel, count, text)
+
+    def _log_ok(self, channel):
+        """此前处于失败状态时，恢复成功记一条 info。"""
+        with self._log_lock:
+            prev = self._failures.pop(channel, None)
+        if prev is not None:
+            log.info('工位 %s 看板上报(%s)恢复正常（此前连续失败 %d 次）',
+                     self.station_id, channel, prev['count'])
 
     def _url(self, suffix):
         """拼看板接口地址；工位标识做 URL 转义，防止奇怪的 id 破坏路径。"""
@@ -68,6 +98,15 @@ class StationUplink:
         return self.poster(self._url('status'), token=self.token, payload=self.status_provider(),
                            timeout=self.tuning['statusTimeoutS'])
 
+    def _apply_status_reply(self, reply):
+        """读取看板在状态心跳响应里带回的显示偏好（画面旋转角度），转给运行时。"""
+        if self.on_board_reply is None or not isinstance(reply, dict):
+            return
+        display = reply.get('display')
+        rotation = display.get('rotation') if isinstance(display, dict) else None
+        if type(rotation) is int and rotation in (0, 90, 180, 270):
+            self.on_board_reply(rotation)
+
     def send_event(self, event):
         """发一条实时事件，工位字段由这里补上，事件本身不变。"""
         return self.poster(self._url('events'), token=self.token,
@@ -101,7 +140,7 @@ class StationUplink:
                         timeout=self.tuning['keyframeTimeoutS'])
         self.send_event(event)
 
-    def _retry(self, action):
+    def _retry(self, action, channel='events'):
         """反复重试一个上报动作直到成功或收到停止信号；每次失败按 retryS 退避。
 
         只捕 ValueError / KeyError / OSError：前者是 protocol.post 统一包装出的传输与接口错误，
@@ -110,8 +149,10 @@ class StationUplink:
         while not self.stop_event.is_set():
             try:
                 action()
+                self._log_ok(channel)
                 return
-            except (ValueError, KeyError, OSError):
+            except (ValueError, KeyError, OSError) as exc:
+                self._log_error(channel, exc)
                 self.stop_event.wait(self.tuning['retryS'])
 
     def _event_loop(self):
@@ -121,7 +162,7 @@ class StationUplink:
                 event = self.events.get(timeout=self.tuning['idleWaitS'])
             except queue.Empty:
                 continue
-            self._retry(lambda: self.send_event(event))
+            self._retry(lambda: self.send_event(event), channel='events')
 
     def _status_loop(self):
         """心跳线程：独立发送；单个事件或轮次持续失败时，看板仍能区分在线与断连。
@@ -130,9 +171,11 @@ class StationUplink:
         """
         while not self.stop_event.is_set():
             try:
-                self.send_status()
-            except (ValueError, KeyError, OSError):
-                pass
+                reply = self.send_status()
+                self._apply_status_reply(reply)
+                self._log_ok('status')
+            except (ValueError, KeyError, OSError) as exc:
+                self._log_error('status', exc)
             self.stop_event.wait(self.tuning['heartbeatS'])
 
     def _cycle_loop(self):
@@ -142,7 +185,7 @@ class StationUplink:
                 event = self.cycles.get(timeout=self.tuning['idleWaitS'])
             except queue.Empty:
                 continue
-            self._retry(lambda: self.send_cycle(event))
+            self._retry(lambda: self.send_cycle(event), channel='cycles')
 
     def _preview_loop(self):
         """预览线程：只发最新一帧，序号没变就等；发失败就等一会儿直接换下一帧，不补发旧画面。"""
@@ -158,7 +201,9 @@ class StationUplink:
                 seq, data = self.jpeg_seq, self.latest_jpeg
             try:
                 self.send_preview(data)
-            except (ValueError, KeyError, OSError):
+                self._log_ok('preview')
+            except (ValueError, KeyError, OSError) as exc:
+                self._log_error('preview', exc)
                 self.stop_event.wait(self.tuning['idleWaitS'])
 
     def start(self):
@@ -195,15 +240,16 @@ class EdgeUplink:
         self.settings = settings or SETTINGS
         self.stations = {}
 
-    def attach(self, station_id, hub, status_provider):
+    def attach(self, station_id, hub, status_provider, on_board_reply=None):
         """给一个工位挂上报：首次挂载时造 StationUplink 并注册为 hub 的 sink，重复挂返回原对象。
 
-        参数：station_id 工位；hub 该工位的事件总线；status_provider 无参状态函数。
+        参数：station_id 工位；hub 该工位的事件总线；status_provider 无参状态函数；
+        on_board_reply 可选回调，收到看板心跳响应里的显示偏好时调用。
         返回：该工位的 StationUplink（此时线程尚未启动，需要 start()）。
         """
         if station_id not in self.stations:
             uplink = StationUplink(station_id, self.board_url, self.cycle_store, status_provider,
-                                   self.token, self.poster, settings=self.settings)
+                                   self.token, self.poster, settings=self.settings, on_board_reply=on_board_reply)
             self.stations[station_id] = uplink
             hub.add_sink(uplink)
         return self.stations[station_id]

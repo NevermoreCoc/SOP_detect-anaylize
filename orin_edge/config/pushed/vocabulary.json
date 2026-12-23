@@ -1,0 +1,204 @@
+{
+  "schemaVersion": "sop.vocabulary.v1",
+  "version": 1,
+  "_comments": {
+    "用途": "共用词表：动作库（atoms、subjects）与识别原语（recognition）。运行时只做校验与取值，实现见 edge/judging/kernel.py 与 edge/recognition/。",
+    "atoms": "动作库：场景无关的动作语义。工艺检查项用 atom 字段引用这里的键；只能追加，不改已有动作的含义。atoms.<动作>.name 展示名；description 语义说明；defaultSubject 新建实例时的初始对象类型；defaultMode 完成方式（coverage 位置覆盖 / count 次数）；unit 计量单位。subjects 是可选对象类型清单，供表单与校验使用。这里不含工步编号、产品名称或模型类别编号；检测器类别到这些对象的映射只写在工位绑定里。",
+    "recognition": "识别原语：frame 逐帧三值条件（成立／不成立／未知）及参数说明；defaults 工艺或绑定没写时的默认识别参数；check 检查项层面的时序与完成语义；recipe 工艺级识别设置（standardSequence）；groups 互斥组裁决策略；objectInstances 对象实例数；identityRules 多实例身份规则。对象名一律是工艺里声明的逻辑对象，检测器类名只出现在工位绑定。"
+  },
+  "atoms": {
+    "inspect.orbit": {
+      "name": "环绕检查",
+      "description": "独立确认的环绕次数；连续帧不能当多圈。",
+      "defaultSubject": "hand",
+      "defaultMode": "count",
+      "unit": "圈"
+    },
+    "assemble.install": {
+      "name": "安装",
+      "description": "把指定零件安装到绑定位置。",
+      "defaultSubject": "part",
+      "defaultMode": "coverage",
+      "unit": "处"
+    },
+    "fastener.tighten": {
+      "name": "紧固",
+      "description": "在指定紧固位置执行操作；实际扭矩需要另行确认。",
+      "defaultSubject": "fastener",
+      "defaultMode": "coverage",
+      "unit": "处"
+    },
+    "material.dispense": {
+      "name": "倾倒／润湿",
+      "description": "材料到达绑定的接收对象。",
+      "defaultSubject": "alcohol",
+      "defaultMode": "coverage",
+      "unit": "处"
+    },
+    "surface.wipe": {
+      "name": "擦拭清洁",
+      "description": "对绑定表面执行擦拭。",
+      "defaultSubject": "cleaning_pad",
+      "defaultMode": "coverage",
+      "unit": "处"
+    },
+    "surface.air_clean": {
+      "name": "气枪清洁",
+      "description": "对绑定位置执行气枪清洁。",
+      "defaultSubject": "air_gun",
+      "defaultMode": "coverage",
+      "unit": "处"
+    },
+    "tool.dip": {
+      "name": "蘸取材料",
+      "description": "确认工具进入、离开容器的一次完整过程。",
+      "defaultSubject": "paint_pen",
+      "defaultMode": "count",
+      "unit": "次"
+    },
+    "surface.mark": {
+      "name": "作标记",
+      "description": "确认工具在绑定位置作标记；同处重做不补齐其他位置。",
+      "defaultSubject": "marker",
+      "defaultMode": "coverage",
+      "unit": "处"
+    }
+  },
+  "subjects": {
+    "hand": "手",
+    "part": "零件",
+    "coupling_assembly": "接头组件",
+    "nut": "螺母",
+    "indicator": "油位指示器",
+    "fastener": "紧固件",
+    "alcohol": "酒精",
+    "cleaning_pad": "百洁布",
+    "air_gun": "气枪",
+    "seal": "密封圈",
+    "paint_pen": "油漆笔",
+    "marker": "标记工具",
+    "cover": "端盖"
+  },
+  "recognition": {
+    "frame": {
+      "held": {
+        "name": "手拿着",
+        "description": "手的握持点（拇指尖与食指尖中点）落在物体框内或附近。逐帧没有手或没有该物体时为未知。",
+        "params": {
+          "anyOf": {"type": "objects", "description": "拿着其中任一即成立；这些物体都没检测到为未知"},
+          "allOf": {"type": "objects", "description": "逐个须被拿着；任一没检测到为未知、任一没拿着为不成立"},
+          "minCurl": {"type": "number", "min": 0, "max": 1, "optional": true,
+                      "description": "握紧程度下限（0 张开～1 握拳，MacTian/AI-SOP 的手指弯曲度）：只有手指弯到这个程度的手才算拿着；不填不看握紧程度。参考录像上手的弯曲度中位约 0.01、九成在 0.27 以下"}
+        },
+        "oneOf": [["anyOf"], ["allOf"]],
+        "needs": ["hands"]
+      },
+      "notHeld": {
+        "name": "手没拿着",
+        "description": "所列物体都没有被拿着；没检测到该物体视为没拿着。",
+        "params": {"objects": {"type": "objects"}},
+        "needs": ["hands"]
+      },
+      "contact": {
+        "name": "碰到",
+        "description": "from 的框（或笔头点）与 to 中任一物体的框相交。",
+        "params": {
+          "from": {"type": "objects"},
+          "to": {"type": "objects"},
+          "point": {"type": "enum", "values": ["box", "tip"], "default": "box",
+                    "description": "box：用 from 的检测框；tip：用 from 的关键点模型给出的笔头点"},
+          "absentTarget": {"type": "enum", "values": ["unknown", "notTouching"], "default": "unknown",
+                           "description": "to 一个都没检测到时：unknown 为未知；notTouching 为不成立（沿用工步6标记框架）"}
+        }
+      },
+      "inRegion": {
+        "name": "进入区域",
+        "description": "subject 的框或笔头点进入另一物体框的某一部分。",
+        "params": {
+          "subject": {"type": "object"},
+          "point": {"type": "enum", "values": ["box", "hiddenTip"], "default": "box",
+                    "description": "box：检测框相交；hiddenTip：关键点模型判笔头被遮挡且点落在区域内（没入）"},
+          "region": {"type": "region", "description": "{of: 物体, part: box|upperHalf, rimMargin: 0～0.5}；rimMargin 为区域上沿向上放宽的比例（按物体框高）"}
+        }
+      },
+      "pickedUp": {
+        "name": "刚拿起",
+        "description": "现在拿着，且最近 withinFrames 帧内看到过它没被拿着：拿起的那一刻（之后约 withinFrames 帧内成立）。依据“有→无、无→有”的状态变化（Wang 等，IJAMT 2026）。",
+        "params": {
+          "objects": {"type": "objects", "description": "拿起其中任一"},
+          "withinFrames": {"type": "int", "min": 1, "max": 100, "default": 10, "description": "往回看多少帧"}
+        },
+        "needs": ["hands"]
+      },
+      "putDown": {
+        "name": "刚放下",
+        "description": "现在看得到它且没被拿着，且最近 withinFrames 帧内它被拿着：放下的那一刻。",
+        "params": {
+          "objects": {"type": "objects"},
+          "withinFrames": {"type": "int", "min": 1, "max": 100, "default": 10}
+        },
+        "needs": ["hands"]
+      },
+      "handMotion": {
+        "name": "手在物体旁动",
+        "description": "最近 withinFrames 帧里，物体旁的手相对物体在动（擦拭、拧）。位置按物体框中心和对角线换算，物体自己转动不算。少于一半的帧同时看到物体和旁边的手时为未知。",
+        "params": {
+          "near": {"type": "objects", "description": "以其中最先检测到的物体为参照"},
+          "withinFrames": {"type": "int", "min": 1, "max": 100, "default": 10},
+          "minSpeed": {"type": "number", "min": 0, "max": 1, "default": 0.02, "description": "平均每帧移动至少多少个物体对角线"},
+          "minBackAndForth": {"type": "number", "min": 1, "max": 20, "optional": true, "description": "路径长度÷首尾直线距离的下限：1 为单向一划，越大越像来回擦；不填不看"},
+          "reach": {"type": "number", "min": 0, "max": 3, "default": 0.5, "description": "手离物体框不超过多少个对角线算在物体旁"}
+        },
+        "needs": ["hands"]
+      },
+      "seen": {
+        "name": "看得到",
+        "description": "所列物体任一被检测到。没检测到就是不成立，从不为未知；配合较长的去抖帧数表示“出现并稳定可见”，如装好后的带螺母接头。",
+        "params": {"objects": {"type": "objects", "description": "看到其中任一"}}
+      },
+      "notSeen": {
+        "name": "看不到",
+        "description": "所列物体都没被检测到。配合较长的去抖帧数和“结果出现时算完成”，表示零件离开台面后一直没再出现，如 O 型圈装上后。被长时间挡住也会成立，去抖帧数要比常见的遮挡时长更长。",
+        "params": {"objects": {"type": "objects"}}
+      }
+    },
+    "defaults": {
+      "handPoseFilter": {"type": "bool", "default": false,
+                         "description": "丢弃形状不像手的手部检测（VisionInspectionSystem 的人脸误检过滤）。参考录像上 2840 次手部检测有 6 次被判为不像手，抽查都是真手（握拳、手背），没有一次是人脸，所以默认不开"}
+    },
+    "check": {
+      "debounceFrames": {"type": "int", "min": 1, "description": "进入、离开都要连续这么多帧；默认取工位绑定 recognitionDefaults"},
+      "maxUnknownFrames": {"type": "int|null", "min": 0, "default": null, "description": "连续未知超过这么多帧就在最后确认处结束本段"},
+      "exitDebounceFrames": {"type": "int|null", "min": 1, "default": null, "description": "离开要连续这么多帧不成立；不填则与 debounceFrames 相同。可在 recognitionDefaults 设默认值"},
+      "voteFrames": {"type": "int|null", "min": 3, "odd": true, "default": null, "description": "按最近这么多帧中看得清的帧多数表决，再去抖；只用过去的帧，起止会晚约半个窗口。不填为不投票"},
+      "holdOccludedFrames": {"type": "int|null", "min": 0, "default": null, "description": "未知但有手正处在该物体上次出现处（判为被挡）时，沿用上一次的判断，最多这么多帧；什么都没看到仍为未知。不填为不保持"},
+      "claimsCompletion": {"type": "bool", "default": true, "description": "完整进出的一段报告完成；false 只作出现提示（如标记框架）"},
+      "countUnits": {"type": "bool", "default": false, "description": "每段完整操作累计计数（第几次）"},
+      "completionAt": {"type": "enum", "values": ["end", "start"], "default": "end",
+                       "description": "end：一段结束（离开）时算完成；start：一段开始时算完成，用于装好后一直保持的结果（零件装在油箱上），不需要看到离开"},
+      "mergeGapS": {"type": "number|null", "min": 0, "max": 60, "default": null, "description": "同一检查项相邻两段间隔不超过这么多秒就合并为一段；不填不合并"},
+      "minRunS": {"type": "number|null", "min": 0, "max": 60, "default": null, "description": "（合并后）短于这么多秒的段丢弃，不报告；不填不限"},
+      "exclusiveGroup": {"type": "string|null", "default": null, "description": "同组检查项同一帧最多成立一个；冲突处理见工艺 recognitionGroups"},
+      "target": {"type": "enum", "values": ["role", "contact"], "default": "role",
+                 "description": "role：只知是检查项目标角色之一；contact：由被碰到的物体经工位绑定身份规则解析具体目标"},
+      "evidenceLevel": {"type": "enum", "values": ["candidate", "accepted"], "default": "candidate",
+                        "description": "accepted 必须附验收记录 acceptance.fingerprint，与当前识别配置和模型指纹一致"}
+    },
+    "recipe": {
+      "standardSequence": {"type": "object|null", "default": null,
+                           "description": "{checks: [检查项, …]}：工艺的标准完成顺序，可重复（如蘸漆—标记三轮）。设了以后，序列中检查项的识别结果按这个顺序做全局对齐（sequence_alignment.py），对不上的不送判定，只作提示；不在序列中的检查项不受影响。不设则不对齐"}
+    },
+    "groups": {
+      "onConflict": {"type": "enum", "values": ["largestContact", "unknown"],
+                     "description": "largestContact：接触面积最大者成立，其余不成立；unknown：同时成立时全部记为未知"}
+    },
+    "objectInstances": {
+      "single": "工位上只有一个：取置信度最高的一个框",
+      "multiple": "工位上有多个：使用全部检测框"
+    },
+    "identityRules": {
+      "single": "该物体只对应一个物理目标",
+      "nearer_to": "同帧两个该物体框与参照物都可见时，离参照物近的为 nearer，另一个为 farther；否则未知"
+    }
+  }
+}

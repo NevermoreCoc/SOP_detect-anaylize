@@ -45,7 +45,8 @@ class DeliverTests(unittest.TestCase):
 
     def test_push_sends_the_published_pair(self):
         from unittest.mock import patch
-        with patch('app.station.deploy.post', new=self.poster):
+        with patch('app.station.deploy.post', new=self.poster), \
+                patch('app.station.connections.upload_edge_video', return_value={'exists': True}):
             refused = self.client.post(f'/api/stations/{STATION}/push', json={'by': ''})
             self.assertEqual(refused.status_code, 400)
             done = self.client.post(f'/api/stations/{STATION}/push', json={'by': '工艺B', 'note': '换型'})
@@ -70,7 +71,8 @@ class DeliverTests(unittest.TestCase):
         from unittest.mock import patch
         target = {'recipe': {'id': 'oil-tank', 'version': 5},
                   'binding': {'id': 'oil-tank-station40-reference', 'version': 3}}
-        with patch('app.station.deploy.post', new=self.poster):
+        with patch('app.station.deploy.post', new=self.poster), \
+                patch('app.station.connections.upload_edge_video', return_value={'exists': True}):
             done = self.client.post(f'/api/stations/{STATION}/push',
                                     json={'by': '工艺B', 'note': '看板指定版本', 'target': target})
         self.assertEqual(done.status_code, 200, done.text)
@@ -83,20 +85,50 @@ class DeliverTests(unittest.TestCase):
         from unittest.mock import patch
         original = stations.load(STATION, self.configs)['deploy']
         target = {'recipe': {'id': 'oil-tank', 'version': 5}, 'binding': original['binding']}
-        with patch('app.station.deploy.post', side_effect=ValueError('Orin 不可达')):
+        with patch('app.station.deploy.post', side_effect=ValueError('Orin 不可达')), \
+                patch('app.station.connections.upload_edge_video', return_value={'exists': True}):
             response = self.client.post(f'/api/stations/{STATION}/push', json={'by': '工艺B', 'target': target})
         self.assertEqual(response.status_code, 400)
         self.assertEqual(stations.load(STATION, self.configs)['deploy'], original)
 
+    def test_edge_failure_still_syncs_board_and_video(self):
+        from unittest.mock import patch
+        self.client.put('/api/settings/board', json={'url': 'http://127.0.0.1:8766'})
+        def poster(url, **kwargs):
+            if '/api/edge/' in url:
+                raise ValueError('Orin 不可达')
+            self.sent.append((url, kwargs))
+            return {'written': []}
+        with patch('app.station.deploy.post', new=poster), \
+                patch('app.station.connections.protocol.post', new=poster), \
+                patch('app.station.connections.upload_edge_video', return_value={'exists': True}), \
+                patch('app.station.connections.upload_video', return_value={'sha': 'x', 'exists': True}) as upload:
+            response = self.client.post(f'/api/stations/{STATION}/push', json={'by': '工艺B'})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('已同步看板', response.json()['error'])
+        self.assertTrue(any('/api/board/stations/' in url for url, _ in self.sent))
+        upload.assert_called_once()
+
     def test_push_needs_a_configured_orin(self):
         from unittest.mock import patch
-        with patch('app.station.deploy.post', new=self.poster):
+        with patch('app.station.deploy.post', new=self.poster), \
+                patch('app.station.connections.upload_edge_video', return_value={'exists': True}):
             response = self.client.post(f'/api/stations/{STATION}/push', json={'by': '工艺B'})
             self.assertEqual(response.status_code, 200)
             unknown = self.client.post('/api/stations/nope/push', json={'by': '工艺B'})
         self.assertEqual(unknown.status_code, 400)
         self.assertIn('没有配置 Orin 地址', unknown.json()['error'])
         self.assertEqual(len(self.sent), 1)
+
+
+class BoardPayloadTests(unittest.TestCase):
+    def test_file_source_carries_pc_local_video_path(self):
+        from app.station import deploy
+        body = {'station': {'source': {'kind': 'file',
+                                       'video': 'c588fdcebca03d91538302f7eb562f3dfeebe79c038c047a239cb80eea1b675a'}}}
+        enriched = deploy.board_payload(body)
+        self.assertTrue(enriched['station']['source']['videoPath'].endswith('40工位油箱组件.mp4'))
+        self.assertNotIn('videoPath', body['station']['source'])
 
 
 if __name__ == '__main__':

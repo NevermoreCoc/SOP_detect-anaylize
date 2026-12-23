@@ -12,7 +12,8 @@ const remember = {get(k) { try { return localStorage.getItem(k) || ''; } catch {
 
 const S = {stations: [], models: [], videos: [], selected: null, busy: null, messages: {}, form: {}, probe: {},
   conversion: {}, live: {}, sourceOpen: false, report: null, exceptions: [], reportOpen: false, board: null,
-  recording: {presets: [], default: 'standard'}};
+  videoBusy: {}, recording: {presets: [], default: 'standard'}};
+const VIDEO_ACCEPT = '.mp4,.mkv,.avi,.mov,.m4v,.ts,.flv,.webm,.mpg,.mpeg,.wmv,video/*';
 
 async function api(path, body, method) {
   const verb = method || (body === undefined ? 'GET' : 'POST');
@@ -68,6 +69,7 @@ function build() {
     if (act === 'testEdge') testEdge(station);
     if (act === 'clearEdge') clearEdge(station);
     if (act === 'saveSource') saveSource(station);
+    if (act === 'linkVideo') linkVideo(station);
     if (act === 'saveRecording') saveRecording(station);
     if (act === 'push') push(station);
     if (act === 'workorder') workorder(station);
@@ -86,8 +88,13 @@ function build() {
   // 切换“相机/录像”要换字段，重新渲染时记住已填内容与折叠状态。
   page.onchange = e => {
     const holder = e.target.closest('[data-station]');
+    if (!holder) return;
+    if (e.target.dataset.videoFile !== undefined) {
+      importVideo(holder.dataset.station, e.target.files?.[0]);
+      return;
+    }
     const key = e.target.dataset.field;
-    if (!holder || !['src.kind', 'rec.choice'].includes(key)) return;
+    if (!['src.kind', 'rec.choice'].includes(key)) return;
     (S.form[holder.dataset.station] ??= {})[key] = e.target.value;
     if (key === 'rec.choice') S.recordingOpen = true;   // 换档位要重画，别把卡片收起来
     render();
@@ -237,9 +244,18 @@ function sourceFields(station) {
   const form = S.form[station.id] || {};
   const pick = (key, fallback) => form[key] ?? source[key.replace('src.', '')] ?? fallback ?? '';
   if (pick('src.kind', 'rtsp') === 'file') {
-    return `<label>录像<select data-field="src.video">${S.videos.map(v =>
-      `<option value="${esc(v.sha256)}" ${v.sha256 === pick('src.video') ? 'selected' : ''}>${esc(videoName(v))} · ${esc(v.source || '')}</option>`).join('')
-      || '<option value="">视频库里还没有录像</option>'}</select></label>`;
+    const busy = Boolean(S.videoBusy[station.id]);
+    const current = pick('src.video');
+    const missing = current && !S.videos.some(v => v.sha256 === current)
+      ? `<option value="${esc(current)}" selected>当前录像 ${esc(String(current).slice(0, 8))}</option>` : '';
+    return `<label>录像<select data-field="src.video">${missing}${S.videos.map(v =>
+      `<option value="${esc(v.sha256)}" ${v.sha256 === current ? 'selected' : ''}>${esc(videoName(v))} · ${esc(v.source || '')}</option>`).join('')
+      || '<option value="">视频库里还没有录像</option>'}</select></label>
+      <label>选择本机录像<input type="file" data-video-file="1" accept="${VIDEO_ACCEPT}" ${busy ? 'disabled' : ''}></label>
+      <label>或填本机路径<input data-field="src.path" value="${esc(form['src.path'] ?? '')}"
+        placeholder="例如 D:\\录像\\测试.mkv" autocomplete="off"></label>
+      <button data-act="linkVideo" data-station="${esc(station.id)}" ${busy ? 'disabled' : ''}>${busy ? '登记中…' : '登记路径'}</button>
+      <p class="muted">支持 mp4 / mkv / avi / mov 等格式；切换不同录像后点“保存相机源”会自动下发，看板回放切到对应视频。</p>`;
   }
   if (pick('src.kind', 'rtsp') === 'usb') {
     return `<label>设备<input data-field="src.device" value="${esc(pick('src.device'))}"
@@ -371,7 +387,8 @@ function detail(station) {
         <button data-act="saveSource" data-station="${esc(station.id)}" ${busy ? 'disabled' : ''}>保存相机源</button>
       </div>
       <p class="muted">密码不写进配置：用凭据前缀读环境变量 <code>前缀_USER</code>／<code>前缀_PASSWORD</code>，
-        或写 platform_data/stations/${esc(station.id)}/secrets.json。已存在的 Orin 工位保留自己的视频源，这里只在它首次按模板创建时生效。
+        或写 platform_data/stations/${esc(station.id)}/secrets.json。保存并下发换型后，相机源会同步到看板与 Orin；
+        切换不同离线录像后重新下发，看板回放与 Orin 识别都会切到对应的视频。
         MVS 工业相机填相机序列号（Orin 上 <code>probe_stream.py</code> 或 MVS 客户端可查，留空表示单机自动选择）；UVC 相机填 Orin 上的序号或设备节点（<code>v4l2-ctl --list-devices</code> 可查）。这里的相机源会随下发合并进 Orin 的本地工位配置，取值与 Orin 的校验一致。</p>
     </details>
 
@@ -508,6 +525,57 @@ async function clearEdge(stationId) {
   });
 }
 
+function operator() {
+  return ($('push-by')?.value || '').trim() || 'PC';
+}
+
+async function importVideo(stationId, file) {
+  if (!file) return;
+  S.videoBusy[stationId] = true;
+  S.messages[stationId] = `正在上传录像 ${file.name}…`;
+  render();
+  try {
+    const query = `filename=${encodeURIComponent(file.name)}&by=${encodeURIComponent(operator())}`;
+    const response = await fetch(`/api/stations/${encodeURIComponent(stationId)}/videos/import?${query}`, {
+      method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: file});
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || data.detail || response.statusText);
+    (S.form[stationId] ??= {})['src.kind'] = 'file';
+    S.form[stationId]['src.video'] = data.video.sha256;
+    await refresh();
+    S.messages[stationId] = `已登记并选中录像：${videoName(data.video)}，点击“保存相机源”即可同步到看板`;
+  } catch (error) {
+    S.messages[stationId] = `录像上传失败：${error.message}`;
+  } finally {
+    delete S.videoBusy[stationId];
+    render();
+  }
+}
+
+async function linkVideo(stationId) {
+  const path = (field(stationId, 'src.path') || '').trim();
+  if (!path) {
+    S.messages[stationId] = '请先填写本机录像路径，例如 D:\\录像\\测试.mkv';
+    render();
+    return;
+  }
+  S.videoBusy[stationId] = true;
+  S.messages[stationId] = '正在登记本机录像…';
+  render();
+  try {
+    const data = await api(`/api/stations/${encodeURIComponent(stationId)}/videos/link`, {path, by: operator()});
+    (S.form[stationId] ??= {})['src.kind'] = 'file';
+    S.form[stationId]['src.video'] = data.video.sha256;
+    await refresh();
+    S.messages[stationId] = `已登记并选中录像：${videoName(data.video)}，点击“保存相机源”即可同步到看板`;
+  } catch (error) {
+    S.messages[stationId] = `录像登记失败：${error.message}`;
+  } finally {
+    delete S.videoBusy[stationId];
+    render();
+  }
+}
+
 async function saveSource(stationId) {
   const kind = field(stationId, 'src.kind') || 'rtsp';
   const source = {kind};
@@ -554,11 +622,25 @@ async function saveSource(stationId) {
     }
     if (!source.url) { S.messages[stationId] = '请填写 RTSP 地址，例如 rtsp://{user}:{password}@192.168.1.20:554/…'; render(); return; }
   }
+  const station = S.stations.find(s => s.id === stationId);
+  const by = ($('push-by')?.value || '').trim();
   await act(stationId, async () => {
     const result = await api(`/api/stations/${stationId}/source`, source, 'PUT');
     S.form[stationId] = {...S.form[stationId], 'src.kind': result.source.kind};
     await refresh();
-    return result.errors?.length ? `相机源已保存，但工位仍有配置问题：${result.errors.join('；')}` : '相机源已保存';
+    const savedNote = result.errors?.length ? `相机源已保存，但工位仍有配置问题：${result.errors.join('；')}` : '相机源已保存';
+    if (kind !== 'file') return `${savedNote}，点“下发换型”后同步到看板与 Orin`;
+    if (!station?.edge) return `${savedNote}；未配置 Orin 地址，无法自动下发到看板`;
+    if (!by) return `${savedNote}；请填写操作人后点“下发换型”同步到看板与 Orin`;
+    try {
+      const pushed = await api(`/api/stations/${stationId}/push`, {by, note: $('push-note').value.trim()});
+      await refresh();
+      const board = pushed.boardError ? `看板未下发：${pushed.boardError}` : pushed.board ? '已同步看板' : '未配置看板地址';
+      return `${savedNote}并已下发：${board}`;
+    } catch (error) {
+      await refresh();
+      return `${savedNote}；下发未完成：${error.message}`;
+    }
   });
 }
 

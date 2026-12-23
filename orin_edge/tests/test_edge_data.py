@@ -2,7 +2,7 @@
 
 这里的判定来自内核对 tests.fixtures 合成事件流的判断，不代表识别精度；
 复核与合规统计属于 PC／看板侧，不在本仓库。
-依赖 config/published 下已发布的工艺与绑定，以及仓库里的工位配置（测试里用临时副本）。
+依赖 config/pushed/published 下已发布的工艺与绑定，以及仓库里的工位配置（测试里用临时副本）。
 边界：只覆盖 Orin 侧读写与接口，不做看板页面与统计。
 """
 import copy
@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import edge.core.config
+import edge.tools.config
 from edge.records import cycles
 from edge.station import stations
 from edge.records.cycles import CycleStore
@@ -26,7 +26,7 @@ def published():
     """取参考工位当前上线的工艺、绑定与动作库。"""
     station = stations.load(STATION)
     recipe, binding = stations.published(station)
-    return station, recipe, binding, edge.core.config.load_library()['atoms']
+    return station, recipe, binding, edge.tools.config.load_library()['atoms']
 
 
 def judged(case='normal'):
@@ -147,7 +147,7 @@ class CycleRecordTest(unittest.TestCase):
 
     def test_standard_durations_are_validated_and_carried(self):
         """验证标准耗时为负时校验报错，改成正数后随轮记录带出。"""
-        from edge.core.kernel import recipe_errors
+        from edge.judging.kernel import recipe_errors
         station, recipe, binding, atoms = published()
         recipe = copy.deepcopy(recipe)
         check = recipe['cards'][0]['checks'][0]
@@ -199,19 +199,19 @@ class EdgeApiTest(unittest.TestCase):
     def setUp(self):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from edge.api import edge_router
+        from edge.tools.api import edge_router
         self.tmp = Path(tempfile.mkdtemp())
         self.configs = self.tmp / 'configs'
-        root = edge.core.config.CONFIG_ROOT
-        shutil.copytree(root / 'stations', self.configs / 'stations')
-        shutil.copytree(root / 'published' / 'recipes' / 'oil-tank',
-                        self.configs / 'published' / 'recipes' / 'oil-tank')
-        shutil.copytree(root / 'published' / 'bindings' / 'oil-tank-station40-reference',
-                        self.configs / 'published' / 'bindings' / 'oil-tank-station40-reference')
+        root = edge.tools.config.CONFIG_ROOT
+        shutil.copytree(root / 'pushed' / 'stations', self.configs / 'pushed' / 'stations')
+        shutil.copytree(root / 'pushed' / 'published' / 'recipes' / 'oil-tank',
+                        self.configs / 'pushed' / 'published' / 'recipes' / 'oil-tank')
+        shutil.copytree(root / 'pushed' / 'published' / 'bindings' / 'oil-tank-station40-reference',
+                        self.configs / 'pushed' / 'published' / 'bindings' / 'oil-tank-station40-reference')
         # 下发用例要切到“另一个已发布版本”：仓库只保留在用版本，这里在沙箱里复制当前工艺造下一版
-        recipe = edge.core.config.load('recipes', 'oil-tank', None, self.configs)
+        recipe = edge.tools.config.load('recipes', 'oil-tank', None, self.configs)
         self.next_version = recipe['version'] + 1
-        (self.configs / 'published' / 'recipes' / 'oil-tank' / f'v{self.next_version}.json').write_text(
+        (self.configs / 'pushed' / 'published' / 'recipes' / 'oil-tank' / f'v{self.next_version}.json').write_text(
             json.dumps({**copy.deepcopy(recipe), 'version': self.next_version}, ensure_ascii=False), encoding='utf-8')
         self.store = CycleStore(self.tmp / 'stations')
         app = FastAPI()
@@ -273,11 +273,12 @@ class ReceiveConfigTest(unittest.TestCase):
         from fastapi import FastAPI
         from fastapi.responses import JSONResponse
         from fastapi.testclient import TestClient
-        from edge.api import edge_router
+        from edge.tools.api import edge_router
         self.tmp = Path(tempfile.mkdtemp())
         self.configs = self.tmp / 'configs'
-        shutil.copytree(edge.core.config.CONFIG_ROOT / 'stations', self.configs / 'stations')
-        shutil.copytree(edge.core.config.CONFIG_ROOT / 'published', self.configs / 'published')
+        shutil.copytree(edge.tools.config.CONFIG_ROOT / 'pushed' / 'stations', self.configs / 'pushed' / 'stations')
+        shutil.copytree(edge.tools.config.CONFIG_ROOT / 'pushed' / 'published',
+                        self.configs / 'pushed' / 'published')
         self.store = CycleStore(self.tmp / 'stations')
         app = FastAPI()
 
@@ -298,8 +299,8 @@ class ReceiveConfigTest(unittest.TestCase):
 
     def next_pair(self):
         """一个合法的换型：下一版工艺配当前绑定。"""
-        recipe = edge.core.config.load('recipes', 'oil-tank', None, self.configs)
-        binding = edge.core.config.load('bindings', 'oil-tank-station40-reference', None, self.configs)
+        recipe = edge.tools.config.load('recipes', 'oil-tank', None, self.configs)
+        binding = edge.tools.config.load('bindings', 'oil-tank-station40-reference', None, self.configs)
         changed = copy.deepcopy(recipe)
         changed['version'] = recipe['version'] + 1
         changed['title'] = recipe['title'] + '（换型）'
@@ -316,7 +317,7 @@ class ReceiveConfigTest(unittest.TestCase):
         self.assertEqual(view['deploy']['recipe']['version'], recipe['version'])
         self.assertEqual(view['lastDeployment']['kind'], 'receive')
         self.assertEqual([w['written'] for w in view['written']], [True, False])
-        self.assertTrue(edge.core.config.path_of('recipes', 'oil-tank', recipe['version'], self.configs).exists())
+        self.assertTrue(edge.tools.config.path_of('recipes', 'oil-tank', recipe['version'], self.configs).exists())
         again = self.client.post(self.url, json={'recipe': recipe, 'binding': binding, 'by': '工艺C'}).json()
         self.assertEqual([w['written'] for w in again['written']], [False, False])
         self.assertEqual(again['lastDeployment']['by'], '工艺C')
@@ -389,7 +390,7 @@ class ReceiveConfigTest(unittest.TestCase):
         path = stations.path_of(STATION, self.configs)
         path.unlink(missing_ok=True)
         recipe, binding = self.next_pair()
-        with patch('edge.core.run.videos.load_registry', return_value={'videos': []}):
+        with patch('edge.records.videos.load_registry', return_value={'videos': []}):
             refused = self.client.post(self.url, json={'recipe': recipe, 'binding': binding, 'by': '工艺B'})
         self.assertEqual(refused.status_code, 400)
         self.assertIn('station.source', refused.json()['error'])

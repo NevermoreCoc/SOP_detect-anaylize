@@ -9,5 +9,5 @@ Directory layout (mirrors `orin_edge/edge/`):
     reporting/          Orin 上报接收、事件扇出
     station/            工位配置读取
 
-判定只在 Orin 的 `edge/core/kernel.py`，这里读到什么就显示什么。
+判定只在 Orin 的 `edge/judging/kernel.py`，这里读到什么就显示什么。
 """

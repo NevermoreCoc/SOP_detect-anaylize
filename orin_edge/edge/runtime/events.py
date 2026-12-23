@@ -1,6 +1,6 @@
 """事件总线：线程安全地把运行事件与预览帧分发给本机页面和上报方。
 
-职责与位置：运行时（edge/runtime/live.py）只往这里 publish / put_jpeg；本机 SSE、WebSocket
+职责与位置：运行时（edge/runtime/station_runtime.py）只往这里 publish / put_jpeg；本机 SSE、WebSocket
 与看板上报（edge/reporting/uplink.py）各自订阅，订阅方不反过来影响运行时。
 边界：只做分发——不做判定、不落盘、不解释业务含义，事件结构由发布方定义。
 线程模型：publish / put_jpeg 可能来自取流、采样、控制等多个线程，而 SSE 订阅者活在

@@ -1,94 +1,143 @@
-# AGENTS.md：运营看板项目说明
+# SOP 运营看板（board_platform）
 
-本文件给在本仓库工作的 AI agent 读。给人看的简版在 [README.md](README.md)。
-截至 2026-12-13：目录已按 `orin_edge` 的领域包结构重排，入口在 `board_platform/serve.py`。
-
-## 1. 项目一句话
-
-运营端看板服务：显示工位实时状态与画面、接收 Orin 上报的轮记录、做合规／节拍统计。**看板只做展示**（设计.md 4.3、6.3）：判定只来自 Orin 的内核结果，工艺与工位绑定由 PC 发布并下发。看板不判定、不复核、不出配置、不下发、不造演示数据；唯一的写入是接收 PC 下发的工位配置与已发布版本。
+看板只负责“接收、展示、统计”：显示 Orin 上报的实时画面、工位状态、步骤进度、轮记录和统计，不判定、不配置、不下发。
 
 三端分工：
 
-- `orin_edge/`（同级）：采集、推理、按内核判定、推流与上报，断网独立运行。
-- `pc_platform/`（同级）：工序编排、换型配置、成对发布、工程离线验证、工单与模型下发。
-- 本目录：Orin 上报的落盘与展示、合规与节拍统计；工位屏显示 Orin 上报的实际版本。
+- **Orin（`../orin_edge/`）**：采集、识别、判定、上报，断网也能独立运行。
+- **PC（`../pc_platform/`）**：工艺编排、训练、发布配置，把配置、工单、模型下发到 Orin。
+- **看板（本目录）**：接收 Orin 上报并展示；工位配置由 PC 下发后在这里展示，判定结果只读 Orin 的。
 
-## 2. 工作规则
+## 启动与常用命令
 
-- 判定只在 `orin_edge/edge/core/kernel.py`；看板只读 Orin 报来的 `kernelStatus`／`result`，不在本地重算、不改判。
-- 不编造业务值（标准耗时、阈值、合规口径）。口径改动要先问负责人。
-- 不生成演示／合成数据：看板没有合成轮，也不接收 `source=synthetic`。
-- 行尾 LF、UTF-8 无 BOM；写文件用 `newline='\n'` 或 `write_bytes`。
-- Python 唯一实现；不要在前端重算判定。
-
-## 3. 环境与命令
-
-Python 环境可复用 `..\pc_platform\.venv`，或按 `backend/requirements-board.txt` 自建（只需 fastapi／uvicorn）。Node 只在改前端源码时需要。
+Python 可直接用 `../pc_platform/.venv`，也可按 `backend/requirements-board.txt` 自建（运行只需 fastapi、uvicorn，测试另需 httpx）。改前端源码时才需要 Node。
 
 ```powershell
 cd board_platform
-# 看板服务，http://127.0.0.1:8766/
+# 启动看板，默认 http://127.0.0.1:8766/
 ..\pc_platform\.venv\Scripts\python.exe serve.py
-# 接收 Orin 上报（局域网）：令牌从 SOP_EDGE_TOKEN 读，PC 地址从 SOP_PC_URL 读
+# 需要接收 Orin 上报时监听局域网
 ..\pc_platform\.venv\Scripts\python.exe serve.py --host 0.0.0.0
-# 测试
-cd backend; ..\..\pc_platform\.venv\Scripts\python.exe -m unittest discover -s tests
-# 前端打包（改了 frontend/canvas/src/board 后）
-cd ..\frontend\canvas; npm install; npm run build
+
+# 后端测试
+cd backend
+..\..\pc_platform\.venv\Scripts\python.exe -m unittest discover -s tests
+
+# 改前端源码后重新打包（输出 frontend/board.bundle.js）
+cd ..\frontend\canvas
+npm install
+npm run build
 ```
 
-## 4. 代码地图
+入口是 `serve.py`，内部用 `uvicorn.run` 启动，并设置 `timeout_graceful_shutdown=3`（SSE/MJPEG 长连接时 Ctrl+C 最多等 3 秒退出）。
 
-| 文件 | 作用 |
+启动参数与环境变量：
+
+| 项 | 说明 |
 | --- | --- |
-| `serve.py` | FastAPI 入口，端口 8766；`--configs`／`--data`／`--pc-url`（工程端跳转地址，默认按访问主机推导 :8767） |
-| `backend/board/api.py` | `/api/board/...`：工位、轮记录、统计、总览、关键帧、SSE／MJPEG |
-| `backend/board/storage.py` | `platform_data/` 路径与 JSONL 读取 |
-| `backend/board/core/config.py` | 已发布工艺／工位绑定的只读读取（`config/recipes`、`config/bindings`） |
-| `backend/board/core/paths.py` | 项目根与数据目录 |
-| `backend/board/records/cycles.py` | 轮记录 `sop.cycle.v1`：追加、去重接收、读取、关键帧目录 |
-| `backend/board/records/stats.py` | 合规率（按轮，待复核不进分母）、步骤排行、耗时分布、趋势 |
-| `backend/board/reporting/receiver.py` | 接收 Orin 的状态／事件／画面／轮记录／关键帧，并给页面连接状态 |
-| `backend/board/reporting/api.py` | `/api/edge/...` 上报接口（Bearer 令牌） |
-| `backend/board/reporting/events.py` | 线程安全事件扇出（SSE、MJPEG） |
-| `backend/board/station/stations.py` | 工位配置 `sop.station.v1`：读取、校验、上线版本、班次、相机账号；`save` 只由 PC 下发调用 |
-| `backend/board/station/deploy.py` | 接收 PC 下发的工位与已发布版本：版本文件只增不改，工位不存在时按模板创建 |
-| `config/{recipes,bindings,stations}/` | 已发布配置的只读副本与工位配置 |
-| `frontend/board.html`、`board.css`、`board.bundle.js` | 看板页面与打包产物（入库） |
-| `frontend/canvas/src/board/` | React 源码（`index`、`live_pages`、`report_pages`、`common`、`api`、`charts`），`npm run build` 输出 `../board.bundle.js` |
+| `--host` / `--port` | 默认 `127.0.0.1:8766`；接 Orin 上报用 `0.0.0.0` |
+| `--configs` | 已发布配置根目录，默认 `config/` |
+| `--data` | 看板数据目录，默认 `platform_data/` |
+| `--pc-url` | PC 工程端地址，用于“工程端”跳转和回放链接；默认按访问主机推导 `:8767` |
+| `SOP_EDGE_TOKEN` | 与 Orin 共享的 Bearer 令牌，用于校验上报请求 |
+| `SOP_PC_URL` | 同 `--pc-url` |
 
-## 5. 接口
+页面（`frontend/board.html`，hash 路由）：
+
+- 总览：`#/overview`
+- 工位屏：`#/station/station40`（`?kiosk=1` 为全屏模式）
+- 合规报表：`#/quality`
+- 节拍分析：`#/takt`
+- 追溯：`#/cycles`
+
+## 目录与代码地图
+
+| 路径 | 作用 |
+| --- | --- |
+| `serve.py` | 进程入口：装配 FastAPI、挂载页面、启动 uvicorn |
+| `backend/board/api.py` | `/api/board/...`：工位、轮记录、统计、总览、步骤、关键帧、SSE、MJPEG |
+| `backend/board/reporting/api.py` | `/api/edge/...`：Orin 上报接口（状态、事件、画面、轮记录、关键帧） |
+| `backend/board/reporting/receiver.py` | 接收并保存 Orin 上报，维护在线状态和画面缓存 |
+| `backend/board/reporting/local_video.py` | Orin 异常或未启动时，按 PC 下发的工位视频源（相机/录像）在本地取流兜底 |
+| `backend/board/station/videos.py` | 看板本机录像库：保存 PC 下发时上传的离线录像，供独立播放 |
+| `backend/board/station/playback.py` | 看板录像回放进度与快进：看板是回放时间基准，Orin 识别启动和快进时跟随 |
+| `backend/board/reporting/events.py` | 事件分发，供 SSE 和 MJPEG 长连接使用 |
+| `backend/board/station/stations.py` | 读取和校验工位配置；`recipe_steps()` 提供工艺步骤列表 |
+| `backend/board/station/display.py` | 看板本机显示偏好：每工位实时画面旋转角度（`platform_data/stations/<工位>/display.json`） |
+| `backend/board/station/deploy.py` | 接收 PC 下发的工位配置和已发布版本（版本只增不改） |
+| `backend/board/records/cycles.py` | 轮记录 `sop.cycle.v1` 的保存、去重、读取 |
+| `backend/board/records/stats.py` | 合规率、步骤排行、耗时分布、趋势统计 |
+| `backend/board/storage.py` | `platform_data/` 路径与 JSONL 读写 |
+| `backend/board/core/config.py` | 只读读取已发布工艺和工位绑定 |
+| `config/` | 已发布配置的只读副本与工位配置（见下） |
+| `frontend/canvas/src/board/` | React 前端源码；`npm run build` 生成 `frontend/board.bundle.js` |
+| `frontend/board.html`、`board.css`、`board.bundle.js` | 页面和打包产物（入库，运行时不需要 Node） |
+
+## 接口
+
+看板页面使用：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/board/config` | 工程端地址（只用于跳转与回放链接） |
-| GET | `/api/board/stations`、`/api/board/stations/<工位>` | 工位及校验、实时状态 |
-| GET | `/api/board/stations/<工位>/cycles`、`/cycles/<轮>` | 轮记录与筛选 |
-| GET | `/api/board/stations/<工位>/summary`、`/api/board/overview` | 统计与总览 |
+| GET | `/api/board/config` | 返回 PC 工程端地址（仅跳转用） |
+| GET | `/api/board/stations`、`/api/board/stations/<工位>` | 工位列表和详情（含校验错误、实时状态、工艺步骤 `steps`、显示偏好 `display.rotation`） |
+| POST | `/api/board/stations/<工位>/config` | PC 下发工位、工艺和绑定，看板落盘后即可显示该工位 |
+| POST | `/api/board/stations/<工位>/display` | 保存看板本机显示偏好：画面旋转角度 `rotation`（0/90/180/270），不下发 Orin |
+| HEAD/POST | `/api/board/videos/<sha>` | 查询/上传 PC 下发的离线录像文件（看板本机独立播放） |
+| GET/POST | `/api/board/stations/<工位>/playback` | 查询录像回放进度 / 快进或跳转（`fastForward` / `seek` / `restart`） |
+| GET | `/api/board/stations/<工位>/cycles`、`/cycles/<轮>` | 轮记录列表和详情 |
+| GET | `/api/board/stations/<工位>/summary`、`/api/board/overview` | 单工位统计和总览 |
 | GET | `/api/board/stations/<工位>/cycles/<轮>/keyframes/<名>` | 关键帧图片 |
-| GET | `/api/board/stations/<工位>/live`、`/events`、`/preview.jpg`、`/preview.mjpg` | 实时状态、SSE 与画面 |
-| POST | `/api/board/stations/<工位>/config` | PC 下发工位：工艺、绑定与工位模板，落盘后页面即可列出该工位 |
-| POST | `/api/edge/stations/<工位>/{status,events,preview.jpg,cycles/<轮>,cycles/<轮>/keyframes/<名>}` | Orin 上报，需 `Authorization: Bearer $SOP_EDGE_TOKEN` |
+| GET | `/api/board/stations/<工位>/live`、`/events`、`/preview.jpg`、`/preview.mjpg` | 实时状态（含 `video.mode=edge/edge-standby/local/none`、`videoKind` 与本地源状态）、SSE 事件流和画面；可带 `?mode=live|replay` 按当前查看的数据源过滤视频 |
 
-没有复核、演示轮、改上线版本与启停／换轮的接口：这些都归 Orin（运行）或 PC（下发）；页面只能通过 PC 下发来增加或更新工位。
+Orin 上报使用（带 `Authorization: Bearer $SOP_EDGE_TOKEN`）：
 
-## 6. 数据
+- `POST /api/edge/stations/<工位>/status`：状态心跳
+- `POST /api/edge/stations/<工位>/events`：结构化事件
+- `POST /api/edge/stations/<工位>/preview.jpg`：预览图
+- `POST /api/edge/stations/<工位>/cycles/<轮>`：轮记录（只接受 `source=live|replay`）
+- `POST /api/edge/stations/<工位>/cycles/<轮>/keyframes/<名>`：关键帧（需已在轮记录里登记）
 
-`platform_data/stations/<工位>/`（不入库）：
+## 配置与数据
 
-- `cycles.jsonl`：live 与 replay 轮，按 `id` 去重接收（同内容重试无害，内容不同报冲突）。
-- `keyframes/<轮>/`：证据帧。
+- `config/recipes/<id>/v<n>.json`、`config/bindings/<id>/v<n>.json`：已发布版本，只读。
+- `config/stations/<id>.json`：工位配置，由 PC 下发更新。
+- `config/atoms/library.v1.json`：动作库；`config/recognition/primitives.v1.json`：识别原语参数。
+- `platform_data/stations/<工位>/cycles.jsonl`：轮记录，按 `id` 去重接收；内容冲突会报错。
+- `platform_data/stations/<工位>/keyframes/<轮>/`：关键帧图片。
+- `platform_data/stations/<工位>/display.json`：看板本机显示偏好（实时画面旋转角度）。
 
-`config/{recipes,bindings,stations}/`（入库的只读副本）：由 PC 下发更新——工艺与绑定版本只增不改，工位文件按上线指针改写；看板自己不发布、不改配置。
+页面展示约定：
 
-## 7. 测试
+- 工位屏步骤区优先显示 SSE 快照；没有快照时退回轮询状态里的 `cycle.snapshot`；两者都没有时按工艺步骤显示为“待执行”，不会空白。
+- 工位屏实时画面支持看板端旋转（0/90/180/270，按钮在状态栏），角度按工位保存在 `display.json`。看板在 Orin 状态心跳响应里带回该角度，Orin 先旋转预览画面再画检测框，标签保持正向；Orin 尚未同步时页面临时补转，不会出现画面歪斜。只影响看板展示，不改 Orin 取流与识别判定。
+- 看板视频显示与 Orin 检测判定解耦，支持 PC 下发配置的两种视频源：
+  - 相机实时流：Orin 运行识别时看板显示带检测框的 `preview.jpg`；Orin 识别未启动、停止或出错时，Orin 独立视频推流会继续上报原始 `video.jpg`，看板自动切到 `video.mode=edge-standby`，检测判定暂停但视频不断。Orin 服务完全不可达时，看板尝试按 `source` 直连 RTSP/USB（需相机凭据），MVS 直连 Orin 无法由看板直接取流。
+  - 离线录像：PC 下发时通过 `POST /api/board/videos/<sha>` 把录像上传到看板 `platform_data/videos/`，看板本机独立播放（`video.mode=local`），不依赖 PC 或 Orin 在线；PC 再次下发时同步更新看板工位的 `source`。RTSP 账号用环境变量 `<credentials>_USER/_PASSWORD` 或 `platform_data/stations/<工位>/secrets.json`。
+- 录像回放以看板进度为准：工位屏支持“快进 30 秒”，`/playback` 的 `positionS/version` 持续推进；Orin 识别启动时读取当前进度并从该位置开始识别，识别过程中也会跟随快进跳转。总览卡片显示“实时视频/回放录像”和“识别中/未识别”（只有 Orin 识别运行中才显示识别中）。
+- 顶部“实时/录像回放”数据源筛选为二选一（始终只选中一个，默认实时），同时决定工位视频查看类型：选实时时，工位屏和总览只按实时视频处理，Orin 若仍在放录像或实时流未启动都不会回退显示回放录像（无画面就黑屏/提示没有实时画面）；选录像回放时才显示本地录像或 Orin 的录像识别画面。
+- 状态显示为“接入状态 + 识别状态”：实时模式下，Orin 视频流服务（`video_serve.py`）未启动为“未接入 未识别”，启动后为“已接入 未识别”（看板可看实时视频），Orin 识别服务运行后为“已接入 识别中”（实时视频带检测框）；实时画面只来自 Orin 实时流/识别预览，不再由看板直连相机兜底。回放模式接入状态看本机录像或 Orin 回放预览。
+- 工位屏“识别设备”显示 Orin 上报的 `accelerator`：`CPU`、`GPU` 或 `NPU`（Jetson AGX Orin）。
+- 工位版本优先显示 Orin 心跳里的 `deploy`（实际运行版本）；Orin 离线时退回工位文件里的版本。
+- 合规率按轮统计，待复核轮单独列出，不进分母；看板不重新判定。
 
-`backend/tests/`：`test_board_data.py`（工位、轮记录、统计、页面接口）、`test_board_edge.py`（上报接收、令牌、去重、关键帧）。全部用 `unittest`，不依赖真实 Orin。
+## 工作约定
 
-## 8. 坑
+- 看板只做展示：判定只在 `orin_edge/edge/judging/kernel.py`，看板只读 `kernelStatus` / `result`，不重算、不改判。
+- 不编造业务值（标准耗时、阈值、合规口径），需要时先问负责人。
+- 不生成演示或合成数据，也不接收 `source=synthetic`。
+- 看板不提供下发、改上线版本、启停或换轮接口；这些归 PC 或 Orin。
+- 行尾 LF、UTF-8 无 BOM；改前端源码后要重新执行 `npm run build`。
+- 上报接口注意与 Orin 保持协议一致；关键帧必须先登记再上传。
 
-- 看板的 `/api/board` 只在本目录；Orin 自己提供的是 `/api/edge`（工位、工单、模型、实时）。改协议时两边要同步。
-- 下发在 PC 工程端完成；看板工位屏优先显示 Orin 状态里的 `deploy`，未连接时退回工位文件。不要在看板加下发入口。
-- Orin 上报的轮记录只接受 `source=live|replay` 且 `kernelStatus` 与 `result` 一致；看板不重新判定。
-- 关键帧必须已在轮记录的 `keyframes` 里登记，否则拒收。
-- 前端打包产物入库，改源码后要重新 `npm run build`，否则页面仍是旧逻辑。
+## 测试
+
+`backend/tests/` 全部使用 `unittest`，不依赖真实 Orin：
+
+- `test_board_data.py`：工位、轮记录、统计、页面接口、工艺步骤列表
+- `test_board_edge.py`：上报接收、令牌、去重、关键帧、识别设备字段
+
+```powershell
+cd backend
+..\..\pc_platform\.venv\Scripts\python.exe -m unittest discover -s tests
+```

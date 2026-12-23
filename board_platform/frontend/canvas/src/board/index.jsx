@@ -37,11 +37,19 @@ function Clock() {
   return <span className="clock">{now.toLocaleString()}</span>;
 }
 
+const normalizeSources = sources => {
+  const list = Array.isArray(sources) ? sources : [];
+  return list.length === 1 && list[0] === 'replay' ? ['replay'] : ['live'];
+};
+
 function App() {
   const route = useHash();
   const kiosk = route.params.kiosk === '1';
   const [theme, setTheme] = useState(() => store('theme', 'dark'));
-  const [filters, setFiltersState] = useState(() => store('filters', {range: 'today', sources: ['live']}));
+  const [filters, setFiltersState] = useState(() => {
+    const saved = store('filters', {range: 'today', sources: ['live']});
+    return {...saved, sources: normalizeSources(saved.sources)};
+  });
   const [pcUrl, setPcUrl] = useState('');
   useEffect(() => {
     api('/api/board/config').then(c => { setPcBase(c.pcUrl); setPcUrl(c.pcUrl || ''); }).catch(() => {});
@@ -56,14 +64,12 @@ function App() {
   const stationId = route.page === 'station' && route.arg ? route.arg : (stations.find(s => s.id === chosen)?.id ||
     stations[0]?.id);
   const station = stations.find(s => s.id === stationId);
+  const videoMode = filters.sources[0];
   useEffect(() => { if (stationId && stationId !== chosen) { setChosen(stationId); save('station', stationId); } },
     [stationId]);
-  const toggleSource = s => {
-    const next = filters.sources.includes(s) ? filters.sources.filter(x => x !== s) : [...filters.sources, s];
-    if (next.length) setFilters({...filters, sources: next});
-  };
+  const toggleSource = s => setFilters({...filters, sources: [s]});
   const goCycles = params => go('cycles', null, params);
-  if (kiosk && station) return <div className="kiosk"><StationScreen station={station} kiosk/></div>;
+  if (kiosk && station) return <div className="kiosk"><StationScreen station={station} kiosk videoMode={videoMode}/></div>;
   return <div className="board">
     <header className="topbar">
       <div className="brand">SOP 运营看板</div>
@@ -86,18 +92,18 @@ function App() {
         <button key={k} className={filters.range === k ? 'on' : ''} onClick={() => setFilters({...filters, range: k})}>{v}</button>)}
       </div>
       <div className="seg-group" role="group" aria-label="数据源">{Object.entries(SOURCE_NAMES).map(([k, v]) =>
-        <button key={k} className={filters.sources.includes(k) ? 'on' : ''} onClick={() => toggleSource(k)}>{v}</button>)}
+        <button key={k} className={filters.sources[0] === k ? 'on' : ''} aria-pressed={filters.sources[0] === k}
+          onClick={() => toggleSource(k)}>{v}</button>)}
       </div>
-      {filters.sources.includes('replay') && !filters.sources.includes('live') &&
-        <span className="chip chip-replay">只看录像回放</span>}
+      {filters.sources[0] === 'replay' && <span className="chip chip-replay">只看录像回放</span>}
     </div>}
     <main>
       {stationsError && <Notice tone="danger">{stationsError}</Notice>}
       {!stationsData && !stationsError && <p className="empty">加载中…</p>}
       {stationsData && !station && route.page !== 'overview' && <Notice>还没有配置工位。</Notice>}
       {route.page === 'overview' && stationsData && <Overview key={refresh} stations={stations} filters={filters}
-        openStation={id => go('station', id)}/>}
-      {route.page === 'station' && station && <StationScreen station={station}/>}
+        videoMode={videoMode} openStation={id => go('station', id)}/>}
+      {route.page === 'station' && station && <StationScreen station={station} videoMode={videoMode}/>}
       {route.page === 'quality' && station && <Quality key={refresh} station={station} filters={filters} setFilters={setFilters}
         goCycles={goCycles}/>}
       {route.page === 'takt' && station && <Takt key={refresh} station={station} filters={filters} setFilters={setFilters}

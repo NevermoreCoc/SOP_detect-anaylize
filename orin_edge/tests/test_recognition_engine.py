@@ -1,17 +1,17 @@
 """按工艺驱动的识别：配置校验、逐帧条件与成段结果（合成检测框，不代表检测精度）。
 
-工艺与绑定从 config/published 读；帧由测试自己拼检测框、握点与笔头关键点，不跑模型。
+工艺与绑定从 config/pushed/published 读；帧由测试自己拼检测框、握点与笔头关键点，不跑模型。
 边界：只验证识别配置的校验与识别结果结构，真实录像上的准确率在 PC 工程端做回归。
 """
 import copy
 import unittest
 
-import edge.core.config
-from edge.core.recognition.engine import frame_state, recognition_errors, recognition_fingerprint, recognize
-from edge.core.recognition.primitives import Frame
+import edge.tools.config
+from edge.recognition.engine import frame_state, recognition_errors, recognition_fingerprint, recognize
+from edge.recognition.primitives import Frame
 
-RECIPE = edge.core.config.load('recipes', 'oil-tank')
-BINDING = edge.core.config.load('bindings', 'oil-tank-station40-reference')
+RECIPE = edge.tools.config.load('recipes', 'oil-tank')
+BINDING = edge.tools.config.load('bindings', 'oil-tank-station40-reference')
 
 
 def checks(recipe):

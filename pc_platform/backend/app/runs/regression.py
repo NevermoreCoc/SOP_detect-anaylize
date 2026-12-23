@@ -145,10 +145,18 @@ def compare_runs(store, a, b, judge):
     return run_compare.compare(side(store, a, judge), side(store, b, judge))
 
 
+def _run_or_none(store, run_id):
+    try:
+        return store.read_run(run_id)
+    except KeyError:
+        return None
+
+
 def report(regressions, store, regression_id, judge):
     """Each case's runs and, once both finished, their comparison; cached once every case is compared.
 
     A failed run can be retried, so a failure is reported but never cached.
+    A deleted run is reported as missing instead of breaking the whole list.
     """
     path = regressions.report_path(regression_id)
     if path.exists():
@@ -156,16 +164,20 @@ def report(regressions, store, regression_id, judge):
     record = regressions.get(regression_id)
     out = []
     for item in record['cases']:
-        runs = {k: store.read_run(item[k]) for k in ('baselineRun', 'candidateRun')}
-        row = {**item, 'status': {k: {f: r.get(f) for f in ('status', 'stage', 'progress', 'error')} for k, r in runs.items()}}
-        states = {r['status'] for r in runs.values()}
-        if states == {'done'}:
+        runs = {k: _run_or_none(store, item[k]) for k in ('baselineRun', 'candidateRun')}
+        row = {**item, 'status': {k: ({f: r.get(f) for f in ('status', 'stage', 'progress', 'error')} if r
+                                       else {'status': 'missing'}) for k, r in runs.items()}}
+        if any(r is None for r in runs.values()):
+            row['missing'] = True
+        states = {r['status'] for r in runs.values() if r is not None}
+        if len(states) == 1 and states == {'done'} and not row.get('missing'):
             row['comparison'] = compare_runs(store, item['baselineRun'], item['candidateRun'], judge)
-        elif 'failed' in states:
+        elif 'failed' in states or row.get('missing'):
             row['failed'] = True
         out.append(row)
     finished = all('comparison' in row for row in out)
-    result = {**record, 'cases': out, 'finished': finished, 'failed': any(row.get('failed') for row in out)}
+    result = {**record, 'cases': out, 'finished': finished, 'failed': any(row.get('failed') for row in out),
+              'missing': any(row.get('missing') for row in out)}
     if finished:
         write_json(path, result)
     return result
@@ -174,6 +186,8 @@ def report(regressions, store, regression_id, judge):
 def summary_line(result):
     """One line for the list: how far it got and how much changed."""
     done = [c for c in result['cases'] if c.get('comparison')]
+    if result.get('missing'):
+        return '有运行记录已删除，无法继续对比'
     if result.get('failed'):
         return '有运行失败，可在“运行与回放”里重试'
     if not result['finished']:

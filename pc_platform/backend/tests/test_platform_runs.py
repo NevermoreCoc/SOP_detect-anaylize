@@ -176,6 +176,21 @@ class PlatformRunTests(unittest.TestCase):
         self.assertEqual(judgment['status'], 'INDETERMINATE')
         self.assertIn('tighten-couplings', {i.get('label') for i in judgment['issues']})
 
+    def test_delete_run_rejects_active_and_removes_only_that_run(self):
+        queued = self.create()
+        with self.assertRaisesRegex(ValueError, '不能删除'):
+            self.store.delete_run(queued['id'])
+        self.assertTrue((self.store.root / 'runs' / queued['id']).exists())
+        keep_id, _ = self.execute()
+        drop_id, _ = self.execute()
+        self.store.delete_run(drop_id)
+        self.assertFalse((self.store.root / 'runs' / drop_id).exists())
+        self.assertNotIn(drop_id, [r['id'] for r in self.store.list_runs()])
+        self.assertIn(keep_id, [r['id'] for r in self.store.list_runs()])
+        self.assertTrue(self.store.preview_path(self.sha).exists(), 'shared preview cache is kept')
+        with self.assertRaises(KeyError):
+            self.store.delete_run(drop_id)
+
     def test_failed_stage_is_recorded(self):
         def broken(*args):
             raise ValueError('模型文件丢失')
@@ -281,6 +296,27 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200, path)
             self.assertEqual(response.headers['cache-control'], 'no-cache', path)
 
+    def test_station_video_import_and_link_support_mkv(self):
+        imported = self.client.post('/api/stations/station40/videos/import?filename=second.mkv&by=测试',
+                                    content=b'fake-mkv-bytes')
+        self.assertEqual(imported.status_code, 200, imported.text)
+        entry = imported.json()['video']
+        self.assertTrue(entry['path'].endswith('.mkv'))
+        self.assertEqual(entry['source'], 'station40-camera')
+        self.assertTrue(Path(entry['path']).is_file())
+        linked_file = self.tmp / 'third.MKV'
+        linked_file.write_bytes(b'third-video')
+        linked = self.client.post('/api/stations/station40/videos/link',
+                                  json={'path': str(linked_file), 'by': '测试'})
+        self.assertEqual(linked.status_code, 200, linked.text)
+        linked_entry = linked.json()['video']
+        self.assertEqual(Path(linked_entry['path']), linked_file.resolve())
+        videos = {v['sha256'] for v in self.client.get('/api/videos').json()}
+        self.assertIn(entry['sha256'], videos)
+        self.assertIn(linked_entry['sha256'], videos)
+        bad = self.client.post('/api/stations/station40/videos/import?filename=notes.txt', content=b'x')
+        self.assertEqual(bad.status_code, 400)
+
     def test_run_replay_and_confirm_over_http(self):
         self.assertIn('oil-tank', {r['id'] for r in self.client.get('/api/configs').json()['recipes']})
         self.assertEqual(self.client.get('/api/videos').json()[0]['sha256'], self.sha)
@@ -305,6 +341,10 @@ class ApiTests(unittest.TestCase):
         revoked = self.client.post(f"/api/runs/{created['id']}/confirmations/1/revoke", json={'by': '张三'})
         self.assertEqual(revoked.status_code, 200)
         self.assertEqual(self.client.get('/api/runs/nope').status_code, 404)
+        self.assertEqual(self.client.delete(f"/api/runs/{created['id']}").json(), {'deleted': True, 'id': created['id']})
+        self.assertEqual(self.client.get(f"/api/runs/{created['id']}").status_code, 404)
+        self.assertNotIn(created['id'], [r['id'] for r in self.client.get('/api/runs').json()])
+        self.assertEqual(self.client.delete(f"/api/runs/{created['id']}").status_code, 404)
         self.assertEqual(self.client.post('/api/videos', json={'path': str(self.tmp / 'clip.avi'), 'source': 'x',
                                                                 'by': '张三'}).status_code, 400)
 

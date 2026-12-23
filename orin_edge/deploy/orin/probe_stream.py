@@ -37,8 +37,8 @@ def main():
     import cv2
 
     from edge.station import stations
-    from edge.runtime import video_source
-    from edge.storage import DATA
+    from edge.capture import video_source
+    from edge.tools.storage import DATA
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--station', required=True)
     parser.add_argument('--decoder', choices=video_source_choices(), help='覆盖工位配置里的 decoder（仅 rtsp）')

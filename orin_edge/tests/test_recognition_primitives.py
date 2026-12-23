@@ -1,12 +1,12 @@
 """帧级原语与成段切分，输入是合成检测框（不代表检测精度）。
 
-移植自 step_rules／step6_atoms 的测试（2026-10-19 由 edge.core.recognition.engine 取代），语义不变。
+移植自 step_rules／step6_atoms 的测试（2026-10-19 由 edge.recognition.engine 取代），语义不变。
 对象映射与框坐标都由本文件自己造，不跑模型、不读录像。
 边界：只验证原语的真／假／未知三态与成段规则；识别配置的校验在 test_recognition_engine。
 """
 import unittest
 
-from edge.core.recognition.primitives import (Frame, contact, hand_motion, held, hold_occluded, identities, in_region, link,
+from edge.recognition.primitives import (Frame, contact, hand_motion, held, hold_occluded, identities, in_region, link,
                                     not_held, not_seen, occluded, picked_up, put_down, refine_runs, runs, seen, vote)
 
 # 合成对象映射：检测模型、检测类别、是否多实例、关键点来源。

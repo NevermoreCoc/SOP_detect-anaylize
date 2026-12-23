@@ -113,6 +113,15 @@ class Store:
             write_json(self.run_dir(run_id) / 'run.json', run)
             return run
 
+    def delete_run(self, run_id):
+        """删除一条运行记录（回放数据、确认记录和关键帧）；录像、真值、缓存和回归记录保留。"""
+        with self.lock:
+            folder = self.run_dir(run_id)
+            run = read_json(folder / 'run.json')
+            if run.get('status') in ('queued', 'running'):
+                raise ValueError('排队中或运行中的记录不能删除，请等它结束')
+            windows_retry(lambda: shutil.rmtree(folder))
+
     def list_runs(self):
         runs = []
         for path in (self.root / 'runs').glob('*/run.json'):

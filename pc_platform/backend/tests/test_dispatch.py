@@ -14,6 +14,7 @@ from unittest import mock
 import app.configs
 from app.reporting import records
 from app.station import connections, control, deploy, models, stations as station_files, workorders
+from app.video import video_registry
 
 
 class FakeEdge:
@@ -114,6 +115,42 @@ class SourceTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 station_files.save_source('station40', bad, self.configs)
         self.assertEqual(station_files.load('station40', self.configs)['source'], tuned)
+
+
+class LocalVideoRegistryTest(unittest.TestCase):
+    """相机源选择本地任意位置录像：支持 mkv 等格式，不强制训练/调参/测试用途，重复登记复用同一条。"""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.registry = self.tmp / 'registry.json'
+        self.registry.write_text(json.dumps({'schemaVersion': 'sop.video_registry.v1', 'videos': []}), encoding='utf-8')
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_registers_mkv_outside_project_and_reuses_same_fingerprint(self):
+        video = self.tmp / '现场录像.MKV'
+        video.write_bytes(b'fake-mkv-content')
+        entry = video_registry.ensure(video, 'station40-camera', '张三', '本机录像', path=self.registry)
+        self.assertEqual(entry['sha256'], video_registry.file_sha256(video))
+        self.assertEqual(entry['source'], 'station40-camera')
+        self.assertIsNone(entry.get('purpose'))
+        self.assertEqual(Path(entry['path']), video.resolve())
+        again = video_registry.ensure(video, 'station40-camera', '李四', path=self.registry)
+        self.assertEqual(again, entry)
+        self.assertEqual(len(video_registry.load_registry(self.registry)['videos']), 1)
+
+    def test_rejects_missing_or_unsupported_files(self):
+        with self.assertRaisesRegex(ValueError, '找不到'):
+            video_registry.ensure(self.tmp / 'missing.mkv', 'station40-camera', path=self.registry)
+        bad = self.tmp / 'notes.txt'
+        bad.write_text('x', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, '不支持'):
+            video_registry.ensure(bad, 'station40-camera', path=self.registry)
+        empty = self.tmp / 'empty.mkv'
+        empty.write_bytes(b'')
+        with self.assertRaisesRegex(ValueError, '为空'):
+            video_registry.ensure(empty, 'station40-camera', path=self.registry)
 
 
 class ControlTest(unittest.TestCase):
@@ -228,15 +265,24 @@ class DeployPushTest(unittest.TestCase):
         return {'ok': True}
 
     def test_sends_the_same_bundle_to_orin_and_the_board(self):
-        result = deploy.push(app.configs.CONFIG_ROOT, {'station40': 'http://10.0.0.20:8780'}, 'station40', '张三',
-                             poster=self.poster, board='http://10.0.0.9:8766')
+        uploads = []
+        def upload(base, sha, path, **kwargs):
+            uploads.append((base, sha, str(path)))
+            return {'sha': sha, 'bytes': path.stat().st_size}
+        with mock.patch.object(connections, 'upload_video', side_effect=upload), \
+                mock.patch.object(connections, 'upload_edge_video', return_value={'exists': True}):
+            result = deploy.push(app.configs.CONFIG_ROOT, {'station40': 'http://10.0.0.20:8780'}, 'station40', '张三',
+                                 poster=self.poster, board='http://10.0.0.9:8766')
         self.assertTrue(self.calls[0].endswith('/api/edge/stations/station40/config'))
         self.assertTrue(self.calls[1].endswith('/api/board/stations/station40/config'))
         self.assertEqual([url.split('/api/')[0] for url in self.calls],
                          ['http://10.0.0.20:8780', 'http://10.0.0.9:8766'])
         self.assertEqual(result['pushed']['recipe']['version'], 6)
         self.assertIsNone(result['boardError'])
-        self.assertEqual(result['board'], {'ok': True})
+        source = station_files.load('station40', app.configs.CONFIG_ROOT)['source']
+        self.assertEqual(result['board'], {'ok': True, 'video': {'sha': source['video'],
+                                                                  'bytes': Path(uploads[0][2]).stat().st_size}})
+        self.assertEqual(uploads[0][0], 'http://10.0.0.9:8766')
 
     def test_board_failure_is_reported_without_failing_the_edge_push(self):
         def poster(url, **kwargs):
@@ -244,15 +290,17 @@ class DeployPushTest(unittest.TestCase):
             if ':8766' in url:
                 raise ValueError('连不上看板')
             return {'ok': True}
-        result = deploy.push(app.configs.CONFIG_ROOT, {'station40': 'http://10.0.0.20:8780'}, 'station40', '张三',
-                             poster=poster, board='http://10.0.0.9:8766')
+        with mock.patch.object(connections, 'upload_edge_video', return_value={'exists': True}):
+            result = deploy.push(app.configs.CONFIG_ROOT, {'station40': 'http://10.0.0.20:8780'}, 'station40', '张三',
+                                 poster=poster, board='http://10.0.0.9:8766')
         self.assertEqual(result['pushed']['recipe']['version'], 6)
         self.assertIsNone(result['board'])
         self.assertIn('看板', result['boardError'])
 
     def test_without_a_board_address_only_the_edge_is_sent(self):
-        result = deploy.push(app.configs.CONFIG_ROOT, {'station40': 'http://10.0.0.20:8780'}, 'station40', '张三',
-                             poster=self.poster)
+        with mock.patch.object(connections, 'upload_edge_video', return_value={'exists': True}):
+            result = deploy.push(app.configs.CONFIG_ROOT, {'station40': 'http://10.0.0.20:8780'}, 'station40', '张三',
+                                 poster=self.poster)
         self.assertEqual(len(self.calls), 1)
         self.assertEqual((result['board'], result['boardError']), (None, None))
 

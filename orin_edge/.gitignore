@@ -24,3 +24,9 @@ platform_data/
 
 # 画布打包依赖（打包结果 prototype_sop/board.bundle.js 入库）
 node_modules/
+
+# 发布脚本写入的代码版本（edge/tools/apply_update.py）
+VERSION.json
+
+# 本机启动参数与凭据（含相机密码与令牌，不入库）
+config/local/

@@ -1,19 +1,19 @@
 """看板节点来自工艺、节点状态来自内核，view 只负责把两者映射起来。
 
-工艺、绑定与动作库都从 config/published 读（RECIPE／BINDING 指向已发布版本），
+工艺、绑定与动作库都从 config/pushed/published 读（RECIPE／BINDING 指向已发布版本），
 观察是手工拼的合成输入，不是真实录像的识别结果。
-边界：只验证呈现映射（节点信息、状态、时间线快照）；判定本身在 edge/core/kernel.py。
+边界：只验证呈现映射（节点信息、状态、时间线快照）；判定本身在 edge/judging/kernel.py。
 """
 import copy
 import copy
 import unittest
 
-import edge.core.config
-from edge.core.run.view import build_run, judge, node_info, node_states, timeline
+import edge.tools.config
+from edge.records.view import build_run, judge, node_info, node_states, timeline
 
-RECIPE = edge.core.config.load('recipes', 'oil-tank')
-BINDING = edge.core.config.load('bindings', 'oil-tank-station40-reference')
-ATOMS = edge.core.config.load_library()['atoms']
+RECIPE = edge.tools.config.load('recipes', 'oil-tank')
+BINDING = edge.tools.config.load('bindings', 'oil-tank-station40-reference')
+ATOMS = edge.tools.config.load_library()['atoms']
 SOURCE = BINDING['sources'][0]['id']
 SPEC = {'start_s': 0, 'end_s': 10, 'cycleStartObserved': True,
         'nodes': [{'check': 'dip'}, {'check': 'mark-couplings', 'target': 'coupling_B', 'name': '6 接头B标记'},

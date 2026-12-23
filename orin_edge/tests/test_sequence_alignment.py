@@ -5,7 +5,7 @@
 """
 import unittest
 
-from edge.core.recognition.alignment import MATCH_COST_S, align, item_score
+from edge.recognition.alignment import MATCH_COST_S, align, item_score
 
 
 class AlignTests(unittest.TestCase):

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from board.records.cycles import CycleStore
 from board.reporting.api import edge_router
 from board.reporting.receiver import EdgeReceiver
+from board.station import display
 
 STATION = 'station40'
 FIXTURES = Path(__file__).parent / 'fixtures'   # 测试自带的参考工位：看板 config/stations 可被清空，测试不依赖它
@@ -65,6 +66,20 @@ class EdgeReceiverTests(unittest.TestCase):
                                     headers={**self.auth, 'Content-Type': 'image/jpeg'})
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(self.receiver.hub(STATION).jpeg, JPEG)
+
+    def test_status_reply_carries_display_rotation(self):
+        """心跳响应带回本机显示偏好里的旋转角度，Orin 据此先旋转画面再画框。"""
+        display.save(self.store.station_dir(STATION), 180)
+        response = self.client.post(f'/api/edge/stations/{STATION}/status',
+                                    json={'state': 'running'}, headers=self.auth)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['display'], {'rotation': 180})
+
+    def test_status_keeps_accelerator(self):
+        response = self.client.post(f'/api/edge/stations/{STATION}/status',
+                                    json={'state': 'running', 'accelerator': 'NPU'}, headers=self.auth)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.receiver.status(STATION)['accelerator'], 'NPU')
 
     def test_cycle_retry_keyframe_and_conflict(self):
         record = cycle_record()

@@ -1,7 +1,7 @@
 """工位配置（sop.station.v1）：一个工位跑哪些已发布版本、视频源是什么、运行时参数多少。
 
-职责与位置：edge.main / edge/runtime/live.py 通过本模块读工位、校验工位、取上线工艺与绑定，
-是“配置 → 运行时”的装配入口；文件在 config/stations/<id>.json，与工艺、绑定一样进 git。
+职责与位置：edge.main / edge/runtime/manager.py 通过本模块读工位、校验工位、取上线工艺与绑定，
+是“配置 → 运行时”的装配入口；文件在 config/pushed/stations/<id>.json，与工艺、绑定一样进 git。
 “上线”就是改写这个文件，并往 platform_data/stations/<id>/deployments.jsonl 追加一行，
 所以每条轮记录都能追到当时判定所用的版本。
 相机密码不写进配置：RTSP 地址里留 {user}、{password} 占位，credentials 给环境变量前缀
@@ -14,8 +14,9 @@ import re
 from pathlib import Path
 from urllib.parse import quote
 
-import edge.core.config
-from edge.runtime.recorder import recording_errors
+import edge.tools.config
+from edge.capture.recorder import recording_errors
+from edge.tools.storage import write_json
 
 SCHEMA = 'sop.station.v1'
 SOURCE_KINDS = ('rtsp', 'mvs', 'usb', 'file')
@@ -28,24 +29,24 @@ RUNTIME_DEFAULTS = {'sampleIntervalS': 0.2, 'sampleEveryFrames': None, 'judgeEve
                     'previewFps': 8, 'previewWidth': 960, 'reconnectS': 5.0}
 
 
-def folder(root=edge.core.config.CONFIG_ROOT):
-    """工位配置文件所在目录（<配置根>/stations）。"""
-    return Path(root) / 'stations'
+def folder(root=edge.tools.config.CONFIG_ROOT):
+    """工位配置文件所在目录（<配置根>/pushed/stations）。"""
+    return Path(root) / 'pushed' / 'stations'
 
 
-def path_of(station_id, root=edge.core.config.CONFIG_ROOT):
+def path_of(station_id, root=edge.tools.config.CONFIG_ROOT):
     """工位配置文件路径；异常：工位标识不合法（只允许字母、数字、- 和 _）时抛 ValueError。"""
-    if not edge.core.config.SAFE_ID.fullmatch(station_id or ''):
+    if not edge.tools.config.SAFE_ID.fullmatch(station_id or ''):
         raise ValueError('无效的工位标识')
     return folder(root) / f'{station_id}.json'
 
 
-def list_ids(root=edge.core.config.CONFIG_ROOT):
+def list_ids(root=edge.tools.config.CONFIG_ROOT):
     """所有工位标识，按名称排序；不合规的文件名直接忽略，不因此报错。"""
-    return sorted(p.stem for p in folder(root).glob('*.json') if edge.core.config.SAFE_ID.fullmatch(p.stem))
+    return sorted(p.stem for p in folder(root).glob('*.json') if edge.tools.config.SAFE_ID.fullmatch(p.stem))
 
 
-def load(station_id, root=edge.core.config.CONFIG_ROOT):
+def load(station_id, root=edge.tools.config.CONFIG_ROOT):
     """读一个工位配置。
 
     异常：文件不存在抛 KeyError（接口据此回 404 语义）；文件里的 id 与文件名不一致抛
@@ -60,13 +61,9 @@ def load(station_id, root=edge.core.config.CONFIG_ROOT):
     return station
 
 
-def save(station, root=edge.core.config.CONFIG_ROOT):
+def save(station, root=edge.tools.config.CONFIG_ROOT):
     """保存工位配置：先写 .json.tmp 再原子替换，避免断电或并发读写留下半个文件。"""
-    path = path_of(station['id'], root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix('.json.tmp')
-    tmp.write_bytes((json.dumps(station, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
-    tmp.replace(path)
+    write_json(path_of(station['id'], root), station)
 
 
 def runtime(station):
@@ -74,15 +71,15 @@ def runtime(station):
     return {**RUNTIME_DEFAULTS, **station.get('runtime', {})}
 
 
-def published(station, root=edge.core.config.CONFIG_ROOT):
+def published(station, root=edge.tools.config.CONFIG_ROOT):
     """取工位当前上线的 (工艺, 工位绑定) 两个不可变版本对象。
 
     异常：指针指向的版本在本地不存在时抛 KeyError——断网时靠本地已发布版本运行，
     缺版本说明这个工位本来就没部署好。
     """
     d = station['deploy']
-    return (edge.core.config.load('recipes', d['recipe']['id'], d['recipe']['version'], root),
-            edge.core.config.load('bindings', d['binding']['id'], d['binding']['version'], root))
+    return (edge.tools.config.load('recipes', d['recipe']['id'], d['recipe']['version'], root),
+            edge.tools.config.load('bindings', d['binding']['id'], d['binding']['version'], root))
 
 
 def source_id(station, binding):
@@ -97,7 +94,7 @@ def source_id(station, binding):
     return wanted
 
 
-def errors(station, root=edge.core.config.CONFIG_ROOT):
+def errors(station, root=edge.tools.config.CONFIG_ROOT):
     """这个工位现在能不能跑：返回问题清单，空列表表示可用。
 
     检查项：结构版本与标识、上线版本能否加载、绑定与工艺是否配套、视频源、运行时参数、
@@ -107,7 +104,7 @@ def errors(station, root=edge.core.config.CONFIG_ROOT):
     found = []
     if station.get('schemaVersion') != SCHEMA:
         found.append(f'schemaVersion 必须是 {SCHEMA}')
-    if not edge.core.config.SAFE_ID.fullmatch(str(station.get('id', ''))):
+    if not edge.tools.config.SAFE_ID.fullmatch(str(station.get('id', ''))):
         found.append('id 只能含字母、数字、- 和 _')
     if not station.get('name'):
         found.append('缺少工位名称 name')

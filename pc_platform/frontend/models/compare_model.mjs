@@ -56,7 +56,8 @@ export function caseTags(summary) {
 
 /** Progress of a case's two runs, in words. */
 export function runProgress(status) {
-  const one = s => s.status === 'done' ? '完成' : s.status === 'failed' ? `失败：${s.error || ''}` : s.status === 'running'
+  const one = s => s.status === 'done' ? '完成' : s.status === 'missing' ? '已删除'
+    : s.status === 'failed' ? `失败：${s.error || ''}` : s.status === 'running'
     ? `${s.stage === 'facts' ? '提取画面信息' : s.stage === 'preview' ? '生成预览' : s.stage === 'recognize' ? '识别' : s.stage === 'judge' ? '判定' : '准备'} ${Math.round((s.progress || 0) * 100)}%`
     : '排队中';
   return {a: one(status.baselineRun), b: one(status.candidateRun)};

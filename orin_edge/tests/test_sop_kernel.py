@@ -5,7 +5,7 @@
 """
 import unittest
 
-from edge.core.kernel import Observation, Plan, Prerequisite, Step, evaluate, validate_plan
+from edge.judging.kernel import Observation, Plan, Prerequisite, Step, evaluate, validate_plan
 
 
 def legacy_plan(max_gap=None):

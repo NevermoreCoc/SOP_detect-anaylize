@@ -1,6 +1,6 @@
 """工位录像设置：推荐档位、校验与保存（写进工位配置的 recording 段，随“下发换型”到 Orin）。
 
-录像本身在 Orin 上做（orin_edge/edge/runtime/recorder.py），这里只编排参数。校验口径与 Orin 的
+录像本身在 Orin 上做（orin_edge/edge/capture/recorder.py），这里只编排参数。校验口径与 Orin 的
 recording_errors 一致，Orin 收到后还会再校验一遍。
 
 档位（用户 2026-12-15 认可“标准”为缺省）：兼顾再训练、追溯和链路负担。

@@ -1,13 +1,13 @@
 """工步说明（edge.explain）：人话的原因、带名字的预览框，以及带进轮记录的顺序。
 
 判定来自内核对 tests.fixtures 合成事件流的判断，不代表识别精度。
-依赖 config/published 下已发布的工艺、绑定与动作库。
+依赖 config/pushed/published 下已发布的工艺、绑定与动作库。
 边界：只验证措辞与映射，不验证看板怎么显示；复核与统计在 PC／看板侧。
 """
 import tempfile
 import unittest
 
-import edge.core.config
+import edge.tools.config
 from edge.records import cycles
 from edge.station import stations
 from tests.fixtures import fixture
@@ -20,7 +20,7 @@ def setup(case='normal'):
     """取上线工位的一套配置，并用合成事件流跑出一次判定视图。"""
     station = stations.load('station40')
     recipe, binding = stations.published(station)
-    atoms = edge.core.config.load_library()['atoms']
+    atoms = edge.tools.config.load_library()['atoms']
     sim = fixture(recipe, binding, case)
     view = cycle_view(recipe, binding, atoms, sim['observations'], sim['run']['source'], sim['run']['start_s'],
                       sim['run']['end_s'])
@@ -38,7 +38,7 @@ class ExplainTest(unittest.TestCase):
     def test_need_sentence_names_targets_and_prerequisites(self):
         """验证需求句点名目标，有同位置前置时带上"…完成后"，且只提当前目标。"""
         recipe, binding, atoms, _ = setup()
-        names = Names(recipe, binding, atoms, edge.core.config.load_library()['subjects'])
+        names = Names(recipe, binding, atoms, edge.tools.config.load_library()['subjects'])
         checks = {c['id']: c for card in recipe['cards'] for c in card['checks']}
         self.assertEqual(names.need(checks['install-couplings']), '用接头组件对 接头A、接头B 各做一次「安装」')
         self.assertTrue(names.need(checks['tighten-couplings']).startswith('「安装接头组件」在同一位置完成后，'))

@@ -1,4 +1,4 @@
-"""手部几何事实（edge.core.facts.hands），输入是合成关键点，不调用 MediaPipe。
+"""手部几何事实（edge.facts.hands），输入是合成关键点，不调用 MediaPipe。
 
 关键点由测试自己按固定坐标编出来（张开的手、握拳、圆环），只验证几何计算与形态判断。
 边界：不评价 MediaPipe 在真实画面上的准确率，也不做左右手标签判断。
@@ -6,7 +6,7 @@
 import math
 import unittest
 
-from edge.core.facts.hands import box_distance, finger_curl, frame_hands, grip_point, hand_facts, hand_pose_problem, holding_hand, pen_ends
+from edge.facts.hands import box_distance, finger_curl, frame_hands, grip_point, hand_facts, hand_pose_problem, holding_hand, pen_ends
 
 
 

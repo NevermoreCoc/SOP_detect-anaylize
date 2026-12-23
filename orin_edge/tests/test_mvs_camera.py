@@ -11,7 +11,7 @@ from unittest import mock
 import numpy as np
 from pathlib import Path
 
-from edge.runtime import mvs_camera, video_source
+from edge.capture import mvs_camera, video_source
 from edge.station import stations
 
 BGR8 = 0x02180015

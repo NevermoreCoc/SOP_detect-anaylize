@@ -10,7 +10,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-import edge.core.config
+import edge.tools.config
 from edge.main import create_edge_app
 from edge.runtime.events import EventHub
 
@@ -62,9 +62,9 @@ class FeedbackTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.configs = self.tmp / 'configs'
-        root = Path(edge.core.config.CONFIG_ROOT)
-        shutil.copytree(root / 'stations', self.configs / 'stations')
-        shutil.copytree(root / 'published', self.configs / 'published')
+        root = Path(edge.tools.config.CONFIG_ROOT)
+        shutil.copytree(root / 'pushed' / 'stations', self.configs / 'pushed' / 'stations')
+        shutil.copytree(root / 'pushed' / 'published', self.configs / 'pushed' / 'published')
         self.live = FakeLive()
         self.app = create_edge_app(data=self.tmp / 'data', configs=self.configs, live=self.live)
 
@@ -77,7 +77,7 @@ class FeedbackTests(unittest.TestCase):
     def test_deploy_changed_is_logged_and_published(self):
         """验证本机切换上线版本：响应带摘要、写 INFO 日志、推 deploy_changed 事件。"""
         with TestClient(self.app) as client:
-            with self.assertLogs('edge.api', 'INFO') as logs:
+            with self.assertLogs('edge.tools.api', 'INFO') as logs:
                 response = client.put(f'/api/edge/stations/{STATION}/deploy',
                                       json={'recipe': {'id': 'oil-tank', 'version': 6},
                                             'binding': {'id': 'oil-tank-station40-reference', 'version': 4},
@@ -91,7 +91,7 @@ class FeedbackTests(unittest.TestCase):
     def test_workorder_activation_is_logged_and_published(self):
         """验证工单下发：响应摘要含编号，事件带工单号与操作人。"""
         with TestClient(self.app) as client:
-            with self.assertLogs('edge.api', 'INFO'):
+            with self.assertLogs('edge.tools.api', 'INFO'):
                 response = client.post(f'/api/edge/stations/{STATION}/workorder',
                                        json={'number': 'WO-1', 'product': '油箱A', 'by': '张工'})
         self.assertEqual(response.status_code, 200, response.text)
@@ -111,11 +111,11 @@ class FeedbackTests(unittest.TestCase):
 
     def test_config_receive_is_published_with_written_versions(self):
         """验证 PC 下发工艺+绑定：事件里写清上线版本与写入了几个版本文件。"""
-        recipe = edge.core.config.load('recipes', 'oil-tank', None, self.configs)
-        binding = edge.core.config.load('bindings', 'oil-tank-station40-reference', None, self.configs)
+        recipe = edge.tools.config.load('recipes', 'oil-tank', None, self.configs)
+        binding = edge.tools.config.load('bindings', 'oil-tank-station40-reference', None, self.configs)
         changed = {**recipe, 'version': recipe['version'] + 1}
         with TestClient(self.app) as client:
-            with self.assertLogs('edge.api', 'INFO'):
+            with self.assertLogs('edge.tools.api', 'INFO'):
                 response = client.post(f'/api/edge/stations/{STATION}/config',
                                        json={'recipe': changed, 'binding': binding, 'by': '工艺B'})
         self.assertEqual(response.status_code, 200, response.text)

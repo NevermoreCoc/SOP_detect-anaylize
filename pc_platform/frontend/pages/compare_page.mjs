@@ -150,7 +150,9 @@ function caseSection(item) {
     return `<section class="panel cmp-case">${head}
       <p>基准运行 ${esc(item.baselineRun)}${item.reused[0] ? '（复用已有运行）' : ''}：${esc(p.a)}</p>
       <p>候选运行 ${esc(item.candidateRun)}${item.reused[1] ? '（复用已有运行）' : ''}：${esc(p.b)}</p>
-      ${item.failed ? '<p class="form-error">有运行失败，可在“运行与回放”里查看原因并重试。</p>' : '<p class="micro">画面信息有缓存时只需识别和判定，几秒到几十秒；换了模型要重新提取画面信息，需要几分钟。</p>'}</section>`;
+      ${item.missing ? '<p class="form-error">有运行记录已删除，无法继续对比。</p>'
+        : item.failed ? '<p class="form-error">有运行失败，可在“运行与回放”里查看原因并重试。</p>'
+        : '<p class="micro">画面信息有缓存时只需识别和判定，几秒到几十秒；换了模型要重新提取画面信息，需要几分钟。</p>'}</section>`;
   }
   const cmp = item.comparison;
   const names = Object.fromEntries(cmp.nodes.map(n => [n.check, n.name]));

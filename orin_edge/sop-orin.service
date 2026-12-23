@@ -1,0 +1,43 @@
+# sop-orin 服务的 systemd 单元文件：负责 Orin 工位端实时识别进程的启动、自启与异常拉起。
+# 复制到 /etc/systemd/system/sop-orin.service，按现场修改运行用户与路径后执行：
+#   sudo systemctl daemon-reload && sudo systemctl enable --now sop-orin
+# 启动参数（SERVER_HOST / SERVER_PORT / SERVER_BOARD_URL / SERVER_AUTOSTART）、相机账号密码与
+# SOP_EDGE_TOKEN 都在 config/local/.env；EnvironmentFile 把整份文件注入进程环境，serve.py 也读它取参数。
+# 改完执行 sudo systemctl restart sop-orin 生效。
+# 单元定义开始
+[Unit]
+# 单元说明：SOP 运营端（实时识别与看板）
+Description=SOP 运营端（实时识别与看板）
+# 等网络在线后再启动，避免开机时看板地址或相机网络尚未就绪
+After=network-online.target
+# 希望网络在线目标被拉起，与 After 配合保证启动顺序
+Wants=network-online.target
+# 服务定义开始
+[Service]
+# 以 sop 账号运行服务，避免使用 root
+User=sop
+# 进程工作目录设为代码目录，serve.py 与相对路径配置都以此为准
+WorkingDirectory=/opt/orin_edge
+# 启动时加载本机 .env：提供相机账号密码、SOP_EDGE_TOKEN 等进程环境变量
+EnvironmentFile=/opt/orin_edge/config/local/.env
+# Jetson 上先加载 torch/TensorRT 后，GStreamer 的 nvvidconv / nvv4l2h264enc 插件会因静态 TLS 不足
+# 加载失败（cannot allocate memory in static TLS block），录像随之报 "no element nvvidconv"。
+# 进程启动时预加载 GLdispatch，插件就能正常加载；非 Jetson 机器上这个文件不存在只会多一行加载器警告。
+# 设置预加载库环境变量 LD_PRELOAD，解决 Jetson 上 GStreamer 插件加载失败问题
+Environment=LD_PRELOAD=/usr/lib/aarch64-linux-gnu/libGLdispatch.so.0
+# 用虚拟环境里的 Python 启动服务入口 serve.py；启动参数从 config/local/.env 读取
+ExecStart=/opt/orin_edge/.venv/bin/python serve.py
+# 进程无论正常退出还是异常退出都自动重启
+Restart=always
+# 重启前等待 5 秒，避免频繁崩溃时反复拉起
+RestartSec=5
+# 保守看门狗：服务每 20s 检查事件循环与工位进展并喂狗，超过 120s 无进展由 systemd 自动拉起；
+# 与 Restart=always 及 apply_update.py 的 SIGTERM/SIGKILL 重启方式兼容。改此文件后需手工 sudo 更新系统单元或 drop-in。
+# 允许主进程发送看门狗就绪通知（sd_notify），WatchdogSec 才能生效
+NotifyAccess=main
+# 看门狗超时 120 秒：超过该时间未收到喂狗通知则判定进程卡死并重启
+WatchdogSec=120
+# 安装定义开始
+[Install]
+# 多用户运行级别时启用该服务，实现开机自启
+WantedBy=multi-user.target

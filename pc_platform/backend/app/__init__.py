@@ -29,5 +29,5 @@
 基础层
   paths.py、project_config.py、utils.py
 
-`pc_platform/serve.py` 导入 `app.api:main`；识别与判定源码与 Orin 同源，PC 只做离线复算。
+`pc_platform/serve.py` 是进程入口，调用 `app.api:create_app` 并用 uvicorn.run 启动；识别与判定源码与 Orin 同源，PC 只做离线复算。
 """

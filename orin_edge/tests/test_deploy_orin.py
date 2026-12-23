@@ -1,6 +1,6 @@
-"""部署脚本里不需要 Jetson 就能测的部分：版本解析、导出规划与取流统计。
+"""部署与工具脚本里不需要 Jetson 就能测的部分：版本解析、导出规划与取流统计。
 
-check_env／export_engines／probe_stream 三个脚本按文件路径动态载入，
+check_env／probe_stream 在 deploy/orin，export_engines 在 edge/tools，均按文件路径动态载入，
 只调用它们的纯函数；不装环境、不连相机、不跑 TensorRT，输入都是合成文本与数值。
 边界：真机上的 JetPack、GStreamer 与 engine 导出结果不在这里验证。
 """
@@ -8,14 +8,15 @@ import importlib.util
 import unittest
 from pathlib import Path
 
-import edge.core.config
+import edge.tools.config
 from edge.station import stations
 DEPLOY = Path(__file__).resolve().parents[1] / 'deploy' / 'orin'
+TOOLS = Path(__file__).resolve().parents[1] / 'edge' / 'tools'
 
 
-def load(name):
-    """按文件名把 deploy/orin 下的脚本当模块载入（这些脚本不在包的导入路径里）。"""
-    spec = importlib.util.spec_from_file_location(f'deploy_{name}', DEPLOY / f'{name}.py')
+def load(name, folder=DEPLOY):
+    """按文件名把脚本当模块载入（这些脚本不在包的导入路径里）。"""
+    spec = importlib.util.spec_from_file_location(f'deploy_{name}', folder / f'{name}.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -48,8 +49,8 @@ class ExportPlanTest(unittest.TestCase):
 
     def test_plan_covers_yolo_models_and_station_block(self):
         """验证规划只列 YOLO 模型、任务类型取自 TASKS，拼出的 runtime 字段能通过工位校验。"""
-        m = load('export_engines')
-        binding = edge.core.config.load('bindings', 'oil-tank-station40-reference')
+        m = load('export_engines', TOOLS)
+        binding = edge.tools.config.load('bindings', 'oil-tank-station40-reference')
         out = m.ROOT / 'models' / 'engines' / 'b-v3'
         entries = m.plan(binding, out)
         self.assertEqual({e['model'] for e in entries}, {'parts', 'wrenchHeads', 'penKeypoints'})

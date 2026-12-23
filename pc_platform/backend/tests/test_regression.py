@@ -88,6 +88,23 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(result['frames'][0]['frames'], 2, 'frames are compared on the shared window only')
 
 
+class DeletedRunTests(unittest.TestCase):
+    def test_regression_report_tolerates_deleted_runs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(Path(folder) / 'platform_data')
+            regressions = regression.Regressions(store.root)
+            record = regressions.create({
+                'by': '张三', 'recipeId': 'r', 'baseline': {'label': 'a'}, 'candidate': {'label': 'b'},
+                'cases': [{'case': {'id': 'c', 'start_s': 0, 'end_s': 1}, 'baselineRun': 'gone-a',
+                           'candidateRun': 'gone-b', 'reused': [False, False]}]})
+            result = regression.report(regressions, store, record['id'], lambda *args: None)
+            self.assertTrue(result['missing'])
+            self.assertFalse(result['finished'])
+            self.assertEqual(result['cases'][0]['status'],
+                             {'baselineRun': {'status': 'missing'}, 'candidateRun': {'status': 'missing'}})
+            self.assertIn('已删除', regression.summary_line(result))
+
+
 class WindowsLockTests(unittest.TestCase):
     def test_reads_and_replaces_retry_while_another_thread_holds_the_file(self):
         from app import storage as platform_store

@@ -5,7 +5,7 @@
 """
 import unittest
 
-from edge.core.facts.postprocess import suppress_pen_fragments
+from edge.facts.postprocess import suppress_pen_fragments
 
 
 def box(bounds, confidence=.9, class_id=14):

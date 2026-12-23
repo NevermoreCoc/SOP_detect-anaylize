@@ -1,29 +1,29 @@
 """把一轮时间窗口交给内核判定，产出轮记录所依据的结构。
 
-职责与位置：live.py 的 CycleTracker 每拍调 open_state（轮进行中）、轮结束时调 closed_judgment；
+职责与位置：runtime/tracker.py 的 CycleTracker 每拍调 open_state（轮进行中）、轮结束时调 closed_judgment；
 落盘由 edge/records/cycles.py 完成，这里只负责组视图并调内核。
 内容与工程端回放判定一致：节点及其终态、归到节点上的观察、观察列表、状态时间线、问题清单，
 外加每个节点的白话事实与应有的／实际的步骤顺序。
-边界：全部结论来自 edge/core/run/view.py 与 edge/core/kernel.py——本模块不判定、不改口径、
+边界：全部结论来自 edge/records/view.py 与 edge/judging/kernel.py——本模块不判定、不改口径、
 不引入第二套规则。
 """
 import functools
 
-import edge.core.config
+import edge.tools.config
 from edge.records.explain import Names, describe
-from edge.core.run.view import build_run, final_summary, judge, node_observations, node_states, timeline
+from edge.records.view import build_run, final_summary, judge, node_observations, node_states, timeline
 
 
 @functools.lru_cache(maxsize=1)
 def default_subjects():
     """动作库里的主语表（“用右手”“用笔”之类）；缓存一次，避免每拍重读配置。"""
-    return edge.core.config.load_library().get('subjects', {})
+    return edge.tools.config.load_library().get('subjects', {})
 
 
 def wire(o):
     """给一条观察补齐线上格式的可选字段（trusted、idle、target、targetOptions）。
 
-    缺省值与 edge.core.run.view 的约定保持一致：可信、非空闲、无目标、无可选目标，
+    缺省值与 edge.records.view 的约定保持一致：可信、非空闲、无目标、无可选目标，
     这样实时观察与回放观察走同一套内核入口。
     """
     return {'trusted': True, 'idle': False, 'target': None, 'targetOptions': [], **o}

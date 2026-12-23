@@ -14,9 +14,9 @@
     }
   },
   "source": {
-    "kind": "mvs",
-    "exposureAuto": "continuous",
-    "gainAuto": "continuous"
+    "kind": "file",
+    "video": "c588fdcebca03d91538302f7eb562f3dfeebe79c038c047a239cb80eea1b675a",
+    "loop": true
   },
   "runtime": {
     "sampleIntervalS": 0.1,

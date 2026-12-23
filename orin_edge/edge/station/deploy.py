@@ -8,24 +8,24 @@ PC 负责工序编排与换型配置，Orin 负责采集、推理与判定。这
 import json
 from pathlib import Path
 
-import edge.core.config
-from edge.core.paths import ROOT
-from edge.core.kernel import recipe_errors
-from edge.core.recognition.engine import recognition_errors
+import edge.tools.config
+from edge.tools.paths import ROOT
+from edge.judging.kernel import recipe_errors
+from edge.recognition.engine import recognition_errors
 
 from edge.station import stations
 
 
-def validate(recipe, binding, configs=edge.core.config.CONFIG_ROOT):
+def validate(recipe, binding, configs=edge.tools.config.CONFIG_ROOT):
     """工艺与工位绑定的校验问题；与 PC 发布时用的是同一套内核和识别校验。
 
     返回问题字符串列表，空列表表示可用；只校验结构与语义一致性，不改任何文件。
     """
-    return recipe_errors(recipe, binding, edge.core.config.load_library(configs)['atoms']) \
+    return recipe_errors(recipe, binding, edge.tools.config.load_library(configs)['atoms']) \
         or recognition_errors(recipe, binding)[0]
 
 
-def bundle(data, configs=edge.core.config.CONFIG_ROOT):
+def bundle(data, configs=edge.tools.config.CONFIG_ROOT):
     """检查下发内容，返回 (工艺, 工位绑定)；不合法就不落地。
 
     参数：data 是 PC 下发的 JSON（要有 recipe 与 binding 两个完整对象）；
@@ -36,7 +36,7 @@ def bundle(data, configs=edge.core.config.CONFIG_ROOT):
     pair = []
     for name, key in (('工艺', 'recipe'), ('工位绑定', 'binding')):
         config = data.get(key)
-        if not isinstance(config, dict) or not edge.core.config.SAFE_ID.fullmatch(str(config.get('id') or '')) \
+        if not isinstance(config, dict) or not edge.tools.config.SAFE_ID.fullmatch(str(config.get('id') or '')) \
                 or type(config.get('version')) is not int or config['version'] < 1:
             raise ValueError(f'{name}要下发完整内容与正整数版本')
         pair.append(config)
@@ -47,14 +47,14 @@ def bundle(data, configs=edge.core.config.CONFIG_ROOT):
     return recipe, binding
 
 
-def write(kind, config, configs=edge.core.config.CONFIG_ROOT):
+def write(kind, config, configs=edge.tools.config.CONFIG_ROOT):
     """写一个已发布版本；已有同版本时只接受完全相同的内容。
 
     参数：kind 'recipes' 或 'bindings'；config 完整版本对象；configs 配置根。
     返回：{'kind', 'id', 'version', 'written'}，written=False 表示该版本已在、内容相同。
     异常：同版本已存在但内容不同时抛 ValueError——已发布版本只增不改，要改就发新版本。
     """
-    path = edge.core.config.path_of(kind, config['id'], config['version'], configs)
+    path = edge.tools.config.path_of(kind, config['id'], config['version'], configs)
     if path.exists():
         if json.loads(path.read_text(encoding='utf-8')) != config:
             raise ValueError(f'{config["id"]} v{config["version"]} 已存在且内容不同，已发布的版本不能改')
@@ -107,7 +107,7 @@ def create_station(station_id, data, recipe, binding):
         raise ValueError('station 必须是工位配置对象')
     source = supplied.get('source')
     if source is None:
-        from edge.core.run.videos import load_registry
+        from edge.records.videos import load_registry
         source_ids = {s['id'] for s in binding.get('sources', [])}
         registered = [v for v in load_registry()['videos'] if v.get('source') in source_ids]
         if len(registered) != 1:
@@ -160,7 +160,7 @@ def update_station(station, supplied):
     return changed
 
 
-def receive(cycle_store, station_id, data, configs=edge.core.config.CONFIG_ROOT, live=None):
+def receive(cycle_store, station_id, data, configs=edge.tools.config.CONFIG_ROOT, live=None):
     """接收 PC 下发的换型结果并上线；工位不存在时自动创建。
 
     参数：cycle_store 轮记录存储（写 deployments.jsonl）；station_id 工位；

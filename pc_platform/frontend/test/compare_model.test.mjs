@@ -36,4 +36,6 @@ test('case tags summarise a comparison', () => {
     ['只有逐帧条件有细微变化']);
   assert.deepEqual(runProgress({baselineRun: {status: 'done'}, candidateRun: {status: 'running', stage: 'facts', progress: 0.42}}),
     {a: '完成', b: '提取画面信息 42%'});
+  assert.deepEqual(runProgress({baselineRun: {status: 'done'}, candidateRun: {status: 'missing'}}),
+    {a: '完成', b: '已删除'});
 });

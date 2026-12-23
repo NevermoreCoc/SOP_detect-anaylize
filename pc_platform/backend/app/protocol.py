@@ -2,6 +2,7 @@
 import json
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 
 def _check(url):
@@ -40,6 +41,44 @@ def get(url, *, token=None, timeout=10, label='Orin'):
         raise _http_error(error, label) from error
     except (urllib.error.URLError, TimeoutError, OSError) as error:
         raise _failure(error, url, label) from error
+    return json.loads(raw.decode('utf-8')) if raw else {}
+
+
+def exists(url, *, token=None, timeout=5, label='看板'):
+    """问对端某个资源是否已存在（HEAD）：存在返回 True，404 返回 False，其余错误照常抛出。"""
+    _check(url)
+    headers = {}
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    request = urllib.request.Request(url, headers=headers, method='HEAD')
+    try:
+        with urllib.request.urlopen(request, timeout=timeout):
+            return True
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return False
+        raise _http_error(error, label) from error
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        raise _failure(error, url, label) from error
+
+
+def post_file(url, path, *, token=None, timeout=600, label='看板'):
+    """把本机文件流式上传到对端，避免大录像一次性读进内存。"""
+    _check(url)
+    path = path if hasattr(path, 'open') else Path(path)
+    size = path.stat().st_size
+    headers = {'Content-Type': 'application/octet-stream', 'Content-Length': str(size)}
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    with path.open('rb') as handle:
+        request = urllib.request.Request(url, data=handle, headers=headers, method='POST')
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                raw = response.read()
+        except urllib.error.HTTPError as error:
+            raise _http_error(error, label) from error
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            raise _failure(error, url, label) from error
     return json.loads(raw.decode('utf-8')) if raw else {}
 
 

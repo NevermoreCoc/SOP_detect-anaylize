@@ -12,35 +12,18 @@
 激活时只接受本机已发布的版本；没给版本就沿用当前上线版本。版本切换会重启实时
 运行时，进行中的轮按未结束处理（不写轮记录），与“上线版本只增不改”的约定一致。
 """
-import datetime
-import json
 import threading
 
-import edge.core.config
+import edge.tools.config
 from edge.station import deploy, stations
-from edge.records.cycles import append_line
-from edge.storage import read_json, read_jsonl
+from edge.tools.storage import append_line, now, read_json, read_jsonl, write_json
 SCHEMA = 'sop.workorder.v1'
 LOCK = threading.Lock()      # 工单／操作员文件的写入互斥，避免接口并发时写坏 JSON
-
-
-def now():
-    """当前墙上时间，带时区的 ISO 字符串（秒精度），作为记录里的时间戳。"""
-    return datetime.datetime.now().astimezone().isoformat(timespec='seconds')
 
 
 def _path(store, station_id, name):
     """工位数据目录下的某个文件名，拼成完整路径。"""
     return store.station_dir(station_id) / name
-
-
-def _write_json(path, data):
-    """原子写 JSON：先写 .tmp 再替换，避免中途失败留下半个文件让读侧解析不了。"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + '.tmp')
-    with tmp.open('w', encoding='utf-8', newline='\n') as handle:
-        handle.write(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
-    tmp.replace(path)
 
 
 def current(store, station_id):
@@ -61,7 +44,7 @@ def operator(store, station_id):
     return read_json(path) if path.exists() else None
 
 
-def set_operator(store, station_id, data, configs=edge.core.config.CONFIG_ROOT):
+def set_operator(store, station_id, data, configs=edge.tools.config.CONFIG_ROOT):
     """登记在岗操作员（编号必填，姓名可选），之后每轮记录都会带上他。
 
     参数：store 数据存储；station_id 工位；data 含 id、可选 name / by；configs 配置根。
@@ -75,7 +58,7 @@ def set_operator(store, station_id, data, configs=edge.core.config.CONFIG_ROOT):
     name = str(data.get('name') or '').strip() or None
     record = {'id': ident, 'name': name, 'setAt': now(), 'by': str(data.get('by') or '').strip() or None}
     with LOCK:
-        _write_json(_path(store, station_id, 'operator.json'), record)
+        write_json(_path(store, station_id, 'operator.json'), record)
     return record
 
 
@@ -86,13 +69,13 @@ def _version(data, key, label):
     只留指针不留内容：工单引用本机已发布的版本，不把配置本身塞进工单。
     """
     spec = data.get(key)
-    if not isinstance(spec, dict) or not edge.core.config.SAFE_ID.fullmatch(str(spec.get('id') or '')) \
+    if not isinstance(spec, dict) or not edge.tools.config.SAFE_ID.fullmatch(str(spec.get('id') or '')) \
             or type(spec.get('version')) is not int or spec['version'] < 1:
         raise ValueError(f'{label}要提供 id 与正整数 version')
     return {'id': str(spec['id']), 'version': spec['version']}
 
 
-def activate(store, station_id, data, configs=edge.core.config.CONFIG_ROOT, live=None):
+def activate(store, station_id, data, configs=edge.tools.config.CONFIG_ROOT, live=None):
     """激活一张工单：记下来；给了版本就把工位切到那些版本上。
 
     参数：store 数据存储；station_id 工位；data 工单内容（number、by 必填，可带 product、
@@ -115,8 +98,8 @@ def activate(store, station_id, data, configs=edge.core.config.CONFIG_ROOT, live
     changed = station
     if has_recipe:
         target = {'recipe': _version(data, 'recipe', '工艺'), 'binding': _version(data, 'binding', '工位绑定')}
-        recipe = edge.core.config.load('recipes', target['recipe']['id'], target['recipe']['version'], configs)
-        binding = edge.core.config.load('bindings', target['binding']['id'], target['binding']['version'], configs)
+        recipe = edge.tools.config.load('recipes', target['recipe']['id'], target['recipe']['version'], configs)
+        binding = edge.tools.config.load('bindings', target['binding']['id'], target['binding']['version'], configs)
         if binding.get('recipeId') and binding['recipeId'] != recipe['id']:
             raise ValueError(f'工位绑定 {binding["id"]} 属于工艺 {binding["recipeId"]}，与工单工艺 {recipe["id"]} 不符')
         changed = {**station, 'deploy': target}
@@ -136,7 +119,7 @@ def activate(store, station_id, data, configs=edge.core.config.CONFIG_ROOT, live
         'by': by, 'note': str(data.get('note') or '').strip() or None, 'activatedAt': now(),
     }
     with LOCK:
-        _write_json(_path(store, station_id, 'workorder.json'), record)
+        write_json(_path(store, station_id, 'workorder.json'), record)
         append_line(_path(store, station_id, 'workorders.jsonl'), record)
     if changed is not station:
         stations.save(changed, configs)

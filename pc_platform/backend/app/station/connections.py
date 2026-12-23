@@ -174,3 +174,22 @@ def push(base, station_id, body, token=None, poster=None, timeout=30):
     """把一份下发内容送到看板；失败由调用方记录，不回滚已成功的 Orin 下发。"""
     return (poster or protocol.post)(f'{base}/api/board/stations/{quote(station_id, safe="")}/config',
                                      token=token, payload=body, timeout=timeout, label='看板')
+
+
+def upload_video(base, sha, path, token=None, timeout=600, exists=None, uploader=None):
+    """把离线录像复制到看板本机；看板已有同一指纹时跳过，看板端独立播放不依赖 PC / Orin。"""
+    url = f'{base}/api/board/videos/{quote(str(sha), safe="")}'
+    if (exists or protocol.exists)(url, token=token, label='看板'):
+        return {'sha': sha, 'exists': True}
+    return (uploader or protocol.post_file)(url, path, token=token, timeout=timeout, label='看板')
+
+
+def upload_edge_video(base, sha, path, token=None, timeout=600, exists=None, uploader=None, source='', by=''):
+    """把离线录像同步到 Orin 本机（同指纹跳过），让 Orin 回放识别能读到与看板相同的录像。"""
+    url = f'{base}/api/edge/videos/{quote(str(sha), safe="")}'
+    if (exists or protocol.exists)(url, token=token, label='Orin'):
+        return {'sha': sha, 'exists': True}
+    if source or by:
+        from urllib.parse import urlencode
+        url = f'{url}?{urlencode({"source": source, "by": by})}'
+    return (uploader or protocol.post_file)(url, path, token=token, timeout=timeout, label='Orin')

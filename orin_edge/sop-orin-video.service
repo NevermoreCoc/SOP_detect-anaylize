@@ -1,0 +1,22 @@
+# sop-orin-video 服务的 systemd 单元文件：独立视频推流，与实时识别进程 serve.py 分开。
+# 识别服务未启动、退出、停止或出错时，本服务仍按工位相机源向看板推送原始实时画面；
+# 识别服务运行时本服务自动释放相机。复制到 /etc/systemd/system/sop-orin-video.service，
+# 按现场修改运行用户与路径后执行：
+#   sudo systemctl daemon-reload && sudo systemctl enable --now sop-orin-video
+# 改完执行 sudo systemctl restart sop-orin-video 生效。
+[Unit]
+Description=SOP Orin 独立视频推流
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=sop
+WorkingDirectory=/opt/orin_edge
+EnvironmentFile=/opt/orin_edge/config/local/.env
+Environment=LD_PRELOAD=/usr/lib/aarch64-linux-gnu/libGLdispatch.so.0
+ExecStart=/opt/orin_edge/.venv/bin/python video_serve.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

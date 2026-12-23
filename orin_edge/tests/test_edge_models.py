@@ -1,7 +1,7 @@
 """模型下发：只接收与工位绑定指纹一致的 .pt，在本机转换（测试里用假转换器），失败保留旧 engine。
 
 权重内容是合成的假字节，转换器也是假的，所以这里验证的是校验、回执与切换流程，不是 TensorRT 导出结果。
-依赖 config/published 下已发布绑定与工位配置，测试用临时副本。
+依赖 config/pushed/published 下已发布绑定与工位配置，测试用临时副本。
 边界：不碰真实模型文件与真实推理，只覆盖下发到落盘这一段。
 """
 import base64
@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import edge.core.config
+import edge.tools.config
 from edge.station import models, stations
 from edge.records.cycles import CycleStore
 STATION = 'station40'
@@ -34,20 +34,20 @@ class ModelDispatchTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.configs = self.tmp / 'configs'
-        root = Path(edge.core.config.CONFIG_ROOT)
-        shutil.copytree(root / 'stations', self.configs / 'stations')
-        shutil.copytree(root / 'published', self.configs / 'published')
+        root = Path(edge.tools.config.CONFIG_ROOT)
+        shutil.copytree(root / 'pushed' / 'stations', self.configs / 'pushed' / 'stations')
+        shutil.copytree(root / 'pushed' / 'published', self.configs / 'pushed' / 'published')
         self.store = CycleStore(self.tmp / 'data' / 'stations')
         self.root = self.tmp / 'repo'
         self.payload = b'fake weights of the dispatched model'
         self.sha = hashlib.sha256(self.payload).hexdigest()
         station = stations.load(STATION, self.configs)
         deploy = station['deploy']
-        binding = copy.deepcopy(edge.core.config.load('bindings', deploy['binding']['id'], deploy['binding']['version'],
+        binding = copy.deepcopy(edge.tools.config.load('bindings', deploy['binding']['id'], deploy['binding']['version'],
                                                 self.configs))
         binding['version'] = VERSION
         binding['models']['parts']['sha256'] = self.sha
-        path = edge.core.config.path_of('bindings', binding['id'], VERSION, self.configs)
+        path = edge.tools.config.path_of('bindings', binding['id'], VERSION, self.configs)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes((json.dumps(binding, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
         stations.save({**station, 'deploy': {'recipe': deploy['recipe'],

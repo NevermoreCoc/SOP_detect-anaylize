@@ -22,31 +22,16 @@ import shutil
 import threading
 from pathlib import Path
 
-import edge.core.config
-from edge.core.paths import ROOT
-from edge.core.run.videos import file_sha256
-from edge.records.cycles import append_line
+import edge.tools.config
+from edge.tools.paths import ROOT
+from edge.records.videos import file_sha256
 from edge.station import deploy, stations
-from edge.storage import read_json, read_jsonl
+from edge.tools.storage import append_line, now, read_json, read_jsonl, write_json
 
 TASKS = {'detector': 'detect', 'keypoints': 'pose'}
 SHA256 = re.compile(r'[0-9a-f]{64}')
 FILENAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*\.pt')
 log = logging.getLogger(__name__)
-
-
-def now():
-    """当前墙上时间，带时区的 ISO 字符串（秒精度），写进转换任务记录。"""
-    return datetime.datetime.now().astimezone().isoformat(timespec='seconds')
-
-
-def _write_json(path, data):
-    """原子写 JSON：先写 .tmp 再替换，避免转换过程中断电留下半个文件。"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + '.tmp')
-    with tmp.open('w', encoding='utf-8', newline='\n') as handle:
-        handle.write(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
-    tmp.replace(path)
 
 
 def current(store, station_id):
@@ -63,7 +48,7 @@ def history(store, station_id, limit=None):
 
 def _save(store, station_id, job, append=False):
     """写转换任务状态；append=True 时同时在流水里追加一条（开始/结束/失败要留痕）。"""
-    _write_json(store.station_dir(station_id) / 'conversion.json', job)
+    write_json(store.station_dir(station_id) / 'conversion.json', job)
     if append:
         append_line(store.station_dir(station_id) / 'conversions.jsonl', job)
 
@@ -126,7 +111,7 @@ def _entries(job, binding, models, out_dir):
     return entries
 
 
-def convert(store, station_id, job, binding, configs=edge.core.config.CONFIG_ROOT, root=ROOT, live=None, exporter=None):
+def convert(store, station_id, job, binding, configs=edge.tools.config.CONFIG_ROOT, root=ROOT, live=None, exporter=None):
     """把这份指纹在绑定里引用的每个模型都导出成 engine，然后才把工位切过去。
 
     参数：store 数据存储；station_id 工位；job 转换任务（就地更新 state/progress）；
@@ -153,7 +138,7 @@ def convert(store, station_id, job, binding, configs=edge.core.config.CONFIG_ROO
             kept = [m for m in previous.get('models', []) if m.get('model') not in job['models']]
         manifest = {'binding': {'id': binding['id'], 'version': binding['version']},
                     'exportedAt': now(), 'source': job['file'], 'models': kept + exported}
-        _write_json(manifest_path, manifest)
+        write_json(manifest_path, manifest)
         runtime = deploy.tensorrt_runtime(binding, root)
         if runtime is None:   # 还没把工位绑定的所有模型都转完：保留现状，等后续下发再切
             done = {m['model'] for m in manifest['models']}
@@ -179,7 +164,7 @@ def convert(store, station_id, job, binding, configs=edge.core.config.CONFIG_ROO
     return job
 
 
-def receive(store, station_id, data, configs=edge.core.config.CONFIG_ROOT, root=ROOT, live=None, exporter=None,
+def receive(store, station_id, data, configs=edge.tools.config.CONFIG_ROOT, root=ROOT, live=None, exporter=None,
             wait=False):
     """接收一个 .pt（base64 传输）+ sha256；指纹必须已在工位绑定里登记。
 

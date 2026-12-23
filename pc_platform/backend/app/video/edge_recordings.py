@@ -1,6 +1,6 @@
 """从 Orin 拉取工位录像进“待标注收件箱”，人指定用途后再登记进录像登记表。
 
-数据飞轮的 PC 一侧：Orin 在识别的同时按墙钟切段录像（orin_edge/edge/runtime/recorder.py），
+数据飞轮的 PC 一侧：Orin 在识别的同时按墙钟切段录像（orin_edge/edge/capture/recorder.py），
 这里按轮结果挑出值得标的轮，只下载覆盖这些轮的录像段，存进收件箱；人在收件箱里看过、
 指定训练／调参／测试用途后，才调用 video_registry.register 正式登记——登记表要求每段录像
 都有用途，收件箱就是“还没定用途”的地方。

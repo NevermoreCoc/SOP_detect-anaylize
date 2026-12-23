@@ -2,11 +2,11 @@
 
 这些只是测试输入（不是模型输出，也不是实测时长），内核像对待任何观察一样判定它们；
 生产代码里没有演示数据生成器。
-依赖 config/published 下已发布的工艺与绑定（检查项、目标角色、依赖关系），不合规时直接报错。
+依赖 config/pushed/published 下已发布的工艺与绑定（检查项、目标角色、依赖关系），不合规时直接报错。
 边界：只造数据、不复刻判定规则；idle 证据填满空档，使"没做"等于"缺失"。
 """
-import edge.core.config
-from edge.core.kernel import recipe_errors
+import edge.tools.config
+from edge.judging.kernel import recipe_errors
 
 CASES = ('normal', 'missing', 'early', 'repeat', 'rework', 'unknown')
 
@@ -23,7 +23,7 @@ def fixture(recipe, binding, case='normal'):
     由它裁剪或改写事件，让不同缺陷场景都能用同一份工艺造出来。
     校验不通过或 case 非法时抛 ValueError；依赖有环时同样报错。
     """
-    errors = recipe_errors(recipe, binding, edge.core.config.load_library()['atoms'])
+    errors = recipe_errors(recipe, binding, edge.tools.config.load_library()['atoms'])
     if errors:
         raise ValueError('；'.join(errors))
     if case not in CASES:
