@@ -1,0 +1,94 @@
+{
+  "generatedAt": "2026-12-15T09:32:01+0800",
+  "binding": "oil-tank-station40-reference",
+  "bindingVersion": 4,
+  "input": "examples/input/40工位油箱组件.mp4#首帧",
+  "device": "cuda:0",
+  "runs": 20,
+  "warmup": 3,
+  "note": "单次 predict 含预处理与 NMS；计时前后同步 CUDA；同一帧、同一 imgsz；就绪耗时含首次推理",
+  "gpu": "Orin",
+  "torch": "2.1.0a0+41361538.nv23.06",
+  "ultralytics": "8.4.234",
+  "tensorrt": "8.5.2.2",
+  "results": [
+    {
+      "model": "parts",
+      "kind": "detector",
+      "imgsz": 640,
+      "pt": {
+        "runs": 20,
+        "meanMs": 31.08,
+        "p50Ms": 29.63,
+        "p95Ms": 36.64,
+        "minMs": 27.16,
+        "fps": 32.2,
+        "readyS": 4.239,
+        "path": "/home/cdjg/Desktop/orin_edge/models/pt/detector_paint_20261014_01/fit/weights/last.pt"
+      },
+      "engine": {
+        "runs": 20,
+        "meanMs": 13.46,
+        "p50Ms": 13.3,
+        "p95Ms": 15.5,
+        "minMs": 12.09,
+        "fps": 74.3,
+        "readyS": 0.568,
+        "path": "/home/cdjg/Desktop/orin_edge/models/engines/oil-tank-station40-reference-v4/parts.engine"
+      },
+      "speedup": 2.31
+    },
+    {
+      "model": "wrenchHeads",
+      "kind": "detector",
+      "imgsz": 640,
+      "pt": {
+        "runs": 20,
+        "meanMs": 29.49,
+        "p50Ms": 29.06,
+        "p95Ms": 33.56,
+        "minMs": 26.11,
+        "fps": 33.9,
+        "readyS": 0.367,
+        "path": "/home/cdjg/Desktop/orin_edge/models/pt/wrench_heads_v1_20261017/fit/weights/last.pt"
+      },
+      "engine": {
+        "runs": 20,
+        "meanMs": 13.52,
+        "p50Ms": 13.45,
+        "p95Ms": 16.81,
+        "minMs": 11.8,
+        "fps": 74.0,
+        "readyS": 0.082,
+        "path": "/home/cdjg/Desktop/orin_edge/models/engines/oil-tank-station40-reference-v4/wrenchHeads.engine"
+      },
+      "speedup": 2.18
+    },
+    {
+      "model": "penKeypoints",
+      "kind": "keypoints",
+      "imgsz": 640,
+      "pt": {
+        "runs": 20,
+        "meanMs": 26.57,
+        "p50Ms": 26.55,
+        "p95Ms": 28.54,
+        "minMs": 25.04,
+        "fps": 37.6,
+        "readyS": 0.388,
+        "path": "/home/cdjg/Desktop/orin_edge/models/pt/pen_keypoints_v2_20261016/fit/weights/last.pt"
+      },
+      "engine": {
+        "runs": 20,
+        "meanMs": 13.25,
+        "p50Ms": 13.49,
+        "p95Ms": 13.98,
+        "minMs": 12.01,
+        "fps": 75.5,
+        "readyS": 0.073,
+        "path": "/home/cdjg/Desktop/orin_edge/models/engines/oil-tank-station40-reference-v4/penKeypoints.engine"
+      },
+      "speedup": 2.01
+    }
+  ]
+}
