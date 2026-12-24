@@ -18,6 +18,12 @@ class VideoStore:
     def path(self, sha):
         return self.root / f'{self.safe_sha(sha)}.video'
 
+    def list(self):
+        """本机已有的录像：指纹、大小、存入时间，新的在前。"""
+        found = [(p, p.stat()) for p in self.root.glob('*.video') if SAFE_SHA.fullmatch(p.stem)]
+        return [{'sha': p.stem, 'bytes': s.st_size, 'savedAt': int(s.st_mtime)}
+                for p, s in sorted(found, key=lambda x: -x[1].st_mtime) if s.st_size > 0]
+
     def has(self, sha):
         try:
             path = self.path(sha)

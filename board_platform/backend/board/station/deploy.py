@@ -19,6 +19,8 @@ def bundle(data):
                 or type(config.get('version')) is not int or config['version'] < 1:
             raise ValueError(f'{name}要下发完整内容与正整数版本')
         pair.append(config)
+    if not isinstance(pair[0].get('cards'), list) or not isinstance(pair[1].get('sources'), list) or not pair[1]['sources']:
+        raise ValueError('下发内容不完整：工艺要有 cards，工位绑定要有 sources')
     return pair
 
 
@@ -72,6 +74,9 @@ def receive(station_id, data, configs=core_config.CONFIG_ROOT):
               'binding': {'id': binding['id'], 'version': binding['version']}}
     changed = {**station, 'deploy': target}
     supplied = data.get('station') or {}
+    if changed.pop('origin', None) and isinstance(supplied, dict):
+        # 看板登记的工位从此以 PC 下发为准；名称和产线是登记人自己起的，保留
+        changed.update({k: supplied[k] for k in ('runtime', 'cycle', 'developmentTrust', 'shifts') if supplied.get(k)})
     if not created and isinstance(supplied, dict) and isinstance(supplied.get('source'), dict) and supplied['source']:
         # PC 端选中的相机/录像要同步到看板，Orin 离线时看板按它显示视频
         changed['source'] = supplied['source']

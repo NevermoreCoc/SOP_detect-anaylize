@@ -27,6 +27,14 @@ def versions(kind, config_id, root=CONFIG_ROOT):
     return sorted(found)
 
 
+def ids(kind, root=CONFIG_ROOT):
+    """有已发布版本的配置标识。"""
+    if kind not in KINDS:
+        raise ValueError('无效的配置类型或标识')
+    base = Path(root) / kind
+    return sorted(p.name for p in base.glob('*') if SAFE_ID.fullmatch(p.name) and versions(kind, p.name, root))
+
+
 def path_of(kind, config_id, version, root=CONFIG_ROOT):
     return _folder(kind, config_id, root) / f'v{int(version)}.json'
 

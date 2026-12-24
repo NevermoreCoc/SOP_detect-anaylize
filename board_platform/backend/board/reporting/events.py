@@ -2,6 +2,8 @@
 import asyncio
 import threading
 
+CYCLE_BOUNDARIES = ('cycle_started', 'cycle_closed', 'cycle_discarded')
+
 
 class EventHub:
     """Fan out events to SSE listeners and keep the latest JPEG for MJPEG viewers."""
@@ -25,6 +27,8 @@ class EventHub:
     def publish(self, event):
         if event['type'] == 'state':
             self.last_state = event
+        elif event['type'] in CYCLE_BOUNDARIES:
+            self.last_state = None   # 新打开的页面不能把已结束那一轮的进度当成现在的
         with self.lock:
             listeners = list(self.listeners)
         for loop, queue in listeners:

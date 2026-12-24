@@ -66,7 +66,7 @@ class CycleStore:
     def cycles(self, station_id, sources=SOURCES):
         """Records of the given sources, oldest first."""
         return sorted((r for r in read_jsonl(self._file(station_id)) if r.get('source') in sources),
-                      key=lambda r: r['startedAt'])
+                      key=lambda r: datetime.datetime.fromisoformat(r['startedAt'].replace('Z', '+00:00')).astimezone())
 
     def find(self, station_id, cycle_id):
         for record in self.cycles(station_id):

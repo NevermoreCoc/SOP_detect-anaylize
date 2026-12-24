@@ -63,7 +63,7 @@ def spread(values):
 
 
 def bucket_key(record, bucket):
-    t = parse_time(record['startedAt'])
+    t = parse_time(record['startedAt']).astimezone()     # Orin 的系统时区可能与看板不同，统一按看板本地时间归段
     if bucket == 'hour':
         return t.strftime('%Y-%m-%d %H:00')
     if bucket == 'shift':
@@ -73,6 +73,40 @@ def bucket_key(record, bucket):
 
 def step_key(step):
     return f"{step['check']}@{step['target']}" if step.get('target') else step['check']
+
+
+def fill(trend, bucket, start=None, end=None, now=None, limit=800):
+    """趋势补上没有轮的时段（轮数为 0、合规率为空），图上才看得出断档。
+
+    按天从 start 补到 end／现在；按小时只补首末两轮之间，免得把没开工的时段也画出来。
+    班次没有连续刻度，原样返回；超过 limit 段时每处断档只补一段，折线仍会断开。
+    """
+    if bucket == 'shift' or not trend:
+        return trend
+    pattern, step = (('%Y-%m-%d %H:00', datetime.timedelta(hours=1)) if bucket == 'hour'
+                     else ('%Y-%m-%d', datetime.timedelta(days=1)))
+    read = lambda text: datetime.datetime.strptime(text, pattern)
+    first, last = read(trend[0]['bucket']), read(trend[-1]['bucket'])
+    if bucket == 'day':
+        now = now or datetime.datetime.now().astimezone()
+        begin, stop = parse_time(start), parse_time(end)
+        if begin:
+            first = min(first, read(begin.astimezone().strftime(pattern)))
+        final = min(now, stop - datetime.timedelta(microseconds=1)) if stop else now
+        last = max(last, read(final.astimezone().strftime(pattern)))
+    if (last - first) / step >= limit:
+        out = []
+        for row in trend:
+            if out and read(row['bucket']) - read(out[-1]['bucket']) > step:
+                out.append({'bucket': (read(out[-1]['bucket']) + step).strftime(pattern)} | counts([]))
+            out.append(row)
+        return out
+    known, out = {t['bucket']: t for t in trend}, []
+    while first <= last:
+        key = first.strftime(pattern)
+        out.append(known.get(key) or {'bucket': key} | counts([]))
+        first += step
+    return out
 
 
 def summarize(records, bucket='day'):
