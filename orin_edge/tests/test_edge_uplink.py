@@ -1,19 +1,25 @@
-"""上报：轮记录与关键帧先发、再发闭合事件；状态心跳不被事件失败拖住。
+"""上报：轮记录与关键帧先发、再发闭合事件；状态心跳不被事件失败拖住；实时关键帧单独一条线程。
 
 上报目标是看板地址，测试里用假的 poster 函数顶替网络请求；轮记录与 JPEG 都是合成的测试数据。
 边界：只验证 Orin 侧的发法、顺序与容错，看板如何入库与统计不在本仓库。
 """
+import io
 import tempfile
 import threading
+import time
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest import mock
 
 from fastapi.testclient import TestClient
 
 import edge.tools.config
 from edge.runtime.events import EventHub
 from edge.main import create_edge_app
-from edge.reporting.uplink import StationUplink
+from edge.reporting.protocol import HttpStatusError, post
+from edge.reporting.uplink import KEYFRAME_ATTEMPTS, StationUplink
+from edge.tools.settings import SETTINGS
 STATION = 'station40'
 JPEG = b'\xff\xd8test-jpeg\xff\xd9'
 
@@ -109,6 +115,177 @@ class UplinkTests(unittest.TestCase):
         hub.put_jpeg(JPEG)
         self.assertEqual(len(sink.events), 1)
         self.assertEqual(sink.frames, [JPEG])
+
+
+def wait_until(condition, timeout=5.0):
+    """轮询等待后台线程做到某件事；超时返回 False，由调用处断言。"""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.005)
+    return False
+
+
+class LiveKeyframeUplinkTests(unittest.TestCase):
+    """实时关键帧线程：地址、去重、放弃、换轮，以及失败时不影响其他线程。"""
+
+    def uplink(self, poster, store=None):
+        fast = {'uplink': {**SETTINGS['uplink'], 'retryS': 0.01, 'idleWaitS': 0.02, 'heartbeatS': 0.02}}
+        uplink = StationUplink(STATION, 'http://board:8766', store, lambda: {'state': 'running'}, poster=poster,
+                               settings=fast)
+        self.addCleanup(uplink.close)
+        return uplink
+
+    @staticmethod
+    def frame(cycle='ab12-1', name='install-seal.jpg', t=12.3456):
+        return {'cycle': cycle, 'file': name, 't': t, 'data': JPEG}
+
+    def test_hub_only_forwards_to_sinks_that_accept_keyframes(self):
+        """验证关键帧只转给实现了 on_keyframe 的 sink，旧 sink 不受影响。"""
+        class Plain:
+            def on_event(self, event):
+                pass
+
+        got = []
+        hub = EventHub()
+        hub.add_sink(Plain())
+        hub.add_sink(type('Sink', (Plain,), {'on_keyframe': lambda self, item: got.append(item)})())
+        hub.put_keyframe(self.frame())
+        self.assertEqual(got, [self.frame()])
+
+    def test_keyframe_request_matches_the_board_interface(self):
+        """验证地址里的轮标识、文件名与三位小数的 t，正文是 JPEG。"""
+        calls = []
+        uplink = self.uplink(lambda url, **kwargs: calls.append((url, kwargs)))
+        uplink.send_keyframe(self.frame(name='mark__port_A.jpg'))
+        url, kwargs = calls[0]
+        self.assertEqual(url, f'http://board:8766/api/edge/stations/{STATION}/live/ab12-1/keyframes/'
+                              'mark__port_A.jpg?t=12.346')
+        self.assertEqual((kwargs['body'], kwargs['content_type']), (JPEG, 'image/jpeg'))
+
+    def test_waiting_list_keeps_the_latest_frame_of_each_step_in_this_cycle(self):
+        """验证同一步只留最新一张；换轮或一轮结束、作废时清空。"""
+        uplink = self.uplink(None)
+        uplink.on_keyframe(self.frame(t=1.0))
+        uplink.on_keyframe(self.frame(t=4.0))
+        uplink.on_keyframe(self.frame(name='install-nuts.jpg'))
+        self.assertEqual({k: v['t'] for k, v in uplink.keyframes.items()},
+                         {'install-seal.jpg': 4.0, 'install-nuts.jpg': 12.3456})
+        uplink.on_keyframe(self.frame(cycle='ab12-2'))
+        self.assertEqual([v['cycle'] for v in uplink.keyframes.values()], ['ab12-2'])
+        for kind in ('cycle_started', 'cycle_closed', 'cycle_discarded'):
+            uplink.on_keyframe(self.frame())
+            uplink.on_event({'type': kind, 'id': 'x'})
+            self.assertEqual(uplink.keyframes, {}, kind)
+
+    def test_failing_keyframes_do_not_hold_up_anything_else(self):
+        """验证关键帧接口一直失败时心跳、事件、轮记录照常，且重试满次数后放弃。"""
+        calls, record = [], {**cycle_record(), 'keyframes': {}}
+
+        class Store:
+            def find(self, station_id, cycle_id):
+                return record
+
+        def poster(url, **kwargs):
+            calls.append(url)
+            if '/live/' in url:
+                raise ValueError('关键帧接口暂不可用')
+            return {}
+
+        def count(part):
+            return sum(part in url for url in list(calls))
+
+        uplink = self.uplink(poster, Store())
+        uplink.start()
+        uplink.on_keyframe(self.frame())
+        self.assertTrue(wait_until(lambda: count('/live/') >= 1))
+        uplink.on_event({'type': 'issue', 'message': '测试事件'})
+        self.assertTrue(wait_until(lambda: count('/events') >= 1 and count('/status') >= 3))
+        self.assertTrue(wait_until(lambda: not uplink.keyframes))
+        time.sleep(0.1)
+        self.assertEqual(count('/live/'), KEYFRAME_ATTEMPTS)
+        uplink.on_event({'type': 'cycle_closed', 'id': record['id']})
+        self.assertTrue(wait_until(lambda: count(f'/cycles/{record["id"]}') == 1 and count('/events') >= 2))
+
+    def test_one_failing_step_does_not_block_the_others(self):
+        """验证某一张一直失败时排到队尾重试，其他步骤的图照发。"""
+        sent = []
+
+        def poster(url, **kwargs):
+            if 'install-seal' in url:
+                raise ValueError('这一张被拒绝')
+            if '/live/' in url:
+                sent.append(url)
+
+        uplink = self.uplink(poster)
+        uplink.on_keyframe(self.frame())
+        uplink.on_keyframe(self.frame(name='install-nuts.jpg'))
+        uplink.start()
+        self.assertTrue(wait_until(lambda: sent))
+        self.assertIn('install-nuts', sent[0])
+
+    def old_board(self, status):
+        """旧看板没有这个接口时本轮只试一次、只记一条日志，下一轮再试一次。"""
+        calls = []
+
+        def poster(url, **kwargs):
+            if '/live/' in url:
+                calls.append(url)
+                raise HttpStatusError(status, '没有这个接口')
+            return {}
+
+        uplink = self.uplink(poster)
+        uplink.on_keyframe(self.frame())
+        uplink.on_keyframe(self.frame(name='install-nuts.jpg'))
+        with self.assertLogs('edge.reporting.uplink', 'WARNING') as logs:
+            uplink.start()
+            self.assertTrue(wait_until(lambda: uplink.keyframe_skip == 'ab12-1'))
+            uplink.on_keyframe(self.frame(name='wet-pad.jpg'))
+            time.sleep(0.1)
+            self.assertEqual((len(calls), uplink.keyframes), (1, {}))
+            uplink.on_keyframe(self.frame(cycle='ab12-2'))
+            self.assertTrue(wait_until(lambda: uplink.keyframe_skip == 'ab12-2'))
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(logs.output), 1)
+
+    def test_old_board_without_the_interface_is_left_alone(self):
+        """验证旧看板返回 404，或静态页面路由对未知 POST 返回 405 时，都不反复重试。"""
+        for status in (404, 405):
+            with self.subTest(status=status):
+                self.old_board(status)
+
+    def test_old_cycle_frame_is_not_requeued_after_a_new_cycle_starts(self):
+        """验证旧轮的图发到一半时换轮，失败后不会放回待发列表，新轮的图照常发出。"""
+        entered, release, calls = threading.Event(), threading.Event(), []
+
+        def poster(url, **kwargs):
+            if '/live/' not in url:
+                return {}
+            calls.append(url)
+            if '/live/ab12-1/' in url:
+                entered.set()
+                release.wait(5)
+                raise ValueError('发送失败')
+
+        uplink = self.uplink(poster)
+        uplink.on_keyframe(self.frame())
+        uplink.on_keyframe(self.frame(name='install-nuts.jpg'))
+        uplink.start()
+        self.assertTrue(entered.wait(5))
+        uplink.on_event({'type': 'cycle_started', 'cycleKey': 'ab12-2'})
+        uplink.on_keyframe(self.frame(cycle='ab12-2'))
+        release.set()
+        self.assertTrue(wait_until(lambda: len(calls) >= 2 and not uplink.keyframes))
+        time.sleep(0.1)
+        self.assertEqual(['/live/ab12-1/' in url for url in calls], [True, False])
+
+    def test_http_error_keeps_the_status_code(self):
+        """验证传输层把非 2xx 报成带状态码的 ValueError，文字与原来一致。"""
+        error = urllib.error.HTTPError('http://board', 404, 'Not Found', {}, io.BytesIO(b'{"error": "nope"}'))
+        with mock.patch('urllib.request.urlopen', side_effect=error), self.assertRaises(ValueError) as caught:
+            post('http://board:8766/x', body=JPEG)
+        self.assertEqual((caught.exception.status, str(caught.exception)), (404, '边缘接口返回 404：nope'))
 
 
 class EdgeServiceTests(unittest.TestCase):

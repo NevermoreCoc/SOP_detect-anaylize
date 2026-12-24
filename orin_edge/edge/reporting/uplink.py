@@ -1,9 +1,9 @@
-"""Orin 主动向看板上报：运行状态心跳、实时事件、轮记录与关键帧、预览画面。
+"""Orin 主动向看板上报：运行状态心跳、实时事件、轮记录与关键帧、预览画面、轮进行中的实时关键帧。
 
 职责与位置：本模块挂在 EventHub 上做 sink（见 edge/runtime/events.py），把运行时发布的事件
 转发到看板 HTTP 接口；上报只读取运行时已产出的结果，不参与识别与判定。
 边界：网络不通只是上报失败，本机判定与落盘照常（断网可独立运行），重试由本模块自己扛。
-线程模型：每个工位四条守护线程——status 心跳、events 事件、cycles 轮记录、preview 预览；
+线程模型：每个工位五条守护线程——status 心跳、events 事件、cycles 轮记录、preview 预览、keyframes 实时关键帧；
 上报永远不在运行时线程里做，避免网络卡住拖慢取流与判定。
 """
 import logging
@@ -18,6 +18,7 @@ from edge.tools.settings import SETTINGS
 
 log = logging.getLogger('edge.reporting.uplink')
 WARN_REPEAT_S = 60.0
+KEYFRAME_ATTEMPTS = 10   # 一张实时关键帧最多发这么多次；轮记录里还会再传一次，放弃不丢证据
 
 class StationUplink:
     """单个工位向看板上报的实现（EventHub 的 sink）。
@@ -25,7 +26,7 @@ class StationUplink:
     参数：station_id 工位；board_url 看板地址（去掉尾部斜杠）；cycle_store 轮记录存储
     （上报轮记录与关键帧时按轮号取文件）；status_provider 无参函数，返回状态字典；
     token 访问令牌；poster HTTP 发送函数（可注入测试）；settings 进程级运行参数。
-    线程模型：不用线程池，四条固定守护线程各管一件事；队列满与预览积压都按“丢最旧”处理，
+    线程模型：不用线程池，五条固定守护线程各管一件事；队列满与预览积压都按“丢最旧”处理，
     保证上报侧永远不反压运行时。
     """
 
@@ -42,6 +43,9 @@ class StationUplink:
         self.stop_event = threading.Event()
         self.jpeg_cond = threading.Condition()
         self.latest_jpeg, self.jpeg_seq = None, 0
+        self.keyframe_cond = threading.Condition()
+        self.keyframes = {}          # 待发的实时关键帧：{文件名: 帧}，同一步只留最新一张，只装当前一轮的
+        self.keyframe_skip = None    # 看板没有实时关键帧接口时，记下这一轮的标识，本轮不再发
         self.threads = []
 
     def _log_error(self, channel, error):
@@ -75,8 +79,12 @@ class StationUplink:
 
         轮记录单独走一条队列，因为它要先取整条记录与关键帧文件再发，比普通事件重，
         混在一起会拖慢实时事件的可见性。事件队列满了丢最旧一条，页面看的是当下。
+        一轮开始、结束或作废时，还没发出去的实时关键帧就没用了（正式的随轮记录上传），一并清掉。
         """
         event = dict(event)
+        if event.get('type') in ('cycle_started', 'cycle_closed', 'cycle_discarded'):
+            with self.keyframe_cond:
+                self.keyframes.clear()
         if event.get('type') == 'cycle_closed':
             self.cycles.put(event)
             return
@@ -92,6 +100,16 @@ class StationUplink:
         with self.jpeg_cond:
             self.latest_jpeg, self.jpeg_seq = data, self.jpeg_seq + 1
             self.jpeg_cond.notify_all()
+
+    def on_keyframe(self, item):
+        """EventHub 回调：把一张实时关键帧放进待发列表并唤醒发送线程；换轮时清掉旧轮的。"""
+        with self.keyframe_cond:
+            if item['cycle'] == self.keyframe_skip:
+                return
+            if any(waiting['cycle'] != item['cycle'] for waiting in self.keyframes.values()):
+                self.keyframes.clear()
+            self.keyframes[item['file']] = {**item, 'attempts': 0}
+            self.keyframe_cond.notify_all()
 
     def send_status(self):
         """发一次状态心跳，返回看板响应（JSON 或空字典）。异常由调用方吞掉并等下一拍。"""
@@ -116,6 +134,12 @@ class StationUplink:
         """发一张预览 JPEG（请求体直接是图片字节）。"""
         return self.poster(self._url('preview.jpg'), token=self.token, body=data,
                            content_type='image/jpeg', timeout=self.tuning['previewTimeoutS'])
+
+    def send_keyframe(self, item):
+        """发一张实时关键帧：地址里带轮标识、文件名和流内秒数，请求体直接是图片字节。"""
+        cycle, name = quote(item['cycle'], safe=''), quote(item['file'], safe='')
+        return self.poster(self._url(f'live/{cycle}/keyframes/{name}?t={item["t"]:.3f}'), token=self.token,
+                           body=item['data'], content_type='image/jpeg', timeout=self.tuning['keyframeTimeoutS'])
 
     def send_cycle(self, event):
         """发一轮：先发整条轮记录，再逐个发关键帧图片，最后补一条 cycle_closed 事件。
@@ -206,21 +230,55 @@ class StationUplink:
                 self._log_error('preview', exc)
                 self.stop_event.wait(self.tuning['idleWaitS'])
 
+    def _keyframe_loop(self):
+        """实时关键帧线程：逐张发送，失败的排到队尾重试，看板没有这个接口时本轮不再发。
+
+        发送期间帧仍留在待发列表里，发完再按“还是不是同一张”决定去留：途中换了轮或换了更新的帧，
+        列表里已经不是它，旧图就不会被放回去。
+        """
+        while not self.stop_event.is_set():
+            with self.keyframe_cond:
+                if not self.keyframes:
+                    self.keyframe_cond.wait(timeout=self.tuning['idleWaitS'])
+                item = next(iter(self.keyframes.values()), None)
+            if item is None:
+                continue
+            try:
+                self.send_keyframe(item)
+                self._log_ok('keyframes')
+                failure = None
+            except (ValueError, KeyError, OSError) as exc:
+                self._log_error('keyframes', exc)
+                failure = exc
+            with self.keyframe_cond:
+                if self.keyframes.get(item['file']) is item:
+                    del self.keyframes[item['file']]
+                    item['attempts'] += 1
+                    if getattr(failure, 'status', None) in (404, 405):   # 旧版看板：未知地址的 POST 返回 405
+                        self.keyframe_skip = item['cycle']
+                        self.keyframes.clear()
+                    elif failure is not None and item['attempts'] < KEYFRAME_ATTEMPTS:
+                        self.keyframes[item['file']] = item
+            if failure is not None:
+                self.stop_event.wait(self.tuning['retryS'])
+
     def start(self):
-        """启动四条上报线程（重复调用不会重复起线程）；线程都是守护线程，不阻住进程退出。"""
+        """启动五条上报线程（重复调用不会重复起线程）；线程都是守护线程，不阻住进程退出。"""
         if self.threads:
             return
         for name, target in (('status', self._status_loop), ('events', self._event_loop),
-                             ('cycles', self._cycle_loop), ('preview', self._preview_loop)):
+                             ('cycles', self._cycle_loop), ('preview', self._preview_loop),
+                             ('keyframes', self._keyframe_loop)):
             thread = threading.Thread(target=target, name=f'uplink-{self.station_id}-{name}', daemon=True)
             self.threads.append(thread)
             thread.start()
 
     def close(self):
-        """停上报：置停止位、唤醒在等预览的线程，每条线程最多等 2 秒。"""
+        """停上报：置停止位、唤醒在等预览与关键帧的线程，每条线程最多等 2 秒。"""
         self.stop_event.set()
-        with self.jpeg_cond:
-            self.jpeg_cond.notify_all()
+        for cond in (self.jpeg_cond, self.keyframe_cond):
+            with cond:
+                cond.notify_all()
         for thread in self.threads:
             thread.join(timeout=2)
 

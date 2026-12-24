@@ -106,6 +106,32 @@ class CycleTrackerTest(unittest.TestCase):
         self.assertEqual(closed[0]['judgment']['status'], 'FAIL')
         self.assertAlmostEqual(closed[0]['end'], last, places=3)
 
+    def test_issue_event_keeps_its_type_and_names_the_issue(self):
+        """验证早做触发的事件 type 固定是 issue、问题类型在 issue 字段，同一问题只发一次。
+
+        看板按 type == 'issue' 弹提醒；问题自身的 type 曾经把它覆盖掉，导致现场从不报警。
+        """
+        station, recipe, binding, atoms, actions = setup('early')
+        tracker = CycleTracker(recipe, binding, atoms, 'station40-camera',
+                               {'mode': 'kernel_complete', 'idleTimeoutS': 10}, scripted(actions))
+        events, closed = feed(tracker, max(o['end_s'] for o in acts(actions)) + 12)
+        issues = [e for e in events if e['type'] == 'issue']
+        self.assertTrue(any(e['issue'] == 'wrong_order' and e['label'] and e['message'] for e in issues), issues)
+        keys = [(e['issue'], e['label'], e['target_id'], e['message']) for e in issues]
+        self.assertEqual(len(keys), len(set(keys)))
+        known = {'cycle_started', 'state', 'step_done', 'issue'}
+        self.assertEqual({e['type'] for e in events} - known, set())
+
+    def test_steps_not_reached_yet_are_not_reported_as_issues(self):
+        """验证轮进行中还没做到的步骤不发提醒；快照里照旧保留内核给出的问题。"""
+        station, recipe, binding, atoms, actions = setup('normal')
+        tracker = CycleTracker(recipe, binding, atoms, 'station40-camera',
+                               {'mode': 'kernel_complete', 'idleTimeoutS': 120}, scripted(actions))
+        events, _ = feed(tracker, acts(actions)[1]['end_s'] + 1)
+        self.assertEqual(tracker.state, 'running')
+        self.assertIn('missing_step', {i['type'] for i in tracker.snapshot['issues']})
+        self.assertEqual([e for e in events if e['type'] == 'issue'], [])
+
     def test_next_cycle_only_from_actions_after_the_previous_end(self):
         """验证第二轮只用上一轮结束之后的事件，两轮各自判 PASS。"""
         station, recipe, binding, atoms, actions = setup('normal')

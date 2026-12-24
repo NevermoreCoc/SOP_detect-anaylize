@@ -8,6 +8,8 @@
 边界：判据全部来自内核，这里只换措辞，不改结论、不引入新阈值。
 """
 FIELD_STATES = ('todo', 'active', 'done', 'failed', 'confirm')
+# 轮进行中内核也会列出这两类问题，但那只表示“还没做到”；轮结束后才算问题。
+PENDING_ISSUES = frozenset({'missing_step', 'incomplete_requirement'})
 
 
 class Names:
@@ -91,7 +93,7 @@ def describe(node, check, evaluation, names, display_state=None, closed=False):
     done, total = progress(check, requirement, target) or (None, None)
     issues = step_issue(evaluation['issues'], key, target)
     # 轮还在进行时，“没看到这一步”和“还没做全”都只是没做完；轮结束时前者才算失败
-    pending = {'missing_step', 'incomplete_requirement'} if not closed else {'missing_step'}
+    pending = PENDING_ISSUES if not closed else {'missing_step'}
     definite = [i for i in issues if i['type'] not in pending]
     complete = (done == total and total) if target else status['status'] == 'complete'
     manual = 'manual' in check.get('evidenceSources', ())

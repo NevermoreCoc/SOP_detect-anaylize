@@ -7,6 +7,8 @@ import time
 import traceback
 
 from edge.records import cycles
+from edge.records.view import node_observations
+from edge.runtime import keyframes
 from edge.runtime.preview import PreviewWorker, ROTATIONS, draw_preview, labelled_boxes, rotate_preview, small_jpeg
 from edge.runtime.tracker import EPS, CycleTracker, recognition_observer
 from edge.tools.settings import SETTINGS
@@ -16,6 +18,7 @@ from edge.tools.storage import now
 log = logging.getLogger('edge.runtime.station_runtime')
 LOW_RATE_RATIO = 0.6
 LOW_RATE_REPEAT_S = 60.0
+KEYFRAME_RESEND_S = 2.0   # 同一步重新挑出的帧与已上传的相差超过这么多秒才重传
 
 
 class StationRuntime:
@@ -56,6 +59,7 @@ class StationRuntime:
         self.processed, self.rate, self.lag, self.last_cycle = 0, None, None, None
         self.ring = collections.deque()   # 内存里的关键帧环：(流内秒数, JPEG)，只保留回看窗口内的
         self.pending = []
+        self.sent_cycle, self.sent_keyframes = None, {}   # 本轮已实时上传的关键帧：{节点键: 帧时间}
         self.preview_worker = None
         self.preview_rotation = 0    # 看板显示偏好：预览先旋转再画框，标签保持正向
         self.paused = False
@@ -160,8 +164,9 @@ class StationRuntime:
             if self.tracker is None:
                 raise ValueError('实时识别尚未就绪')
             started = self.tracker.discard()
-        if started is not None:
-            self.hub.publish({'type': 'cycle_discarded', 'station': self.station['id'], 'start': started})
+            if started is not None:
+                # 在锁内发：否则采样线程可能抢先开出新一轮，看板会先收到新轮开始、再收到旧轮作废
+                self.hub.publish({'type': 'cycle_discarded', 'station': self.station['id'], 'start': started})
         return self.status()
 
     def skip(self, data):
@@ -332,15 +337,17 @@ class StationRuntime:
                 self.preview_worker.records = records   # 有独立预览线程时只把记录交给它画
             elif t - last_preview >= preview_every:
                 boxes = labelled_boxes(records, self.binding, self.recipe.get('objects', {}), self.focus())
-                frame, boxes = rotate_preview(frame, boxes, self.preview_rotation)
-                data = self.preview(frame, boxes, self.settings['previewWidth'])
+                shown, boxes = rotate_preview(frame, boxes, self.preview_rotation)
+                data = self.preview(shown, boxes, self.settings['previewWidth'])
                 if data:
                     self.hub.put_jpeg(data)
                 last_preview = t
             if t - last_key >= self.app_settings['live']['keyframeEveryS']:
-                data = self.keyframe(frame)
+                # 关键帧给人看，和预览一样按看板设置的角度转正
+                data = self.keyframe(rotate_preview(frame, [], self.preview_rotation)[0])
                 if data:
-                    self.ring.append((t, data))
+                    with self.ctrl_lock:   # 控制指令线程（跳过、清缓存）也会读写这个环
+                        self.ring.append((t, data))
                 last_key = t
             if last_judge is None or t - last_judge >= judge_every:
                 with self.ctrl_lock:
@@ -370,7 +377,7 @@ class StationRuntime:
             self.hub.publish({'type': 'camera_restored', 'station': self.station['id']})
 
     def judge(self, t):
-        """推进一拍：让 tracker 判定、把事件发到总线、结束的轮写盘并上报，最后裁剪关键帧环。
+        """推进一拍：让 tracker 判定、把事件发到总线、上传新关键帧或把结束的轮写盘上报，最后裁剪关键帧环。
 
         调用方必须持有 ctrl_lock（控制指令也会直接调它）。关键帧环只保留回看窗口内的帧，
         太老的帧既不会被 save_keyframes 用到，也白占内存。
@@ -380,10 +387,41 @@ class StationRuntime:
             self.hub.publish({**event, 'station': self.station['id']})
         if closed:
             self.publish_closed(self.write(closed))
+        elif self.tracker.state == 'running':
+            self.push_keyframes()
         keep_from = (self.tracker.start if self.tracker.state == 'running' else t) \
             - self.app_settings['live']['idleLookbackS']
         while self.ring and self.ring[0][0] < keep_from:
             self.ring.popleft()
+
+    def push_keyframes(self):
+        """把本轮已经做到的步骤的关键帧交给总线实时上传，看板不用等一轮结束就能看到。
+
+        只看内核结果：有进度，或展示状态是已完成、未完成、需确认，并且有归到这一步的观察才传；
+        只有零星候选证据的待执行步骤不传。同一步只传一次，观察变长后挑到更合适的帧才重传。
+        轮结束时仍由 save_keyframes 随轮记录存一份，那一份才是正式证据。
+        """
+        tracker = self.tracker
+        if self.sent_cycle != tracker.cycle_key:
+            self.sent_cycle, self.sent_keyframes = tracker.cycle_key, {}
+        for node, state in zip(tracker.last_view['nodes'], tracker.snapshot['nodes']):
+            progress = state['progress']
+            if not (progress and progress[0] > 0) and state['field'] not in ('done', 'failed', 'confirm'):
+                continue
+            first = next(iter(node_observations(node, tracker.last_view)), None)
+            picked = first and keyframes.pick(self.ring, first)
+            if not picked:
+                continue
+            t, data = picked
+            key = keyframes.node_key(node)
+            sent = self.sent_keyframes.get(key)
+            if sent is not None:
+                mid = (first['start_s'] + first['end_s']) / 2
+                # 清缓存后环里只剩更远的帧，不能拿它换掉已经传过的
+                if abs(t - sent) <= KEYFRAME_RESEND_S or abs(t - mid) >= abs(sent - mid):
+                    continue
+            self.sent_keyframes[key] = t
+            self.hub.put_keyframe({'cycle': tracker.cycle_key, 'file': keyframes.file_name(key), 't': t, 'data': data})
 
     def focus(self):
         """当前要关注的对象集合：进行中或即将要做的步骤涉及的对象；轮之间返回 None（画全部）。
@@ -465,11 +503,9 @@ class StationRuntime:
         return self.cycle_store.append(record)
 
     def save_keyframes(self, cycle_id, closed):
-        """给有观察的每个节点存一张证据帧：内存环里离该节点首个观察中点最近的那一帧。
+        """给有观察的每个节点存一张证据帧；挑哪一帧、怎么命名见 edge/runtime/keyframes.py。
 
-        返回：{节点键: {'file': 文件名, 't': 帧时间}}；节点键是 check 或 check@target。
-        距离阈值取 max(5.0, 该观察时长)：差太远的帧不能当证据，宁可这张节点没有关键帧，
-        也不拿无关画面凑数。
+        返回：{节点键: {'file': 文件名, 't': 帧时间}}。
         """
         if not self.ring:
             return {}
@@ -478,15 +514,12 @@ class StationRuntime:
         saved = {}
         for node in closed['judgment']['nodes']:
             first = next((by_id[o] for o in node['observations'] if o in by_id), None)
-            if first is None:
+            picked = first and keyframes.pick(self.ring, first)
+            if not picked:
                 continue
-            mid = (first['start_s'] + first['end_s']) / 2
-            t, data = min(self.ring, key=lambda item: abs(item[0] - mid))
-            if abs(t - mid) > max(5.0, (first['end_s'] - first['start_s'])):
-                continue
-            key = f"{node['check']}@{node['target']}" if node.get('target') else node['check']
-            # 文件名里不能带 @ 和特殊字符，用双下划线分隔检查项与目标
-            name = f"{key.replace('@', '__')}.jpg"
+            t, data = picked
+            key = keyframes.node_key(node)
+            name = keyframes.file_name(key)
             folder.mkdir(parents=True, exist_ok=True)
             (folder / name).write_bytes(data)
             saved[key] = {'file': name, 't': t}

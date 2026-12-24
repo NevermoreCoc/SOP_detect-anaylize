@@ -3,11 +3,19 @@
 职责与位置：edge/reporting/uplink.py 的所有上报都经过这个函数，是本仓库唯一的出网通道。
 边界：不重试、不排队、不懂业务——重试与队列在上报模块；这里只把一次请求发出并统一报错。
 报错口径统一成 ValueError：调用方（上报线程）只需捕一类异常即可决定是否退避重试，
-不用区分 HTTP 状态码、超时还是 DNS 失败。
+不用区分 HTTP 状态码、超时还是 DNS 失败；确实要看状态码时用它的子类 HttpStatusError。
 """
 import json
 import urllib.error
 import urllib.request
+
+
+class HttpStatusError(ValueError):
+    """接口返回了非 2xx；status 是状态码，供调用方区分“接口不存在”和暂时性故障。"""
+
+    def __init__(self, status, message):
+        super().__init__(f'边缘接口返回 {status}：{message}')
+        self.status = status
 
 
 def post(url, *, token=None, payload=None, body=None, content_type=None, timeout=10):
@@ -41,7 +49,7 @@ def post(url, *, token=None, payload=None, body=None, content_type=None, timeout
             message = json.loads(raw).get('error', raw)
         except (json.JSONDecodeError, AttributeError):
             message = raw
-        raise ValueError(f'边缘接口返回 {error.code}：{message}') from error
+        raise HttpStatusError(error.code, message) from error
     except (urllib.error.URLError, TimeoutError, OSError) as error:
         raise ValueError(f'边缘接口不可达：{getattr(error, "reason", error)}') from error
     return json.loads(raw.decode('utf-8')) if raw else {}

@@ -89,7 +89,7 @@ edge/
     view.py       运行视图（按时间展开内核判定）
     videos.py     录像登记与文件指纹
   reporting/      上报看板和 PC
-    uplink.py     向看板和 PC 上报
+    uplink.py     向看板和 PC 上报；每个工位五条线程：心跳、事件、轮记录、预览、实时关键帧
     standby_video.py  识别未运行时独立推相机原始实时画面给看板
     board_playback.py 读取看板录像回放进度，录像识别从看板当前位置开始并跟随快进
     protocol.py   上报协议
@@ -98,6 +98,7 @@ edge/
     manager.py    LiveManager：多工位运行时管理与控制
     station_runtime.py StationRuntime：单工位取流、采样、判定、落盘
     tracker.py    recognition_observer 与 CycleTracker 轮切分
+    keyframes.py  关键帧挑选规则（节点键、文件名、取哪一帧），实时上传与轮记录共用
     preview.py    预览绘制与 PreviewWorker
     watchdog.py   看门狗
     events.py     事件总线
@@ -141,8 +142,14 @@ platform_data/    运行数据（不入库）
 ### Orin → 看板 / PC / 本地
 
 - 状态、事件、画面、轮记录、关键帧：上报到看板（由 `--board-url` / `config/local/.env` 的 `SERVER_BOARD_URL` / 环境变量 `BOARD_PLATFORM_URL` 指定）。
+- 问题事件：`{type: "issue", issue: <问题类型>, label, target_id, message, t}`。`type` 固定，问题类型放 `issue`；轮进行中“还没做到”的步骤（`missing_step`、`incomplete_requirement`）不发事件。
+- 轮标识 `cycleKey`：`<随机串>-<轮序号>`，放在 `cycle_started`、`state` 事件和状态里的 `cycle.cycleKey`；轮之间为 `null`。随机串在每次启动实时识别时重新生成，因为轮序号会从 1 重来。它不是轮记录的 `id`。
+- 实时关键帧：轮进行中每做到一步就上传一张，`POST /api/edge/stations/<工位>/live/<cycleKey>/keyframes/<文件名>?t=<流内秒数>`，正文是 JPEG。
+  - 文件名是节点键（`check` 或 `check@target`）把 `@` 换成 `__` 再加 `.jpg`，与轮记录的关键帧同名。
+  - 同一步只传一次，重新挑出的帧相差超过 2 秒才重传；只有候选证据的待执行步骤不传；与收轮同一拍完成的步骤只随轮记录上传。
+  - 每张最多发 10 次；换轮或轮结束时清掉没发完的；看板返回 404 或 405（旧版看板没有这个接口）时本轮不再发。轮记录仍会带全部关键帧，那一份才是正式证据。
 - 实时结果：`GET /api/edge/stations/<id>/live`、`GET /api/edge/stations/<id>/events`（SSE）、`WS /api/edge/stations/<id>/ws`、`GET .../preview.jpg`、`.../preview.mjpg`。
-- 预览旋转：看板在状态心跳响应里带回 `display.rotation`（0/90/180/270），Orin 先按该角度旋转画面、换算检测框坐标，再画框和标签，标签保持正向；状态里上报 `previewRotation` 表示当前已应用的旋转角度。
+- 预览旋转：看板在状态心跳响应里带回 `display.rotation`（0/90/180/270），Orin 先按该角度旋转画面、换算检测框坐标，再画框和标签，标签保持正向；状态里上报 `previewRotation` 表示当前已应用的旋转角度。关键帧存下时按同一角度转正；识别用的帧和抓拍不转。
 - 录像识别同步：file 源启动时读取看板 `/api/board/stations/<工位>/playback`，从看板当前回放位置起播，不会重头开始；识别中每 0.5 秒跟随看板进度，看板快进/跳转（version 变化）时跳到同一位置。看板不可达时退回 `source.startS`。
 - 控制：`POST .../live/start`、`.../live/stop`、`.../live/reload`、`.../cycle`、`.../control`。
 - 版本：`GET /api/edge/version` 返回当前运行代码的提交号和部署时间。

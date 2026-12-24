@@ -43,7 +43,8 @@ class EventHub:
     def add_sink(self, sink):
         """挂一个同步 sink（如看板上报对象）；重复挂同一个对象只算一次。
 
-        sink 的 on_event / on_jpeg 会在发布线程里被直接调用，所以实现必须非阻塞。
+        sink 的 on_event / on_jpeg / on_keyframe 会在发布线程里被直接调用，所以实现必须非阻塞；
+        on_keyframe 可以不实现。
         """
         with self.lock:
             if sink not in self.sinks:
@@ -80,3 +81,14 @@ class EventHub:
             sinks = list(self.sinks)
         for sink in sinks:
             sink.on_jpeg(data)
+
+    def put_keyframe(self, item):
+        """把轮进行中刚挑出的一张关键帧交给实现了 on_keyframe 的 sink；本机页面不收。
+
+        参数：item 为 {'cycle': 轮标识, 'file': 文件名, 't': 流内秒数, 'data': JPEG 字节}。
+        """
+        with self.lock:
+            sinks = list(self.sinks)
+        for sink in sinks:
+            if hasattr(sink, 'on_keyframe'):
+                sink.on_keyframe(item)

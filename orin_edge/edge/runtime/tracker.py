@@ -1,4 +1,7 @@
 """轮切分与实时观察：把画面事实按节奏交给识别与内核，决定轮何时开始与结束。"""
+import secrets
+
+from edge.records.explain import PENDING_ISSUES
 from edge.records.judging import closed_judgment, cycle_view, open_state
 from edge.tools.settings import SETTINGS
 
@@ -59,8 +62,15 @@ class CycleTracker:
         self.facts = {m: {} for m in (models or binding['models'])}
         self.state, self.start, self.last_end, self.now = 'idle', None, None, None
         self.observations, self.snapshot, self.count = [], None, 0
+        self.last_view = None  # 最近一拍的内核视图，实时关键帧按它找每一步的首个观察；轮之间为 None
+        self.run_id = secrets.token_hex(4)   # Orin 重启后轮序号从 1 重来，靠这段随机串区分前后两次运行
         self.manual = None
         self.manual_obs = []   # 操作员强制跳过（人工注入）的观察，与识别结果分开存放，避免被下一轮识别覆盖
+
+    @property
+    def cycle_key(self):
+        """进行中这一轮的标识 <随机串>-<轮序号>，只含字母、数字和 -；轮之间为 None。"""
+        return f'{self.run_id}-{self.count}' if self.state == 'running' else None
 
     # 输入 -------------------------------------------------------------------
     def add(self, t, records):
@@ -141,6 +151,7 @@ class CycleTracker:
         started = self.start
         end = max(self.now or started, started + 1e-3)
         self.state, self.last_end, self.start, self.snapshot = 'idle', end, None, None
+        self.last_view = None
         self.observations, self.manual_obs = [], []
         self.trim(end)
         return started
@@ -192,13 +203,15 @@ class CycleTracker:
                     started = min(o['start_s'] for o in found)
             if started is None:
                 return events, None
-            self.state, self.start, self.count = 'running', started, self.count + 1
+            # state 最后赋值：心跳线程随时会读 status()，不能让它读到“进行中”配上一轮的序号
+            self.count, self.start, self.state = self.count + 1, started, 'running'
             self.snapshot = None
-            events.append({'type': 'cycle_started', 't': started, 'n': self.count})
+            events.append({'type': 'cycle_started', 't': started, 'n': self.count, 'cycleKey': self.cycle_key})
         # 每拍都整窗重算，不做增量：这是“实时与回放同结论”的保证
         self.observations = self.merged([o for o in self.observe(self.facts, self.start, now)
                                          if o['start_s'] >= self.start - EPS])
-        state = open_state(self.view(now), now)
+        self.last_view = self.view(now)
+        state = open_state(self.last_view, now)
         events += self.changes(state)
         self.snapshot = state
         end, reason = self.end_of_cycle(state, now)
@@ -231,9 +244,11 @@ class CycleTracker:
 
         只有“从非 done 变成 done”才算 step_done，问题按 (类型, 检查项, 目标) 去重，
         否则看板会每拍重复弹同一个提示。
+        问题自身的类型放在 `issue` 字段：事件的 `type` 固定是 'issue'，两者不能同名，否则会被覆盖。
+        轮还没结束时，“没看到／没做全”只是还没做到（PENDING_ISSUES），不当作问题提醒。
         """
         before = self.snapshot
-        events = [{'type': 'state', **state}]
+        events = [{'type': 'state', 'cycleKey': self.cycle_key, **state}]
         old = {(n['check'], n['target']): n['state'] for n in before['nodes']} if before else {}
         for n in state['nodes']:
             if n['state'] == 'done' and old.get((n['check'], n['target'])) != 'done':
@@ -241,8 +256,10 @@ class CycleTracker:
                                'name': n['name']})
         seen = {(i['type'], i.get('label'), i.get('target_id')) for i in before['issues']} if before else set()
         for issue in state['issues']:
+            if issue['type'] in PENDING_ISSUES:
+                continue
             if (issue['type'], issue.get('label'), issue.get('target_id')) not in seen:
-                events.append({'type': 'issue', 't': state['t'], **issue})
+                events.append({**issue, 'type': 'issue', 'issue': issue['type'], 't': state['t']})
         return events
 
     def force_close(self, reason):
@@ -265,12 +282,13 @@ class CycleTracker:
         closed = {'start': self.start, 'end': end, 'reason': reason, 'judgment': judgment,
                   'observations': observations, 'n': self.count}
         self.state, self.last_end, self.start, self.snapshot = 'idle', end, None, None
+        self.last_view = None
         self.observations = []
         self.manual_obs = []   # 人工注入只对本轮有效，不能带到下一轮
         self.trim(end)
         return closed
 
     def status(self):
-        """给看板的轮状态快照：是否在进行、开始时间、最新帧时间、累计轮数与当前拍状态。"""
-        return {'state': self.state, 'start': self.start, 'now': self.now, 'cycles': self.count,
-                'snapshot': self.snapshot}
+        """给看板的轮状态快照：是否在进行、轮标识、开始时间、最新帧时间、累计轮数与当前拍状态。"""
+        return {'state': self.state, 'cycleKey': self.cycle_key, 'start': self.start, 'now': self.now,
+                'cycles': self.count, 'snapshot': self.snapshot}
