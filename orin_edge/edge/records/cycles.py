@@ -19,7 +19,7 @@ from edge.tools.storage import DATA, append_line, now, read_jsonl
 SCHEMA = 'sop.cycle.v1'
 SOURCES = ('live', 'replay')
 RESULTS = {'PASS': 'ok', 'FAIL': 'ng', 'INDETERMINATE': 'review'}
-END_REASONS = ('complete', 'idle_timeout', 'max_duration', 'manual', 'window_end', 'source_lost')
+END_REASONS = ('complete', 'idle_timeout', 'max_duration', 'manual', 'window_end', 'source_lost', 'batch_end')
 FAILED_STATUSES = ('missing', 'partial')
 UNCERTAIN_STATUSES = ('review', 'unknown')
 
@@ -121,7 +121,10 @@ def issue_matches(issue, step):
     """这条内核问题是否属于该步骤：检查项 id 要一致，且目标对得上（或任一方没指定目标）。"""
     if issue.get('label') != step['check']:
         return False
-    return step.get('target') is None or issue.get('target_id') in (None, step['target'])
+    if step.get('target') is None or issue.get('target_id') == step['target']:
+        return True
+    # 整项“没做全”没说是哪个目标，单个目标做没做看它自己的状态
+    return issue.get('target_id') is None and issue.get('type') != 'incomplete_requirement'
 
 
 def steps_of(judgment, standards=None):

@@ -4,7 +4,7 @@
 
 断网时使用本地已发布的配置、模型、工单照常生产，联网后补报。
 
-参考文档：设计说明见 `../设计.md`；部署见 `deploy/orin/README.md`；配置约定见 `config/README.md`；已发布版本字段见 `config/pushed/published/README.md`。
+参考文档：设计说明见 `../设计.md`；部署见 `deploy/orin/README.md`；配置约定见 `config/README.md`；已发布版本字段见 `config/pushed/published/README.md`；整批工具动作识别见 `工具动作识别接入说明.md`。
 
 ## 启动与常用命令
 
@@ -73,6 +73,10 @@ edge/
     engine.py     逐帧识别入口
     primitives.py 识别原语
     alignment.py  顺序对齐
+    stacks.py     油箱摞跟踪与批次起止
+    tool_actions.py 工具动作识别：哪个工具、哪一摞、起止时刻
+    work_steps.py 作业段对应到检查项，产出内核观察
+    batch_actions.py 整批识别：串起上面三项，实时与离线共用；工位绑定有 toolActions 段时启用
     inference.py  选择推理设备：Jetson 用 engine，其他机器用 .pt
   judging/        判定
     kernel.py     唯一判定内核入口（对外导出）
@@ -114,6 +118,8 @@ edge/
     storage.py    platform_data/ 读写
     api.py        Orin HTTP/SSE/WebSocket/MJPEG 接口
     export_engines.py 导出 TensorRT engine
+    replay_actions.py 离线回放油箱摞跟踪与工具动作，对照人工时间线
+    prepare_trial.py 用草稿生成整批试跑配置，在本机看板上看效果
     apply_update.py / push_update.py 远程更新与回滚
     backup_orin.py 整机备份
     harden_system.sh 系统加固
@@ -170,6 +176,7 @@ platform_data/    运行数据（不入库）
 ## 运行规则与业务约定
 
 - 轮切分：第一次识别到工步动作开始；判定全部完成结束；或 120 秒无动作按未完成结束。
+- 整批作业（绑定有 toolActions 段）：油箱上台即开始，全部搬走才结束（batch_end）；每道工序按摞拆成节点显示。
 - 暂停只停采样和判定，取流和预览继续；复位丢弃未结束轮且不写记录；强制跳过按人工观察注入（位置类要指定目标，次数类要填数量），内核仍会检查顺序和证据来源。
 - 工单和操作员写入轮记录，没有就留空，不编造。
 - 早于前置的操作之后有效重做，算返工，不算顺序异常；前置可能发生在未观测时段，判待复核。

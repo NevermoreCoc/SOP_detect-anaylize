@@ -1,0 +1,1189 @@
+{
+ "schemaVersion": "sop.timeline.draft.v1",
+ "status": "draft",
+ "note": "2026-12-24 由 Claude 看抽帧标出的草稿，边界误差约 ±1 秒，未经现场人员确认，只用于开发对照，不能当验收真值。position：画面从上到下第几摞；tool：与工具配置里的工具名对应，徒手或无作业为 null。",
+ "station": "station40",
+ "date": "2026-12-19",
+ "rows": [
+  {
+   "clip": "010500",
+   "start": 0,
+   "end": 4,
+   "action": "安装接头组件",
+   "position": 2,
+   "tool": null,
+   "confidence": "高",
+   "note": "右侧一列5位,装靠法兰端最后1位;左手握一把散件;小箱旁另有4件散件"
+  },
+  {
+   "clip": "010500",
+   "start": 4,
+   "end": 17,
+   "action": "安装接头组件(疑似对侧列)",
+   "position": 2,
+   "tool": null,
+   "confidence": "中",
+   "note": "箱体转动后左手在箱体右下侧操作,件被箱体和手挡住;86s转出时两列各5个均已在位"
+  },
+  {
+   "clip": "010500",
+   "start": 17,
+   "end": 19.5,
+   "action": "转回油箱摞、收走下摞旁散件",
+   "position": 3,
+   "tool": null,
+   "confidence": "高",
+   "note": "4件散件约18s消失"
+  },
+  {
+   "clip": "010500",
+   "start": 19.5,
+   "end": 22,
+   "action": "转动油箱摞",
+   "position": 1,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "010500",
+   "start": 22,
+   "end": 29.5,
+   "action": "安装接头组件(第1列)",
+   "position": 1,
+   "tool": null,
+   "confidence": "高",
+   "note": "右上侧约3位"
+  },
+  {
+   "clip": "010500",
+   "start": 29.5,
+   "end": 38,
+   "action": "安装接头组件(第2列,未装成又取出)",
+   "position": 1,
+   "tool": null,
+   "confidence": "中",
+   "note": "左手在法兰下侧试装,37s手中仍持件"
+  },
+  {
+   "clip": "010500",
+   "start": 38,
+   "end": 48.5,
+   "action": "气枪吹孔",
+   "position": 1,
+   "tool": null,
+   "confidence": "中",
+   "note": "红色螺旋气管入画;枪嘴对法兰下侧孔位,是吹孔还是吹件看不清"
+  },
+  {
+   "clip": "010500",
+   "start": 48.5,
+   "end": 54.5,
+   "action": "持气枪在画面边缘,动作看不清",
+   "position": null,
+   "tool": null,
+   "confidence": "低",
+   "note": "仅见气管,54.5s后气管离开"
+  },
+  {
+   "clip": "010500",
+   "start": 54.5,
+   "end": 60.5,
+   "action": "安装接头组件(第2列)",
+   "position": 1,
+   "tool": null,
+   "confidence": "高",
+   "note": "60s法兰下侧露出接头"
+  },
+  {
+   "clip": "010500",
+   "start": 60.5,
+   "end": 72,
+   "action": "移动座椅、取电动工具",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": "67s工具首次可见"
+  },
+  {
+   "clip": "010500",
+   "start": 72,
+   "end": 78.5,
+   "action": "电动工具预紧接头(第1列)",
+   "position": 3,
+   "tool": "drill",
+   "confidence": "高",
+   "note": "约3位;72-74s先转箱"
+  },
+  {
+   "clip": "010500",
+   "start": 78.5,
+   "end": 84,
+   "action": "电动工具预紧接头(第2列)",
+   "position": 3,
+   "tool": "drill",
+   "confidence": "高",
+   "note": "约3位"
+  },
+  {
+   "clip": "010500",
+   "start": 84,
+   "end": 86.5,
+   "action": "转动油箱摞",
+   "position": 2,
+   "tool": null,
+   "confidence": "高",
+   "note": "两列接头和中间指示器孔面同时可见"
+  },
+  {
+   "clip": "010500",
+   "start": 86.5,
+   "end": 93.5,
+   "action": "电动工具预紧接头(第1列)",
+   "position": 2,
+   "tool": "drill",
+   "confidence": "高",
+   "note": "约5位"
+  },
+  {
+   "clip": "010500",
+   "start": 93.5,
+   "end": 95,
+   "action": "转动油箱摞",
+   "position": 2,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "010500",
+   "start": 95,
+   "end": 103,
+   "action": "电动工具预紧接头(第2列)",
+   "position": 2,
+   "tool": "drill",
+   "confidence": "高",
+   "note": "约5位"
+  },
+  {
+   "clip": "010500",
+   "start": 103,
+   "end": 106.5,
+   "action": "换位、转动油箱摞",
+   "position": 1,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "010500",
+   "start": 106.5,
+   "end": 111.5,
+   "action": "电动工具预紧接头(第1列)",
+   "position": 1,
+   "tool": "drill",
+   "confidence": "高",
+   "note": "约3位"
+  },
+  {
+   "clip": "010500",
+   "start": 111.5,
+   "end": 115,
+   "action": "转动油箱摞",
+   "position": 1,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "010500",
+   "start": 115,
+   "end": 119.5,
+   "action": "电动工具预紧接头(第2列)",
+   "position": 1,
+   "tool": "drill",
+   "confidence": "高",
+   "note": "约3位"
+  },
+  {
+   "clip": "010500",
+   "start": 119.5,
+   "end": 128,
+   "action": "放电动工具、起身、取扳手",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": "扳手约125.5s离开左侧托盘"
+  },
+  {
+   "clip": "010500",
+   "start": 128,
+   "end": 135,
+   "action": "扳手紧固接头(第1列)",
+   "position": 3,
+   "tool": "wrench",
+   "confidence": "高",
+   "note": "约3位"
+  },
+  {
+   "clip": "010500",
+   "start": 135,
+   "end": 142,
+   "action": "扳手紧固接头(第2列)",
+   "position": 3,
+   "tool": "wrench",
+   "confidence": "高",
+   "note": "约3位"
+  },
+  {
+   "clip": "010500",
+   "start": 142,
+   "end": 145,
+   "action": "转动油箱摞",
+   "position": 2,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "010500",
+   "start": 145,
+   "end": 153.5,
+   "action": "扳手紧固接头(第1列)",
+   "position": 2,
+   "tool": "wrench",
+   "confidence": "高",
+   "note": "约5位,逐位计数看不清"
+  },
+  {
+   "clip": "010500",
+   "start": 153.5,
+   "end": 156,
+   "action": "放下扳手、转箱、再拿起",
+   "position": 2,
+   "tool": null,
+   "confidence": "高",
+   "note": "155s扳手平放台面"
+  },
+  {
+   "clip": "010500",
+   "start": 156,
+   "end": 165,
+   "action": "扳手紧固接头(第2列)",
+   "position": 2,
+   "tool": "wrench",
+   "confidence": "高",
+   "note": "约5位"
+  },
+  {
+   "clip": "010500",
+   "start": 165,
+   "end": 167,
+   "action": "转动油箱摞",
+   "position": 1,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "010500",
+   "start": 167,
+   "end": 173.5,
+   "action": "扳手紧固接头(第1列)",
+   "position": 1,
+   "tool": "wrench",
+   "confidence": "高",
+   "note": "约3位"
+  },
+  {
+   "clip": "010500",
+   "start": 173.5,
+   "end": 176,
+   "action": "放下扳手、转箱、再拿起",
+   "position": 1,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "010500",
+   "start": 176,
+   "end": 186.5,
+   "action": "扳手紧固接头(第2列)",
+   "position": 1,
+   "tool": "wrench",
+   "confidence": "中",
+   "note": "约3位,头肩和袖子大面积遮挡"
+  },
+  {
+   "clip": "010500",
+   "start": 186.5,
+   "end": 191,
+   "action": "扳手复紧接头(第1列第二遍)",
+   "position": 1,
+   "tool": "wrench",
+   "confidence": "中",
+   "note": "箱体已转回"
+  },
+  {
+   "clip": "010500",
+   "start": 191,
+   "end": 197.5,
+   "action": "扳手复紧接头(第二遍)",
+   "position": 2,
+   "tool": "wrench",
+   "confidence": "高",
+   "note": "一列约5位"
+  },
+  {
+   "clip": "010500",
+   "start": 197.5,
+   "end": 205.5,
+   "action": "转箱后扳手复紧另一列(第二遍)",
+   "position": 2,
+   "tool": "wrench",
+   "confidence": "高",
+   "note": "约5位"
+  },
+  {
+   "clip": "010500",
+   "start": 205.5,
+   "end": 209.5,
+   "action": "扳手复紧接头(第二遍)",
+   "position": 3,
+   "tool": "wrench",
+   "confidence": "高",
+   "note": "一列约3位"
+  },
+  {
+   "clip": "010500",
+   "start": 209.5,
+   "end": 214.2,
+   "action": "转箱后扳手复紧另一列(第二遍)",
+   "position": 3,
+   "tool": "wrench",
+   "confidence": "高",
+   "note": "约3位;214.2s扳手放到中箱左后方"
+  },
+  {
+   "clip": "010500",
+   "start": 214.2,
+   "end": 219,
+   "action": "坐下换位",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "010500",
+   "start": 219,
+   "end": 272.5,
+   "action": "从蓝盒抓小件并在台面分拣/组装",
+   "position": null,
+   "tool": null,
+   "confidence": "中",
+   "note": "小件堆在小箱前方;疑似螺母(或螺母+卡套),具体看不清"
+  },
+  {
+   "clip": "010500",
+   "start": 272.5,
+   "end": 274.5,
+   "action": "转动油箱摞",
+   "position": 3,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "010500",
+   "start": 274.5,
+   "end": 299.4,
+   "action": "安装螺母",
+   "position": 3,
+   "tool": null,
+   "confidence": "中",
+   "note": "右手逐位旋拧一列约3位,延续到下一段;件被手挡"
+  },
+  {
+   "clip": "011000",
+   "start": 0,
+   "end": 2.5,
+   "action": "安装螺母(接上段)",
+   "position": 3,
+   "tool": null,
+   "confidence": "中",
+   "note": "2.5s右侧3位均见银色粗头"
+  },
+  {
+   "clip": "011000",
+   "start": 2.5,
+   "end": 7,
+   "action": "转动油箱摞",
+   "position": 2,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "011000",
+   "start": 7,
+   "end": 53.5,
+   "action": "安装螺母",
+   "position": 2,
+   "tool": null,
+   "confidence": "中",
+   "note": "一列5位,由里向外;另一列未装"
+  },
+  {
+   "clip": "011000",
+   "start": 53.5,
+   "end": 59,
+   "action": "转动油箱摞",
+   "position": 1,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "011000",
+   "start": 59,
+   "end": 66,
+   "action": "安装螺母",
+   "position": 1,
+   "tool": null,
+   "confidence": "中",
+   "note": "一列3位"
+  },
+  {
+   "clip": "011000",
+   "start": 66,
+   "end": 71.5,
+   "action": "开台下抽屉翻找",
+   "position": null,
+   "tool": null,
+   "confidence": "中",
+   "note": "67-70s抽屉可见,取了什么看不清"
+  },
+  {
+   "clip": "011000",
+   "start": 71.5,
+   "end": 86,
+   "action": "安装螺母",
+   "position": 1,
+   "tool": null,
+   "confidence": "中",
+   "note": "86s后3位银色粗头齐"
+  },
+  {
+   "clip": "011000",
+   "start": 86,
+   "end": 91,
+   "action": "转箱、取回扳手",
+   "position": 1,
+   "tool": null,
+   "confidence": "高",
+   "note": "扳手约89.5s离开中箱左后方"
+  },
+  {
+   "clip": "011000",
+   "start": 91,
+   "end": 97,
+   "action": "扳手紧固螺母",
+   "position": 1,
+   "tool": "wrench",
+   "confidence": "高",
+   "note": "一列3位"
+  },
+  {
+   "clip": "011000",
+   "start": 97,
+   "end": 102.5,
+   "action": "转箱、放下扳手、手拧检查",
+   "position": 1,
+   "tool": null,
+   "confidence": "中",
+   "note": "101-102s扳手放在台面,手在接头上"
+  },
+  {
+   "clip": "011000",
+   "start": 102.5,
+   "end": 105,
+   "action": "扳手紧固螺母(补紧)",
+   "position": 1,
+   "tool": "wrench",
+   "confidence": "中",
+   "note": "同一列"
+  },
+  {
+   "clip": "011000",
+   "start": 105,
+   "end": 118.3,
+   "action": "扳手紧固螺母",
+   "position": 2,
+   "tool": "wrench",
+   "confidence": "高",
+   "note": "一列5位"
+  },
+  {
+   "clip": "011000",
+   "start": 118.3,
+   "end": 120,
+   "action": "转动油箱摞、换到下摞",
+   "position": 2,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "011000",
+   "start": 120,
+   "end": 127.6,
+   "action": "扳手紧固螺母",
+   "position": 3,
+   "tool": "wrench",
+   "confidence": "高",
+   "note": "一列3位"
+  },
+  {
+   "clip": "011000",
+   "start": 127.6,
+   "end": 130.5,
+   "action": "放扳手、转动油箱摞",
+   "position": 3,
+   "tool": null,
+   "confidence": "高",
+   "note": "扳手回到中箱左后方,只露头部"
+  },
+  {
+   "clip": "011000",
+   "start": 130.5,
+   "end": 150,
+   "action": "起身、在工位边缘停留、脱手套",
+   "position": null,
+   "tool": null,
+   "confidence": "中",
+   "note": "144s把白色物放到台面,之后出现时已不戴手套"
+  },
+  {
+   "clip": "011000",
+   "start": 150,
+   "end": 155,
+   "action": "离开工位",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": "画面无人"
+  },
+  {
+   "clip": "011000",
+   "start": 155,
+   "end": 168,
+   "action": "返回坐下、看/拆小袋、转身取料",
+   "position": null,
+   "tool": null,
+   "confidence": "中",
+   "note": "透明小袋内物看不清"
+  },
+  {
+   "clip": "011000",
+   "start": 168,
+   "end": 187,
+   "action": "油位指示器装前准备",
+   "position": null,
+   "tool": null,
+   "confidence": "中",
+   "note": "透明管配蓝色小件,转动3次,与3支指示器对应;是装密封圈还是去保护帽看不清"
+  },
+  {
+   "clip": "011000",
+   "start": 187,
+   "end": 190,
+   "action": "转动油箱摞、露出指示器孔面",
+   "position": 3,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "011000",
+   "start": 190,
+   "end": 195,
+   "action": "安装油位指示器 第1支",
+   "position": 3,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "011000",
+   "start": 195,
+   "end": 205,
+   "action": "安装油位指示器 第2支",
+   "position": 3,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "011000",
+   "start": 205,
+   "end": 217.5,
+   "action": "安装油位指示器 第3支",
+   "position": 3,
+   "tool": null,
+   "confidence": "高",
+   "note": "218s起3支稳定可见"
+  },
+  {
+   "clip": "011000",
+   "start": 217.5,
+   "end": 227,
+   "action": "起身、看手机、开抽屉",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": "非作业"
+  },
+  {
+   "clip": "011000",
+   "start": 227,
+   "end": 241,
+   "action": "喝水",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": "非作业"
+  },
+  {
+   "clip": "011000",
+   "start": 241,
+   "end": 246,
+   "action": "看手机、起身",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": "非作业"
+  },
+  {
+   "clip": "011000",
+   "start": 246,
+   "end": 299.4,
+   "action": "离开工位",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": "画面无人,台面状态不变"
+  },
+  {
+   "clip": "012500",
+   "start": 0,
+   "end": 67.5,
+   "action": "空闲/离开",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": "26-27.5s、约36s有人腿部入画经过,未操作"
+  },
+  {
+   "clip": "012500",
+   "start": 67.5,
+   "end": 69.5,
+   "action": "入座并取袋装件",
+   "position": null,
+   "tool": null,
+   "confidence": "中",
+   "note": "67.5-69s画面切换处粗看"
+  },
+  {
+   "clip": "012500",
+   "start": 69.5,
+   "end": 156.5,
+   "action": "拆塑料袋取出短油位指示器",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": "约8个,每个约10s;袋从台面下端取,成品放回下箱旁台面,不是在加工下箱"
+  },
+  {
+   "clip": "012500",
+   "start": 156.5,
+   "end": 161.5,
+   "action": "拆小袋取黑色小件(疑似密封圈)",
+   "position": null,
+   "tool": null,
+   "confidence": "低",
+   "note": "件太小,只看到黑色圆形件"
+  },
+  {
+   "clip": "012500",
+   "start": 161.5,
+   "end": 177.5,
+   "action": "给指示器套黑色密封圈(推断)",
+   "position": null,
+   "tool": null,
+   "confidence": "中",
+   "note": "在下箱旁台面操作;177.5s后指示器都带黑圈"
+  },
+  {
+   "clip": "012500",
+   "start": 177.5,
+   "end": 180,
+   "action": "取指示器并旋转中摞",
+   "position": 2,
+   "tool": null,
+   "confidence": "高",
+   "note": "179-180s箱体转动"
+  },
+  {
+   "clip": "012500",
+   "start": 180,
+   "end": 223.5,
+   "action": "安装油位指示器(手拧)",
+   "position": 2,
+   "tool": null,
+   "confidence": "高",
+   "note": "5个,由远端向法兰端依次"
+  },
+  {
+   "clip": "012500",
+   "start": 223.5,
+   "end": 227.5,
+   "action": "移料并旋转上摞",
+   "position": 1,
+   "tool": null,
+   "confidence": "高",
+   "note": "226-227.5s箱体转动"
+  },
+  {
+   "clip": "012500",
+   "start": 227.5,
+   "end": 254,
+   "action": "安装油位指示器(手拧)",
+   "position": 1,
+   "tool": null,
+   "confidence": "高",
+   "note": "3个:约227.5-236/237-246/247-254"
+  },
+  {
+   "clip": "012500",
+   "start": 254,
+   "end": 260.5,
+   "action": "开抽屉取扳手",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": "256-258s抽屉打开"
+  },
+  {
+   "clip": "012500",
+   "start": 260.5,
+   "end": 270.3,
+   "action": "紧固油位指示器(第一遍)",
+   "position": 1,
+   "tool": "wrench",
+   "confidence": "高",
+   "note": "约3个;左手扶箱"
+  },
+  {
+   "clip": "012500",
+   "start": 270.3,
+   "end": 273.5,
+   "action": "转场并微转中摞",
+   "position": 2,
+   "tool": "wrench",
+   "confidence": "中",
+   "note": ""
+  },
+  {
+   "clip": "012500",
+   "start": 273.5,
+   "end": 289.5,
+   "action": "紧固油位指示器(第一遍)",
+   "position": 2,
+   "tool": "wrench",
+   "confidence": "高",
+   "note": "约5个,由法兰端向远端"
+  },
+  {
+   "clip": "012500",
+   "start": 289.5,
+   "end": 292.3,
+   "action": "转场并微调下摞",
+   "position": 3,
+   "tool": "wrench",
+   "confidence": "中",
+   "note": ""
+  },
+  {
+   "clip": "012500",
+   "start": 292.3,
+   "end": 298.8,
+   "action": "紧固油位指示器(第一遍)",
+   "position": 3,
+   "tool": "wrench",
+   "confidence": "高",
+   "note": "约3个"
+  },
+  {
+   "clip": "012500",
+   "start": 298.8,
+   "end": 299.4,
+   "action": "左手碰下摞长管指示器,目的看不清",
+   "position": 3,
+   "tool": null,
+   "confidence": "低",
+   "note": "跨文件延续到下一段0.7s"
+  },
+  {
+   "clip": "013000",
+   "start": 0,
+   "end": 0.7,
+   "action": "左手碰下摞长管指示器,目的看不清",
+   "position": 3,
+   "tool": null,
+   "confidence": "低",
+   "note": "承接上一段"
+  },
+  {
+   "clip": "013000",
+   "start": 0.7,
+   "end": 7.3,
+   "action": "再次紧固油位指示器(疑似复拧/复核)",
+   "position": 3,
+   "tool": "wrench",
+   "confidence": "中",
+   "note": "约3个;工具动作看得清,用意是推断"
+  },
+  {
+   "clip": "013000",
+   "start": 7.3,
+   "end": 8.3,
+   "action": "转场",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "013000",
+   "start": 8.3,
+   "end": 13.7,
+   "action": "再次紧固油位指示器(疑似复拧/复核)",
+   "position": 2,
+   "tool": "wrench",
+   "confidence": "中",
+   "note": "约5个,每个约1s,个数未逐一核实"
+  },
+  {
+   "clip": "013000",
+   "start": 13.7,
+   "end": 16.5,
+   "action": "转场",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "013000",
+   "start": 16.5,
+   "end": 20.3,
+   "action": "再次紧固油位指示器(疑似复拧/复核)",
+   "position": 1,
+   "tool": "wrench",
+   "confidence": "中",
+   "note": "约3个,个数未逐一核实"
+  },
+  {
+   "clip": "013000",
+   "start": 20.3,
+   "end": 22.3,
+   "action": "把扳手放到左侧台面",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "013000",
+   "start": 22.3,
+   "end": 30.5,
+   "action": "旋转下摞、取红漆罐、开盖",
+   "position": 3,
+   "tool": "paint",
+   "confidence": "高",
+   "note": "24s转箱;约29.5s开盖,盖放在下箱旁台面"
+  },
+  {
+   "clip": "013000",
+   "start": 30.5,
+   "end": 49,
+   "action": "涂红漆标记接头(第一排)",
+   "position": 3,
+   "tool": "paint",
+   "confidence": "高",
+   "note": "3个,每个蘸一次"
+  },
+  {
+   "clip": "013000",
+   "start": 49,
+   "end": 50.5,
+   "action": "旋转下摞",
+   "position": 3,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "013000",
+   "start": 50.5,
+   "end": 72.5,
+   "action": "涂红漆标记油位指示器",
+   "position": 3,
+   "tool": "paint",
+   "confidence": "高",
+   "note": "3个"
+  },
+  {
+   "clip": "013000",
+   "start": 72.5,
+   "end": 74.5,
+   "action": "旋转下摞",
+   "position": 3,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "013000",
+   "start": 74.5,
+   "end": 90.5,
+   "action": "涂红漆标记接头(第二排)",
+   "position": 3,
+   "tool": "paint",
+   "confidence": "高",
+   "note": "3个"
+  },
+  {
+   "clip": "013000",
+   "start": 90.5,
+   "end": 94.5,
+   "action": "移漆罐并旋转中摞",
+   "position": 2,
+   "tool": "paint",
+   "confidence": "高",
+   "note": "93s左右箱体转动"
+  },
+  {
+   "clip": "013000",
+   "start": 94.5,
+   "end": 118.5,
+   "action": "涂红漆标记接头(第一排)",
+   "position": 2,
+   "tool": "paint",
+   "confidence": "高",
+   "note": "5个"
+  },
+  {
+   "clip": "013000",
+   "start": 118.5,
+   "end": 120.5,
+   "action": "旋转中摞",
+   "position": 2,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "013000",
+   "start": 120.5,
+   "end": 139.3,
+   "action": "涂红漆标记油位指示器",
+   "position": 2,
+   "tool": "paint",
+   "confidence": "中",
+   "note": "约5个,看到约2次蘸漆"
+  },
+  {
+   "clip": "013000",
+   "start": 139.3,
+   "end": 141.5,
+   "action": "旋转中摞",
+   "position": 2,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "013000",
+   "start": 141.5,
+   "end": 169,
+   "action": "涂红漆标记接头(第二排)",
+   "position": 2,
+   "tool": "paint",
+   "confidence": "中",
+   "note": "约5个;每个对应的停留未逐一核实"
+  },
+  {
+   "clip": "013000",
+   "start": 169,
+   "end": 173.5,
+   "action": "移漆罐并旋转上摞",
+   "position": 1,
+   "tool": "paint",
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "013000",
+   "start": 173.5,
+   "end": 187,
+   "action": "涂红漆标记接头(第一排)",
+   "position": 1,
+   "tool": "paint",
+   "confidence": "中",
+   "note": "3个"
+  },
+  {
+   "clip": "013000",
+   "start": 187,
+   "end": 188.5,
+   "action": "旋转上摞",
+   "position": 1,
+   "tool": null,
+   "confidence": "中",
+   "note": ""
+  },
+  {
+   "clip": "013000",
+   "start": 188.5,
+   "end": 201,
+   "action": "涂红漆标记油位指示器",
+   "position": 1,
+   "tool": "paint",
+   "confidence": "中",
+   "note": "约3个"
+  },
+  {
+   "clip": "013000",
+   "start": 201,
+   "end": 203.5,
+   "action": "旋转上摞",
+   "position": 1,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "013000",
+   "start": 203.5,
+   "end": 216.5,
+   "action": "涂红漆标记接头(第二排)",
+   "position": 1,
+   "tool": "paint",
+   "confidence": "中",
+   "note": "3个"
+  },
+  {
+   "clip": "013000",
+   "start": 216.5,
+   "end": 226.5,
+   "action": "盖漆罐、放回左侧台面、离开",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": "218.5-219s盖上;222.5-224.5s俯身动作看不清"
+  },
+  {
+   "clip": "013000",
+   "start": 226.5,
+   "end": 235,
+   "action": "空闲/离开",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "013000",
+   "start": 235,
+   "end": 240.5,
+   "action": "搬走下摞",
+   "position": 3,
+   "tool": null,
+   "confidence": "高",
+   "note": "箱体约237.5s离台"
+  },
+  {
+   "clip": "013000",
+   "start": 240.5,
+   "end": 245,
+   "action": "空闲/离开",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "013000",
+   "start": 245,
+   "end": 250.5,
+   "action": "搬走中摞",
+   "position": 2,
+   "tool": null,
+   "confidence": "高",
+   "note": "箱体约248s离台"
+  },
+  {
+   "clip": "013000",
+   "start": 250.5,
+   "end": 261,
+   "action": "空闲/离开",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": ""
+  },
+  {
+   "clip": "013000",
+   "start": 261,
+   "end": 265.5,
+   "action": "搬走上摞",
+   "position": 1,
+   "tool": null,
+   "confidence": "高",
+   "note": "箱体约263.5s离台;本批结束"
+  },
+  {
+   "clip": "013000",
+   "start": 265.5,
+   "end": 275.5,
+   "action": "空闲/离开",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": "约266s、274s画面边缘有腿"
+  },
+  {
+   "clip": "013000",
+   "start": 275.5,
+   "end": 283,
+   "action": "返回,收走台面短扳手,手撑台面",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": "约277s扳手离开台面;278-281.5s手掌停在台面,目的看不清"
+  },
+  {
+   "clip": "013000",
+   "start": 283,
+   "end": 292.7,
+   "action": "空闲/离开",
+   "position": null,
+   "tool": null,
+   "confidence": "高",
+   "note": "约284s右下角有腿;录像结束"
+  }
+ ]
+}

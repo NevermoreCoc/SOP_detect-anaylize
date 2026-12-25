@@ -10,7 +10,7 @@
 import functools
 
 import edge.tools.config
-from edge.records.explain import Names, describe
+from edge.records.explain import Names, describe, node_status
 from edge.records.view import build_run, final_summary, judge, node_observations, node_states, timeline
 
 
@@ -35,13 +35,19 @@ def cycle_view(recipe, binding, atoms, observations, source, start_s, end_s, cyc
 
     参数：recipe/binding/atoms 工艺、绑定、动作库；observations 本轮的观察；
     source 视频源 id；start_s/end_s 轮窗口（流内秒数）；cycle_start_observed 轮首是否被观测到
-    （影响内核把轮首前后的证据算成返工还是待复核）；subjects 主语表，缺省读动作库。
+    （影响内核把轮首前后的证据算成返工还是待复核）；subjects 主语表，缺省读动作库；
+    工艺自带的 subjects 优先（一把工具对应多道工序时，词表里没有的叫法写在工艺里）。
     返回：build_run 的视图，并挂上 names（白话名称表）。
     异常：工艺或识别配置不合法时由 build_run 抛 ValueError。
     """
     spec = {'start_s': start_s, 'end_s': end_s, 'cycleStartObserved': cycle_start_observed}
+    if binding.get('toolActions'):   # 整批作业：每道工序按摞拆开，各自显示状态与关键帧
+        names = binding.get('targetNames', {})
+        spec['nodes'] = [{'check': c['id'], 'target': t, 'name': f"{names.get(t, t)} · {c['title']}"}
+                         for card in recipe['cards'] for c in card['checks'] for t in binding['roles'][c['targets']]]
     view = build_run(spec, recipe, binding, atoms, [wire(o) for o in observations], source)
-    view['names'] = Names(recipe, binding, atoms, subjects if subjects is not None else default_subjects())
+    subjects = default_subjects() if subjects is None else subjects
+    view['names'] = Names(recipe, binding, atoms, {**subjects, **recipe.get('subjects', {})})
     return view
 
 
@@ -93,7 +99,7 @@ def open_state(view, t):
         't': t, 'status': evaluation['status'], 'complete': bool(evaluation['all_required_completed']),
         'completionS': evaluation['completion_time_s'],
         'nodes': [{'check': n['check'], 'target': n.get('target'), 'name': n['name'], 'state': s,
-                   'kernelStatus': evaluation['step_status'][n['check']]['status'],
+                   'kernelStatus': node_status(n, evaluation)['status'],
                    'objects': n.get('objects', []), **x}
                   for n, s, x in zip(view['nodes'], states, facts)],
         'next': [{'check': x['label'], 'targets': x['targets']} for x in evaluation.get('next_steps', [])],

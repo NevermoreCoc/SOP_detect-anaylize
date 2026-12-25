@@ -19,6 +19,9 @@ def recognition_observer(recipe, binding, source_id, frame_size, development_tru
     时抛 ValueError，说明无法把归一化关键点还原成像素。
     视觉库（ultralytics 等）在函数体内按需导入，导入本模块不会拉起推理栈。
     """
+    if binding.get('toolActions'):   # 整批作业按工具动作识别，不看手部
+        from edge.recognition.batch_actions import BatchObserver
+        return BatchObserver(recipe, binding, source_id, development_trust)
     from edge.recognition.engine import build_frames, recognize
 
     def observe(facts, start_s, end_s):
@@ -47,6 +50,8 @@ class CycleTracker:
     轮切分（mode='kernel_complete'）：上一轮结束后第一次识别到工步动作即本轮开始；
     内核判定全部必做项完成即本轮结束；idleTimeoutS 内没有任何工步动作按未完成结束；
     maxDurationS 若配置则作为兜底上限（配不配、配多少由工艺与工位配置决定）。
+    观察器带 span 方法时（整批作业，见 recognition/batch_actions.py）改按批切分：油箱上台即开始、
+    全部搬走才结束（原因记 batch_end）；全部做完或长时间没有动作都不提前结束。
     mode='external' 时只由 request('start'/'end') 开始与结束（扫码、按钮、PLC，目前是看板）。
 
     判定方式：每个 judgeEveryS 用与离线回放完全相同的 engine.recognize + kernel 重新
@@ -59,6 +64,7 @@ class CycleTracker:
         self.max_duration = cycle.get('maxDurationS')
         self.tuning = (settings or SETTINGS)['live']
         self.observe = observe
+        self.batch_span = getattr(observe, 'span', None) if self.mode == 'kernel_complete' else None
         self.facts = {m: {} for m in (models or binding['models'])}
         self.state, self.start, self.last_end, self.now = 'idle', None, None, None
         self.observations, self.snapshot, self.count = [], None, 0
@@ -195,6 +201,8 @@ class CycleTracker:
             started = None
             if self.manual == 'start':
                 started, self.manual = now, None
+            elif self.batch_span:
+                started = self.batch_span(self.facts, floor, now)[0]
             elif self.mode == 'kernel_complete':
                 found = [o for o in self.observe(self.facts, floor, now)
                          if o.get('action') and (self.last_end is None or o['start_s'] >= self.last_end - EPS)]
@@ -223,17 +231,21 @@ class CycleTracker:
         """这一拍该不该结束本轮；返回 (结束时间, 结束原因) 或 (None, None)。
 
         判定顺序：外部 end 信号 → 内核报全部必做项完成 → 无动作超过 idleTimeoutS →
-        超过 maxDurationS。结束时间取证据真实发生的时间点（如内核给出的完成时刻），
+        超过 maxDurationS；按批切分时中间两项换成“油箱全部搬走”。结束时间取证据真实发生的时间点（如内核给出的完成时刻），
         不取“发现完成的这一拍”，这样轮时长按实际动作算。
         """
         if self.manual == 'end':
             self.manual = None
             return now, 'manual'
-        if self.mode == 'kernel_complete' and state['complete']:
+        if self.batch_span:
+            end = self.batch_span(self.facts, self.start, now)[1]
+            if end is not None:
+                return max(end, self.start + 1e-3), 'batch_end'
+        elif self.mode == 'kernel_complete' and state['complete']:
             return max(state['completionS'] or now, self.start + 1e-3), 'complete'
         # 只在有工步动作的观察上算“最后活动时间”，避免把 idle/噪声观察当成动作
         activity = max((o['end_s'] for o in self.observations if o.get('action')), default=self.start)
-        if self.mode == 'kernel_complete' and self.idle_timeout and now - activity >= self.idle_timeout:
+        if self.mode == 'kernel_complete' and not self.batch_span and self.idle_timeout and now - activity >= self.idle_timeout:
             return max(activity, self.start + 1e-3), 'idle_timeout'
         if self.max_duration and now - self.start >= self.max_duration:
             return now, 'max_duration'

@@ -1,0 +1,212 @@
+{
+ "schemaVersion": "sop.recipe.v3",
+ "id": "oil-tank-batch",
+ "version": 1,
+ "title": "油箱组件装配（整批）",
+ "subtitle": "草稿 · 未发布",
+ "orderMode": "dependencies",
+ "allowRepeats": true,
+ "maxToleratedGapS": null,
+ "published": false,
+ "note": "草稿，不能下发。工序顺序由用户 2026-12-24 确认为正式工艺；同时确认紧固至少一次即可，工人多紧一遍不算异常。以“摞”为目标，不含每摞内逐个紧固点。清洁与装 O 型圈（oil-tank v6 有）在现有录像里没有拍到，与本顺序的先后关系待确认，暂未列入。前置按同一摞核对，不要求三摞都做完才进下一道。",
+ "roles": {
+  "stacks": "台面上的各摞油箱"
+ },
+ "cards": [
+  {
+   "id": "install-couplings",
+   "title": "装接头",
+   "checks": [
+    {
+     "id": "install-couplings",
+     "title": "装接头",
+     "atom": "assemble.install",
+     "subject": "coupling_assembly",
+     "targets": "stacks",
+     "requirement": {
+      "type": "coverage"
+     },
+     "requires": []
+    }
+   ]
+  },
+  {
+   "id": "pretighten-couplings",
+   "title": "电动工具预紧接头",
+   "checks": [
+    {
+     "id": "pretighten-couplings",
+     "title": "电动工具预紧接头",
+     "atom": "fastener.tighten",
+     "subject": "coupling_pretighten",
+     "targets": "stacks",
+     "requirement": {
+      "type": "coverage"
+     },
+     "requires": [
+      {
+       "from": [
+        "install-couplings"
+       ],
+       "scope": "same_target"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tighten-couplings",
+   "title": "扳手紧固接头",
+   "checks": [
+    {
+     "id": "tighten-couplings",
+     "title": "扳手紧固接头",
+     "atom": "fastener.tighten",
+     "subject": "coupling",
+     "targets": "stacks",
+     "requirement": {
+      "type": "coverage"
+     },
+     "requires": [
+      {
+       "from": [
+        "pretighten-couplings"
+       ],
+       "scope": "same_target"
+      }
+     ],
+     "note": "至少一次"
+    }
+   ]
+  },
+  {
+   "id": "install-nuts",
+   "title": "装螺母",
+   "checks": [
+    {
+     "id": "install-nuts",
+     "title": "装螺母",
+     "atom": "assemble.install",
+     "subject": "nut",
+     "targets": "stacks",
+     "requirement": {
+      "type": "coverage"
+     },
+     "requires": [
+      {
+       "from": [
+        "tighten-couplings"
+       ],
+       "scope": "same_target"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tighten-nuts",
+   "title": "扳手紧固螺母",
+   "checks": [
+    {
+     "id": "tighten-nuts",
+     "title": "扳手紧固螺母",
+     "atom": "fastener.tighten",
+     "subject": "nut",
+     "targets": "stacks",
+     "requirement": {
+      "type": "coverage"
+     },
+     "requires": [
+      {
+       "from": [
+        "install-nuts"
+       ],
+       "scope": "same_target"
+      }
+     ],
+     "note": "至少一次"
+    }
+   ]
+  },
+  {
+   "id": "install-indicators",
+   "title": "装油位指示器",
+   "checks": [
+    {
+     "id": "install-indicators",
+     "title": "装油位指示器",
+     "atom": "assemble.install",
+     "subject": "indicator",
+     "targets": "stacks",
+     "requirement": {
+      "type": "coverage"
+     },
+     "requires": [
+      {
+       "from": [
+        "tighten-nuts"
+       ],
+       "scope": "same_target"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tighten-indicators",
+   "title": "扳手紧固油位指示器",
+   "checks": [
+    {
+     "id": "tighten-indicators",
+     "title": "扳手紧固油位指示器",
+     "atom": "fastener.tighten",
+     "subject": "indicator",
+     "targets": "stacks",
+     "requirement": {
+      "type": "coverage"
+     },
+     "requires": [
+      {
+       "from": [
+        "install-indicators"
+       ],
+       "scope": "same_target"
+      }
+     ],
+     "note": "至少一次"
+    }
+   ]
+  },
+  {
+   "id": "mark",
+   "title": "涂红漆标记",
+   "checks": [
+    {
+     "id": "mark",
+     "title": "涂红漆标记",
+     "atom": "surface.mark",
+     "subject": "marker",
+     "targets": "stacks",
+     "requirement": {
+      "type": "coverage"
+     },
+     "requires": [
+      {
+       "from": [
+        "tighten-indicators"
+       ],
+       "scope": "same_target"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "subjects": {
+  "coupling_pretighten": "电动工具",
+  "coupling": "扳手",
+  "nut": "扳手",
+  "indicator": "扳手",
+  "marker": "红漆笔"
+ }
+}

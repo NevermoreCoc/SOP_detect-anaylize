@@ -5,6 +5,8 @@
 边界：这里不做任何完成判定——每个状态都来自某一次 edge.judging.kernel 的 evaluate 结果。
 """
 from edge.recognition.engine import condition_objects, recognition_errors
+from edge.recognition.batch_actions import recognised_checks, tools_of_check
+from edge.records.explain import node_status
 from edge.judging.kernel import Observation, compile_recipe, evaluate, recipe_errors
 
 EPS = 1e-6
@@ -21,6 +23,20 @@ def observation_from_dict(d):
         target_options=tuple(d.get('targetOptions') or ()))
 
 
+def tool_checks(binding):
+    """由工具动作识别的检查项（绑定的 toolActions 段）；没有这一段时为空集。"""
+    return recognised_checks(binding['toolActions']) if binding.get('toolActions') else set()
+
+
+def tool_objects(binding, check):
+    """工具动作类检查项要在画面上框出的对象：油箱摞与所用工具（按绑定里的类别名对应）。"""
+    config = binding.get('toolActions')
+    if not config or check not in recognised_checks(config):
+        return []
+    classes = set(config['stack']['classes']).union(*(config['tools'][t]['classes'] for t in tools_of_check(config, check)))
+    return [name for name, spec in binding.get('objects', {}).items() if classes & set(spec['classes'])]
+
+
 def node_info(recipe, binding):
     """每个检查项用于记录的事实：名称与它绑定的对象；全部由工艺与绑定推导出来。
 
@@ -32,6 +48,7 @@ def node_info(recipe, binding):
         for c in card['checks']:
             r = c.get('recognition') or {}
             objects = list(dict.fromkeys(o for cond in r.get('frame', []) for o in condition_objects(cond)))
+            objects += tool_objects(binding, c['id'])
             title = c.get('title', c['id'])
             info[c['id']] = {'check': c['id'], 'name': f'{number} {title}', 'objects': objects}
     return info
@@ -68,9 +85,12 @@ def build_run(spec, recipe, binding, atoms, observations, source=None):
            'observations': observations, 'targetNames': target_names, 'objectNames': recipe.get('objects', {}),
            'identity': binding.get('identity', {}), 'start_s': spec['start_s'], 'end_s': spec['end_s'],
            'cycleStartObserved': spec.get('cycleStartObserved', True),
-           'recognizable': {k for k, c in checks.items() if c.get('recognition')}}
+           'recognizable': {k for k, c in checks.items() if c.get('recognition')} | tool_checks(binding)}
     full = judge(run, spec['end_s'], closed=True)
     run['step'] = {e['id']: e['step'] for e in full['log'] if e.get('step')}
+    # 还在进行的观察不送内核，只按识别给出的检查项挂到节点上，用来显示“进行中”
+    run['step'].update({o['id']: o['check'] for o in observations
+                        if o['end_s'] > spec['end_s'] + EPS and o.get('check') in checks})
     run['ends'] = sorted(o['end_s'] for o in observations)
     return run
 
@@ -160,7 +180,7 @@ def final_summary(run):
     final = judge(run, run['end_s'], closed=True)
     return {'status': final['status'], 'snapshot': final['plan'],
             'nodes': [{'check': n['check'], 'target': n.get('target'), 'name': n['name'], 'state': s,
-                       'kernelStatus': final['step_status'][n['check']]}
+                       'kernelStatus': node_status(n, final)}
                       for n, s in zip(run['nodes'], node_states(run, final, run['end_s']))],
             'issues': final['issues'], 'rework': final['rework'], 'uncertain': final['uncertain_intervals'],
             'log': [{k: v for k, v in e.items()} for e in final['log']]}

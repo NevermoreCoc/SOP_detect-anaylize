@@ -71,9 +71,32 @@ def progress(check, requirement, target=None):
 
 
 def step_issue(issues, check_id, target):
-    """筛出属于该检查项（及该目标）的问题；不指定目标时返回整项的问题。"""
-    return [i for i in issues if i.get('label') == check_id
-            and (target is None or i.get('target_id') in (None, target))]
+    """筛出属于该检查项（及该目标）的问题；不指定目标时返回整项的问题。
+
+    整项“没做全”没说是哪个目标，不挂到单个目标上：各目标做没做由 node_status 说明。
+    """
+    return [i for i in issues if i.get('label') == check_id and (target is None or i.get('target_id') == target
+            or (i.get('target_id') is None and i['type'] != 'incomplete_requirement'))]
+
+
+def node_status(node, evaluation):
+    """节点的内核状态 {status, reasons, candidates}；节点带目标时，把整项的状态落到这个目标上。
+
+    只换粒度，不改结论：该目标已有完成证据即 complete；证据待复核的仍是 review；其余在轮未结束时是
+    waiting，轮结束后看整轮结论——内核判“无法判定”时只能算 unknown，不能说成漏做。
+    """
+    status, target = evaluation['step_status'][node['check']], node.get('target')
+    if target is None:
+        return status
+    requirement = next((r for r in evaluation['requirements'] if r['label'] == node['check']), {})
+    if target in (requirement.get('observed_targets') or ()):
+        return {'status': 'complete', 'reasons': [], 'candidates': 0}
+    if any(o['step'] == node['check'] and o['target_id'] == target and o['decision'] == 'review'
+           for o in evaluation['timeline']):
+        return {**status, 'status': 'review'}
+    left = 'waiting' if not evaluation['closed'] else \
+        'unknown' if evaluation['status'] == 'INDETERMINATE' else 'missing'
+    return {'status': left, 'reasons': [], 'candidates': 0}
 
 
 def describe(node, check, evaluation, names, display_state=None, closed=False):
@@ -88,7 +111,7 @@ def describe(node, check, evaluation, names, display_state=None, closed=False):
     轮结束时才算失败——同一个内核状态在过程与结论里口径不同。
     """
     key, target = node['check'], node.get('target')
-    status = evaluation['step_status'][key]
+    status = node_status(node, evaluation)
     requirement = next((r for r in evaluation['requirements'] if r['label'] == key), None)
     done, total = progress(check, requirement, target) or (None, None)
     issues = step_issue(evaluation['issues'], key, target)
@@ -124,8 +147,9 @@ def describe(node, check, evaluation, names, display_state=None, closed=False):
         field = 'todo'
         reason = f"看到疑似动作 {status['candidates']} 次，但识别证据还是候选级，不能确认完成"
     else:
-        waiting = [names.title(f) for d in check.get('requires', []) for f in d['from']
-                   if evaluation['step_status'].get(f, {}).get('status') != 'complete']
+        waiting = [names.title(f) for d in check.get('requires', []) for f in d['from'] if f in evaluation['step_status']
+                   and node_status({'check': f, 'target': target if d['scope'] == 'same_target' else None},
+                                   evaluation)['status'] != 'complete']
         field = 'todo'
         reason = f"等待前置步骤「{'」「'.join(dict.fromkeys(waiting))}」完成" if waiting else '尚未观察到'
     return {'field': field, 'progress': [done, total] if total else None,
