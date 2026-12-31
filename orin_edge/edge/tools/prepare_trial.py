@@ -25,7 +25,8 @@ DRAFTS = ROOT / 'tests/data/station40_20261219'
 VOCABULARY = ROOT / 'config/pushed/vocabulary.json'
 OBJECTS = {   # 画面上要框的对象：标识 → (中文名, 权重里的类别名)
     'tank': ('油箱', 'tank'), 'coupling': ('接头', 'coupling_with_plug'), 'wrench': ('扳手', 'torque_wrench'),
-    'drill': ('电动工具', 'shou_zuan'), 'paintCan': ('红漆罐', 'red_paint_can'), 'indicator': ('油位指示器', 'level_indicator')}
+    'drill': ('电动工具', 'shou_zuan'), 'paintCan': ('红漆罐', 'red_paint_can'), 'paintPen': ('漆笔', 'paint_pen'),
+    'indicator': ('油位指示器', 'level_indicator')}
 
 
 def file_sha(path):

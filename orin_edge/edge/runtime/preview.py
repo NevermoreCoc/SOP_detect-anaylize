@@ -13,6 +13,7 @@ FONT_PATHS = ('C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/simhei.ttf',
               '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf',
               '/usr/share/fonts/truetype/wqy/wqy-microhei.ttc')
 ROTATIONS = (0, 90, 180, 270)
+KEYFRAME_WIDTH = 1224   # 整批作业关键帧的最大宽度（海康相机实际输出宽度）
 
 
 def rotate_preview(frame, boxes, rotation=0):
@@ -72,11 +73,11 @@ def label_font(size):
     return None   # 没有中文字体：只画框不写字（在边缘机上装 fonts-noto-cjk 可解决）
 
 
-def draw_preview(frame, boxes, width):
+def draw_preview(frame, boxes, width, note=''):
     """把一帧缩到指定宽度、画上对象框和中文标签，返回 JPEG 字节。
 
     参数：frame BGR 原帧；boxes 来自 labelled_boxes 的 (框, 标签)；width 目标宽度，
-    比原帧宽时按原尺寸处理。
+    比原帧宽时按原尺寸处理；note 画在左下角的说明，给选不到正常画面的关键帧用。
     返回：JPEG 字节；编码失败返回 None（预览丢一帧不影响判定）。
     标注重叠时标签画在框的上方，放不下就贴到画面顶部。
     """
@@ -90,7 +91,7 @@ def draw_preview(frame, boxes, width):
         x0, y0, x1, y1 = (int(v * scale) for v in box)
         cv2.rectangle(image, (x0, y0), (x1, y1), (255, 200, 60), 2)
     font = label_font(15)
-    if boxes and font is not None:
+    if (boxes or note) and font is not None:
         canvas = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
         pen = ImageDraw.Draw(canvas)
         for box, label in boxes:
@@ -99,6 +100,12 @@ def draw_preview(frame, boxes, width):
             y = max(0, y0 - (bottom - top) - 6)
             pen.rectangle((x0, y, x0 + right - left + 8, y + bottom - top + 6), fill=(60, 200, 255))
             pen.text((x0 + 4, y + 3 - top), label, font=font, fill=(10, 10, 10))
+        if note:
+            large = label_font(max(18, canvas.width // 22))   # 工位屏上图很小，说明要大到看得见
+            left, top, right, bottom = pen.textbbox((0, 0), note, font=large)
+            y = canvas.height - (bottom - top) - 24
+            pen.rectangle((0, y, right - left + 32, canvas.height), fill=(190, 60, 20))
+            pen.text((16 - left, y + 12 - top), note, font=large, fill=(255, 255, 255))
         image = cv2.cvtColor(np.asarray(canvas), cv2.COLOR_RGB2BGR)
     ok, data = cv2.imencode('.jpg', image, [cv2.IMWRITE_JPEG_QUALITY, 75])
     return data.tobytes() if ok else None
@@ -112,6 +119,26 @@ def small_jpeg(frame, width=480):
     image = cv2.resize(frame, (int(w * scale), int(h * scale))) if scale < 1 else frame
     ok, data = cv2.imencode('.jpg', image, [cv2.IMWRITE_JPEG_QUALITY, 70])
     return data.tobytes() if ok else None
+
+
+def keyframe_jpeg(frame):
+    """整批作业用的大图关键帧：最宽 KEYFRAME_WIDTH，看得清工具头；尚未转正，出图时由 draw_keyframe 处理。"""
+    return small_jpeg(frame, KEYFRAME_WIDTH)
+
+
+def draw_keyframe(data, boxes, frame_width, rotation=0, note=''):
+    """把挑中的关键帧转正，框出工具与油箱摞，必要时写上说明；返回 JPEG 字节，解不开或编码失败返回 None。
+
+    参数：data 环里的 JPEG；boxes [(框, 标签)]，按原始画面坐标；frame_width 原始画面宽，用来换算缩放。
+    """
+    import cv2
+    import numpy as np
+    frame = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    if frame is None:
+        return None
+    scale = frame.shape[1] / frame_width
+    frame, boxes = rotate_preview(frame, [([v * scale for v in box], label) for box, label in boxes], rotation)
+    return draw_preview(frame, boxes, frame.shape[1], note)
 
 
 class PreviewWorker:

@@ -6,6 +6,7 @@
 检测列表每项为 (类别名, 置信度, 框)；类别名只在配置里出现。
 边界：不加载模型、不判断是否合格。逐帧推进，一批再长，每次也只处理新来的画面。
 """
+from edge.recognition.sights import grade
 from edge.recognition.stacks import BREAK_S, StackTracker
 from edge.recognition.tool_actions import ToolActions
 from edge.recognition.work_steps import assign_checks, marker_times, observations, unsure_spans
@@ -26,7 +27,8 @@ def split_detections(detections, config):
 class BatchRun:
     """一段连续画面的识别状态：逐帧喂入，随时可取当前结果；同样的画面一次喂完或分多次喂，结果相同。
 
-    events / history / unseen: 批次事件、[(t, 各摞)]、疑似时段；markers: {标志名: [看到的时刻]}。
+    events / history / unseen: 批次事件、[(t, 各摞)]、疑似时段；markers: {标志名: [看到的时刻]}；
+    sights: {(工具, 摞 id): [逐帧所见]}，按时间排好，挑关键帧用（见 recognition/sights.py）。
     """
 
     def __init__(self, config):
@@ -37,6 +39,7 @@ class BatchRun:
         self.actions = ToolActions(tools, config['frameWidth'], config.get('settings'))
         self.events, self.history, self.done, self.last = [], [], [], None
         self.markers = {name: [] for name in config.get('markers', {})}
+        self.sights, self.recent = {}, {}   # recent: {t: (各摞, 检测列表)}，等工具动作定论后配上位置与可信度
 
     @property
     def unseen(self):
@@ -50,11 +53,22 @@ class BatchRun:
             self.events += self.tracker.update(t, tanks)
             stacks = self.tracker.current()
             self.history.append((t, stacks))
+            self.recent[t] = (stacks, detections)
             self.done += self.actions.update(t, boxes, stacks, support)
+            self.collect_sights(t)
             for name, spec in self.config.get('markers', {}).items():
                 if any(k in spec['classes'] and c >= spec['minConfidence'] for k, c, _ in detections):
                     self.markers[name].append(t)
             self.last = t
+
+    def collect_sights(self, now, final=False):
+        """取走工具动作刚定论的逐帧所见，评好级别存下；已经定论的画面不再留底。"""
+        for sight in grade(self.actions.sights, self.recent, self.config):
+            self.sights.setdefault((sight['tool'], sight['stack']), []).append(sight)
+        self.actions.sights.clear()
+        wait = max((tool['wait'] for tool in self.actions.tools.values()), default=0.0)
+        for t in [t for t in self.recent if final or now - t >= wait]:
+            del self.recent[t]
 
     def segments(self, final):
         """作业段，按开始时间排好。final=False 表示后面还有画面：不足以下结论的几秒先不算，
@@ -63,6 +77,7 @@ class BatchRun:
         """
         if final:
             self.done += self.actions.flush()
+            self.collect_sights(self.last, final=True)
         return sorted(self.done + ([] if final else self.actions.ongoing()), key=lambda s: s['start_s'])
 
 
@@ -117,10 +132,10 @@ def tools_of_check(config, check):
 
 
 def recognise(run, checks, source, trusted=(), final=True):
-    """把一批的识别状态变成观察，返回 {'observations', 'segments', 'span', 'watched'}。
+    """把一批的识别状态变成观察，返回 {'observations', 'segments', 'span', 'watched', 'targets'}。
 
     run: 已喂入画面的 BatchRun；checks: {检查项 id: 工艺里的检查项}；source: 视频源 id；
-    trusted: 可当完成证据的检查项（developmentTrust）；final: 见 BatchRun.segments。
+    trusted: 可当完成证据的检查项（developmentTrust）；final: 见 BatchRun.segments。返回里的 targets 是 {摞 id: 目标}。
     摞与 config['targets'] 的对应见 stack_targets。
     """
     config = run.config
@@ -133,7 +148,7 @@ def recognise(run, checks, source, trusted=(), final=True):
         watched[0][0] = span[0]     # 立项要确认一会儿，但油箱从 span[0] 起就看得到
     found = observations(assigned, checks, targets, source, watched,
                          unsure_spans(run.unseen, assigned, targets), trusted)
-    return {'observations': found, 'segments': segments, 'span': span, 'watched': watched}
+    return {'observations': found, 'segments': segments, 'span': span, 'watched': watched, 'targets': targets}
 
 
 def config_errors(config, recipe, binding):
@@ -166,7 +181,7 @@ class BatchObserver:
         if problems:
             raise ValueError('；'.join(problems))
         self.checks = {c['id']: c for card in recipe['cards'] for c in card['checks']}
-        self.run, self.start = None, None
+        self.run, self.start, self.targets = None, None, {}
 
     def advance(self, facts, start_s, end_s):
         """把 [start_s, end_s] 内还没喂过的画面喂给识别，返回 BatchRun；换了起点或时间倒退就从头来。"""
@@ -183,7 +198,17 @@ class BatchObserver:
         run = self.advance(facts, start_s, end_s)
         if run.last is None:
             return []
-        return recognise(run, self.checks, self.source_id, self.trusted, final=False)['observations']
+        found = recognise(run, self.checks, self.source_id, self.trusted, final=False)
+        self.targets = found['targets']
+        return found['observations']
+
+    def sights(self, check=None, target=None):
+        """这一批到目前为止的逐帧所见，按 (工具, 摞) 分组：[[所见…], …]；给了检查项和目标就只取相关的组。"""
+        if self.run is None:
+            return []
+        tools = None if check is None else tools_of_check(self.config, check)
+        return [group for (tool, stack), group in self.run.sights.items()
+                if tools is None or (tool in tools and self.targets.get(stack) == target)]
 
     def span(self, facts, start_s, end_s):
         """窗口内第一批的 (开始, 结束)，没有则为 None。"""

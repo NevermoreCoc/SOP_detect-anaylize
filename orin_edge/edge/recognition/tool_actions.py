@@ -193,10 +193,12 @@ class ToolActions:
     settings: 覆盖 ACTION_DEFAULTS 的公共参数。未知的口径或参数抛 ValueError。
     unseen 累积“在手但没看清”的时段 {tool, start_s, end_s}：前后都看到工具在手里，中间没检出。
     扳手卡在接头上贴着箱体时常这样，说明可能在作业，但不知道是哪一摞，只能当疑似。
+    sights 累积已定论的逐帧所见 {t, tool, stack, box, main}：手里的工具（main=False 为辅助物）贴着哪一摞；
+    挑关键帧用，与成段用的是同一次判断。调用方取走后自行清空。
     """
 
     def __init__(self, tools, frame_width, settings=None):
-        self.tools, self.unseen = {}, []
+        self.tools, self.unseen, self.sights = {}, [], []
         for name, spec in tools.items():
             if spec.get('mode') not in MODES:
                 raise ValueError(f'工具 {name} 的 mode 须是 {MODES} 之一')
@@ -222,12 +224,12 @@ class ToolActions:
             for box in boxes.get(name, []):
                 spot = tool['rest'].visit(t, box) if tool['mode'] == 'moving' else None
                 locate = stack_worked_on if tool['mode'] == 'moving' else stack_beside
-                seen.append((spot, locate(box, stacks, tool['reach']), box))
+                seen.append((spot, locate(box, stacks, tool['reach']), box, True))
             tool['rest'].tick(t)
-            if any(stack is not None and not (spot and spot['rest']) for spot, stack, _ in seen):
+            if any(stack is not None and not (spot and spot['rest']) for spot, stack, _, _ in seen):
                 tool['main_seen'] = t
             if tool['main_seen'] is not None and t - tool['main_seen'] <= tool['support']:
-                seen += [(None, stack_beside(b, stacks, tool['reach']), b) for b in (support or {}).get(name, [])]
+                seen += [(None, stack_beside(b, stacks, tool['reach']), b, False) for b in (support or {}).get(name, [])]
             tool['waiting'].append((t, seen))
             while tool['waiting'] and t - tool['waiting'][0][0] >= (tool['wait'] if tool['mode'] == 'moving' else 0):
                 done += self.settle(tool, *tool['waiting'].popleft())
@@ -238,12 +240,14 @@ class ToolActions:
 
         同一帧有多个有效工具框（如漆罐和笔）时，取框面积最小的那个——小工具离作业点更近。
         """
-        if tool['mode'] == 'moving' and any(not spot['rest'] for spot, _, _ in seen if spot):
+        if tool['mode'] == 'moving' and any(not spot['rest'] for spot, _, _, _ in seen if spot):
             if tool['held_at'] is not None and UNSEEN_S[0] <= t - tool['held_at'] <= UNSEEN_S[1]:
                 self.unseen.append({'tool': tool['segments'].tool, 'start_s': tool['held_at'], 'end_s': t})
             tool['held_at'] = t
-        active = [(area(b), stack) for spot, stack, b in seen
-                  if stack is not None and not (spot and spot['rest'])]
+        near = [(stack, b, main) for spot, stack, b, main in seen if stack is not None and not (spot and spot['rest'])]
+        self.sights += [{'t': t, 'tool': tool['segments'].tool, 'stack': stack, 'box': b, 'main': main}
+                        for stack, b, main in near]
+        active = [(area(b), stack) for stack, b, _ in near]
         return tool['segments'].feed(t, min(active)[1] if active else None)
 
     def flush(self):

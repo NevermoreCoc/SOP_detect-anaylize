@@ -8,8 +8,10 @@ import traceback
 
 from edge.records import cycles
 from edge.records.view import node_observations
+from edge.recognition.sights import NOTES
 from edge.runtime import keyframes
-from edge.runtime.preview import PreviewWorker, ROTATIONS, draw_preview, labelled_boxes, rotate_preview, small_jpeg
+from edge.runtime.preview import (PreviewWorker, ROTATIONS, draw_keyframe, draw_preview, keyframe_jpeg, labelled_boxes,
+                                  rotate_preview, small_jpeg)
 from edge.runtime.tracker import EPS, CycleTracker, recognition_observer
 from edge.tools.settings import SETTINGS
 from edge.station import stations, workorders
@@ -19,6 +21,7 @@ log = logging.getLogger('edge.runtime.station_runtime')
 LOW_RATE_RATIO = 0.6
 LOW_RATE_REPEAT_S = 60.0
 KEYFRAME_RESEND_S = 2.0   # 同一步重新挑出的帧与已上传的相差超过这么多秒才重传
+KEYFRAME_RESEND_SCORE = 0.5   # 整批作业：新挑出的帧分数高出这么多才换掉已上传的，免得屏上的图来回跳
 
 
 class StationRuntime:
@@ -34,14 +37,14 @@ class StationRuntime:
 
     参数：station 工位配置；recipe/binding 上线的工艺与绑定；atoms 动作库；source_factory
     造视频源；facts_factory 造 FrameFacts；cycle_store 轮记录存储；hub 事件总线；observe
-    观察器，None 时按本工位绑定现造；preview/keyframe 出图函数；clock 单调时钟；
+    观察器，None 时按本工位绑定现造；preview/keyframe 出图函数，keyframe 为 None 时按工艺选图的大小；clock 单调时钟；
     engine_fingerprints 引擎指纹（写进轮记录便于追溯）；app_settings 进程级运行参数。
     异常：初始化阶段的问题（缺引擎、绑定不符）在 run 里捕获并记到 state/error，由看板展示，
     服务本身继续运行。
     """
 
     def __init__(self, station, recipe, binding, atoms, source_factory, facts_factory, cycle_store, hub,
-                 observe=None, preview=draw_preview, keyframe=small_jpeg, clock=time.monotonic, engine_fingerprints=None,
+                 observe=None, preview=draw_preview, keyframe=None, clock=time.monotonic, engine_fingerprints=None,
                  app_settings=None, runtime_settings=None):
         self.station, self.recipe, self.binding, self.atoms = station, recipe, binding, atoms
         self.settings = runtime_settings or stations.runtime(station)
@@ -51,7 +54,10 @@ class StationRuntime:
         self.app_settings = app_settings or SETTINGS
         self.source_factory, self.facts_factory = source_factory, facts_factory
         self.cycle_store, self.hub, self.observe = cycle_store, hub, observe
-        self.preview, self.keyframe, self.clock = preview, keyframe, clock
+        # 整批作业按逐帧所见挑关键帧（见 runtime/keyframes.py 的 choose），存大图；其余工艺仍存小图、取观察中点
+        self.by_sights = bool(binding.get('toolActions'))
+        self.keyframe = keyframe or (keyframe_jpeg if self.by_sights else small_jpeg)
+        self.preview, self.clock = preview, clock
         self.engine_fingerprints = engine_fingerprints or {}
         self.source_id = stations.source_id(station, binding)
         self.state, self.error, self.source, self.tracker = 'starting', None, None, None
@@ -59,7 +65,8 @@ class StationRuntime:
         self.processed, self.rate, self.lag, self.last_cycle = 0, None, None, None
         self.ring = collections.deque()   # 内存里的关键帧环：(流内秒数, JPEG)，只保留回看窗口内的
         self.pending = []
-        self.sent_cycle, self.sent_keyframes = None, {}   # 本轮已实时上传的关键帧：{节点键: 帧时间}
+        self.sent_cycle, self.sent_keyframes = None, {}   # 本轮已实时上传的关键帧：{节点键: 帧时间；整批作业为分数}
+        self.thinned_to, self.frame_width = None, None    # 关键帧环已精简到的时刻；原始画面宽
         self.preview_worker = None
         self.preview_rotation = 0    # 看板显示偏好：预览先旋转再画框，标签保持正向
         self.paused = False
@@ -343,8 +350,9 @@ class StationRuntime:
                     self.hub.put_jpeg(data)
                 last_preview = t
             if t - last_key >= self.app_settings['live']['keyframeEveryS']:
-                # 关键帧给人看，和预览一样按看板设置的角度转正
-                data = self.keyframe(rotate_preview(frame, [], self.preview_rotation)[0])
+                # 关键帧给人看，和预览一样按看板设置的角度转正；整批作业要先画框，挑中后再转
+                self.frame_width = frame.shape[1] if self.by_sights else None
+                data = self.keyframe(frame if self.by_sights else rotate_preview(frame, [], self.preview_rotation)[0])
                 if data:
                     with self.ctrl_lock:   # 控制指令线程（跳过、清缓存）也会读写这个环
                         self.ring.append((t, data))
@@ -393,12 +401,44 @@ class StationRuntime:
             - self.app_settings['live']['idleLookbackS']
         while self.ring and self.ring[0][0] < keep_from:
             self.ring.popleft()
+        if self.by_sights and self.tracker.state == 'running':
+            self.thin_ring(t - self.app_settings['live']['idleLookbackS'])
+
+    def thin_ring(self, before):
+        """整批作业一轮几十分钟：回看窗口以外的画面只留每段作业里最好的几张，按整格推进，不反复算。"""
+        if self.thinned_to is not None and self.thinned_to > before:
+            self.thinned_to = None      # 录像回放跳回了前面
+        start = self.tracker.start if self.thinned_to is None else max(self.thinned_to, self.tracker.start)
+        end = before // keyframes.BUCKET_S * keyframes.BUCKET_S
+        if end <= start:
+            return
+        keep = keyframes.worth_keeping([t for t, _ in self.ring], self.tracker.observe.sights(), start, end,
+                                       self.binding['toolActions']['frameWidth'])
+        self.ring = collections.deque((t, data) for t, data in self.ring if not start <= t < end or t in keep)
+        self.thinned_to = end
+
+    def choose_keyframe(self, node, observations):
+        """整批作业：给一步挑最能说明“正在作业”的一帧，见 keyframes.choose；没有合适的返回 None。"""
+        groups = self.tracker.observe.sights(node['check'], node['target'])
+        return keyframes.choose(self.ring, groups, observations, self.binding['toolActions']['frameWidth'])
+
+    def finish_keyframe(self, node, chosen):
+        """把挑中的帧转正、框出工具与目标摞；不是正常作业画面的写明原因。返回 JPEG，出图失败返回 None。"""
+        sight, boxes = chosen['sight'], []
+        if sight:
+            objects = self.recipe.get('objects', {})
+            name = next((objects.get(k, k) for k, spec in self.binding.get('objects', {}).items()
+                         if sight['name'] in spec.get('classes', ())), '工具')
+            target = self.binding.get('targetNames', {}).get(node['target'], node['target'])
+            boxes = [(sight['stackBox'], target), (sight['box'], name)]
+        return draw_keyframe(chosen['data'], boxes, self.frame_width, self.preview_rotation, NOTES[chosen['level']])
 
     def push_keyframes(self):
         """把本轮已经做到的步骤的关键帧交给总线实时上传，看板不用等一轮结束就能看到。
 
         只看内核结果：有进度，或展示状态是已完成、未完成、需确认，并且有归到这一步的观察才传；
-        只有零星候选证据的待执行步骤不传。同一步只传一次，观察变长后挑到更合适的帧才重传。
+        只有零星候选证据的待执行步骤不传。同一步只传一次，观察变长后挑到更合适的帧才重传；
+        整批作业比的是分数，明显更好才换。
         轮结束时仍由 save_keyframes 随轮记录存一份，那一份才是正式证据。
         """
         tracker = self.tracker
@@ -408,7 +448,17 @@ class StationRuntime:
             progress = state['progress']
             if not (progress and progress[0] > 0) and state['field'] not in ('done', 'failed', 'confirm'):
                 continue
-            first = next(iter(node_observations(node, tracker.last_view)), None)
+            mine = node_observations(node, tracker.last_view)
+            if self.by_sights:
+                key, chosen = keyframes.node_key(node), self.choose_keyframe(node, mine)
+                if chosen and chosen['score'] >= self.sent_keyframes.get(key, -1e9) + KEYFRAME_RESEND_SCORE:
+                    data = self.finish_keyframe(node, chosen)
+                    if data:
+                        self.sent_keyframes[key] = chosen['score']
+                        self.hub.put_keyframe({'cycle': tracker.cycle_key, 'file': keyframes.file_name(key),
+                                               't': chosen['t'], 'data': data})
+                continue
+            first = next(iter(mine), None)
             picked = first and keyframes.pick(self.ring, first)
             if not picked:
                 continue
@@ -505,7 +555,7 @@ class StationRuntime:
     def save_keyframes(self, cycle_id, closed):
         """给有观察的每个节点存一张证据帧；挑哪一帧、怎么命名见 edge/runtime/keyframes.py。
 
-        返回：{节点键: {'file': 文件名, 't': 帧时间}}。
+        返回：{节点键: {'file': 文件名, 't': 帧时间}}；整批作业另带 level（见 recognition/sights.py 的 NOTES）。
         """
         if not self.ring:
             return {}
@@ -513,8 +563,14 @@ class StationRuntime:
         folder = self.cycle_store.keyframe_dir(self.station['id'], cycle_id)
         saved = {}
         for node in closed['judgment']['nodes']:
-            first = next((by_id[o] for o in node['observations'] if o in by_id), None)
-            picked = first and keyframes.pick(self.ring, first)
+            mine, extra = [by_id[o] for o in node['observations'] if o in by_id], {}
+            if self.by_sights:
+                chosen = self.choose_keyframe(node, mine)
+                data = chosen and self.finish_keyframe(node, chosen)
+                picked = data and (chosen['t'], data)
+                extra = {'level': chosen['level']} if picked else {}
+            else:
+                picked = mine and keyframes.pick(self.ring, mine[0])
             if not picked:
                 continue
             t, data = picked
@@ -522,5 +578,5 @@ class StationRuntime:
             name = keyframes.file_name(key)
             folder.mkdir(parents=True, exist_ok=True)
             (folder / name).write_bytes(data)
-            saved[key] = {'file': name, 't': t}
+            saved[key] = {'file': name, 't': t, **extra}
         return saved
