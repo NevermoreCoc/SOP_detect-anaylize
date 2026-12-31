@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "sop.binding.v2",
+  "id": "oil-tank-station40-reference",
+  "version": 6,
+  "recipeId": "oil-tank",
+  "station": "40工位（参考录像机位）",
+  "sources": [
+    {
+      "id": "station40-camera",
+      "kind": "camera",
+      "station": "40工位（参考录像机位）",
+      "note": "40工位相机；具体录像在 data/video_registry.json 登记并声明属于本来源（2026-10-20起，此前来源是单段录像指纹）。"
+    }
+  ],
+  "roles": {
+    "body": [
+      "tank"
+    ],
+    "couplings": [
+      "coupling_A",
+      "coupling_B"
+    ],
+    "indicator": [
+      "indicator"
+    ],
+    "pad": [
+      "cleaning_pad"
+    ],
+    "seal": [
+      "tank_o_ring"
+    ],
+    "mount": [
+      "o_ring_mount"
+    ],
+    "paintContainer": [
+      "paint_can"
+    ]
+  },
+  "targetNames": {
+    "tank": "油箱",
+    "coupling_A": "接头A",
+    "coupling_B": "接头B",
+    "indicator": "油位指示器",
+    "cleaning_pad": "百洁布",
+    "tank_o_ring": "油箱O型圈",
+    "o_ring_mount": "O型圈安装位置",
+    "paint_can": "红色油漆罐"
+  },
+  "models": {
+    "hands": {
+      "kind": "hands",
+      "implementation": "mediapipe",
+      "factsFile": "hands.jsonl",
+      "trainedOnVideos": [],
+      "trainedOnNote": "MediaPipe 预训练手部模型，未用本项目录像训练"
+    },
+    "yolov11m": {
+      "kind": "detector",
+      "weights": "models/yolov11m/fit/weights/last.pt",
+      "sha256": "0fd96cbdea87af3a7259e659e7eddb5d0792e91c1c92ac50660533ab605268c0",
+      "factsFile": "yolov11m.jsonl",
+      "note": "模型库：yolov11m",
+      "predict": {
+        "imgsz": 640,
+        "conf": 0.25,
+        "iou": 0.5,
+        "maxDet": 50
+      },
+      "trainedOnVideos": [],
+      "registered": {
+        "from": "models/yolov11m/fit/weights/last.pt",
+        "added": true,
+        "by": "吃个饭",
+        "at": "2026-12-25T14:39:47"
+      }
+    },
+    "parts": {
+      "kind": "detector",
+      "weights": "models/parts/fit/weights/last.pt",
+      "sha256": "61065689f7a5449dd691a7fea7dacfcc9e9525a44147075739d6c212ce1bf0c2",
+      "factsFile": "parts.jsonl",
+      "note": "模型库：parts",
+      "predict": {
+        "imgsz": 640,
+        "conf": 0.25,
+        "iou": 0.5,
+        "maxDet": 50
+      },
+      "trainedOnVideos": [],
+      "registered": {
+        "from": "models/parts/fit/weights/last.pt",
+        "added": true,
+        "by": "吃个饭",
+        "at": "2026-12-25T15:05:17"
+      }
+    },
+    "pose": {
+      "kind": "keypoints",
+      "weights": "models/pose/fit/weights/last.pt",
+      "sha256": "f3d6b99b3afbc5eeb1cb4153af564c67e0b98f68960cb7610e3f789d77a17604",
+      "factsFile": "pose.jsonl",
+      "note": "模型库：pose",
+      "predict": {
+        "conf": 0.25
+      },
+      "trainedOnVideos": [],
+      "registered": {
+        "from": "models/pose/fit/weights/last.pt",
+        "added": true,
+        "by": "吃个饭",
+        "at": "2026-12-26T18:22:42"
+      }
+    }
+  },
+  "objects": {
+    "indicatorHead": {
+      "model": "yolov11m",
+      "classes": [
+        "5"
+      ]
+    },
+    "couplingAssembly": {
+      "model": "yolov11m",
+      "classes": [
+        "1"
+      ]
+    },
+    "coupling": {
+      "model": "yolov11m",
+      "classes": [
+        "1"
+      ]
+    },
+    "nut": {
+      "model": "parts",
+      "classes": [
+        "nut"
+      ]
+    },
+    "indicator": {
+      "model": "yolov11m",
+      "classes": [
+        "10"
+      ]
+    },
+    "tank": {
+      "model": "yolov11m",
+      "classes": [
+        "0"
+      ]
+    },
+    "alcoholBottle": {
+      "model": "yolov11m",
+      "classes": [
+        "12"
+      ]
+    },
+    "pad": {
+      "model": "yolov11m",
+      "classes": [
+        "7"
+      ]
+    },
+    "seal": {
+      "model": "parts",
+      "classes": [
+        "tank_o_ring"
+      ]
+    },
+    "airGun": {
+      "model": "yolov11m",
+      "classes": [
+        "6"
+      ]
+    },
+    "pen": {
+      "model": "yolov11m",
+      "classes": [
+        "14"
+      ],
+      "keypoints": "pose"
+    },
+    "paintCan": {
+      "model": "yolov11m",
+      "classes": [
+        "13"
+      ]
+    },
+    "couplingWithNut": {
+      "model": "yolov11m",
+      "classes": [
+        "1"
+      ]
+    },
+    "wrench": {
+      "model": "yolov11m",
+      "classes": [
+        "5"
+      ]
+    },
+    "couplingHead": {
+      "model": "yolov11m",
+      "classes": [
+        "5"
+      ]
+    }
+  },
+  "objectsNote": "“指示器工装”(indicator_fixture)不映射任何逻辑对象：其框与指示器扳头重合，是否同一物体待用户确认（2026-10-17）。",
+  "identity": {
+    "coupling": {
+      "rule": "nearer_to",
+      "reference": "indicator",
+      "nearer": "coupling_A",
+      "farther": "coupling_B",
+      "note": "用户2026-10-16：靠近油位指示器的接头为A；两个接头与指示器同帧可见时才可判定。"
+    }
+  },
+  "recognitionDefaults": {
+    "maxGripDistanceRatio": 0.05,
+    "debounceFrames": 2,
+    "note": "握持点须落在物体框内，余量为框对角线的5%（2026-10-16整轮诊断）；去抖按帧计。",
+    "factsClock": "parts"
+  },
+  "note": "v3（2026-10-20）：来源改为相机，录像另行登记；模型条目加推理参数、后处理与训练所用录像（用于标记训练回看）。",
+  "published": {
+    "by": "吃个饭",
+    "at": "2026-12-26T19:46:10",
+    "basedOn": 5
+  }
+}

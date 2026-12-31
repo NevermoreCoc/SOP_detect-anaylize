@@ -1,7 +1,8 @@
 """看板显示接口（/api/board/...）：工位、轮记录、统计、总览、实时画面。
 
-轮记录和结果都来自 Orin 上报，看板不判定、不改判、不下发；工位配置与已发布版本由
-PC 下发（`POST /api/board/stations/<id>/config`），看板只保存与展示。
+轮记录和结果都来自 Orin 上报，看板不判定、不改判、不下发。工位配置与已发布版本由
+PC 下发（`POST /api/board/stations/<id>/config`）；看板可以先登记工位（`POST /api/board/stations`）、
+分配工位屏显示哪些工步（`/layout`），两者都只存本机。
 """
 import asyncio
 import json
@@ -12,7 +13,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from board.core import config as core_config
 from board.records import cycles, stats
-from board.station import deploy, display, stations
+from board.station import deploy, display, layout, setup, stations
 
 DEFAULT_SOURCES = ('live',)
 
@@ -27,6 +28,16 @@ def parse_sources(value):
 
 def parse_list(value):
     return tuple(s for s in (value or '').split(',') if s)
+
+
+async def body_of(request):
+    try:
+        data = await request.json()
+    except Exception:
+        raise ValueError('请求内容不是有效的 JSON')
+    if not isinstance(data, dict):
+        raise ValueError('请求内容必须是对象')
+    return data
 
 
 def board_router(cycle_store, configs=core_config.CONFIG_ROOT, live=None, pc_url=None, local_video=None,
@@ -50,10 +61,13 @@ def board_router(cycle_store, configs=core_config.CONFIG_ROOT, live=None, pc_url
                 'errors': stations.errors(station, configs),
                 'display': display.load(cycle_store.station_dir(station_id))}
         try:
-            recipe, _ = stations.published(station, configs)
+            recipe, binding = stations.published(station, configs)
             view['steps'] = stations.recipe_steps(recipe)
+            view['targetNames'] = binding.get('targetNames') or {}
         except (KeyError, TypeError, ValueError):
-            view['steps'] = []
+            view['steps'], view['targetNames'] = [], {}
+        view['layout'] = layout.load(cycle_store.station_dir(station_id), view['steps'])
+        view['registered'] = setup.registered(station)     # 只在看板登记过，PC 还没下发
         if live is not None:
             status = live.status(station_id)
             flags = attachment_flags(live, station_id, station, status, video_store)
@@ -75,15 +89,46 @@ def board_router(cycle_store, configs=core_config.CONFIG_ROOT, live=None, pc_url
     def list_stations():
         return {'stations': [station_view(s) for s in stations.list_ids(configs)]}
 
+    @router.get('/setup-options')
+    def setup_options():
+        return setup.options(video_store.list(), configs)
+
+    @router.post('/stations')
+    async def create_station(request: Request):
+        """登记新工位：只写看板本机，不下发 Orin。"""
+        return station_view(setup.create(await body_of(request), configs)['id'])
+
+    @router.post('/stations/{station_id}/setup')
+    async def update_station(station_id: str, request: Request):
+        setup.update(station_id, await body_of(request), configs)
+        return station_view(station_id)
+
+    @router.delete('/stations/{station_id}')
+    def remove_station(station_id: str):
+        """删除登记错的工位；已有轮记录或由 PC 下发的不能删。"""
+        stations.load(station_id, configs)
+        folder = cycle_store.station_dir(station_id)
+        if cycle_store.cycles(station_id, cycles.SOURCES):
+            raise ValueError('这个工位已有轮记录，不能删除')
+        setup.remove(station_id, configs)
+        if local_video is not None:
+            local_video.ensure(station_id, {}, False)     # 停掉正在放的本机录像
+        for path in (layout.path_of(folder), display.path_of(folder)):
+            path.unlink(missing_ok=True)
+        return {'removed': station_id}
+
+    @router.post('/stations/{station_id}/layout')
+    async def update_layout(station_id: str, request: Request):
+        """保存工位屏的工步分配；`{reset: true}` 恢复按工序卡片分组。"""
+        view, data = station_view(station_id), await body_of(request)
+        folder = cycle_store.station_dir(station_id)
+        return layout.reset(folder, view['steps']) if data.get('reset') is True \
+            else layout.save(folder, data, view['steps'])
+
     @router.post('/stations/{station_id}/config')
     async def receive_config(station_id: str, request: Request):
         """接收 PC 下发的工位与已发布版本：看板据此列出工位、显示上线版本。"""
-        try:
-            data = await request.json()
-        except Exception:
-            raise ValueError('请求内容不是有效的 JSON')
-        if not isinstance(data, dict):
-            raise ValueError('请求内容必须是对象')
+        data = await body_of(request)
         received = deploy.receive(station_id, data, configs)
         return {'written': received['written'], 'created': received['created'],
                 'station': station_view(station_id)}
@@ -96,12 +141,7 @@ def board_router(cycle_store, configs=core_config.CONFIG_ROOT, live=None, pc_url
     async def update_display(station_id: str, request: Request):
         """保存看板本机显示偏好（画面旋转角度）；不向 Orin 下发，也不改工位配置。"""
         stations.load(station_id, configs)
-        try:
-            data = await request.json()
-        except Exception:
-            raise ValueError('请求内容不是有效的 JSON')
-        if not isinstance(data, dict):
-            raise ValueError('请求内容必须是对象')
+        data = await body_of(request)
         return display.save(cycle_store.station_dir(station_id), data.get('rotation'))
 
     @router.get('/stations/{station_id}/playback')
@@ -114,12 +154,7 @@ def board_router(cycle_store, configs=core_config.CONFIG_ROOT, live=None, pc_url
     async def update_playback(station_id: str, request: Request):
         """录像回放控制：fastForward（快进若干秒）/ seek（跳到指定秒）/ restart（从头播放）。"""
         station = stations.load(station_id, configs)
-        try:
-            data = await request.json()
-        except Exception:
-            raise ValueError('请求内容不是有效的 JSON')
-        if not isinstance(data, dict):
-            raise ValueError('请求内容必须是对象')
+        data = await body_of(request)
         action = data.get('action', 'fastForward')
         if action == 'fastForward':
             return playback.seek(station_id, station, delta=float(data.get('seconds', 30)))
@@ -144,20 +179,39 @@ def board_router(cycle_store, configs=core_config.CONFIG_ROOT, live=None, pc_url
     @router.get('/stations/{station_id}/summary')
     def summary(station_id: str, sources: str = None, start: str = None, end: str = None, bucket: str = 'day'):
         chosen = stats.select(merged(station_id, parse_sources(sources)), start, end)
+        result = stats.summarize(chosen, bucket)
         return {'station': station_id, 'sources': parse_sources(sources), 'start': start, 'end': end,
-                **stats.summarize(chosen, bucket)}
+                **result, 'trend': stats.fill(result['trend'], bucket, start, end)}
 
     @router.get('/overview')
-    def overview(sources: str = None, start: str = None, end: str = None):
-        rows = []
+    def overview(sources: str = None, start: str = None, end: str = None, bucket: str = 'day', recent: int = 12):
+        """各工位一行，加上所选时段的合计：趋势、不合格步骤排行、问题分布、最近的轮。"""
+        rows, everything, ranking = [], [], []
         for station_id in stations.list_ids(configs):
             chosen = stats.select(merged(station_id, parse_sources(sources)), start, end)
             last = chosen[-1] if chosen else None
-            rows.append({'station': station_view(station_id), 'totals': stats.counts(chosen),
+            view = station_view(station_id)
+            summary = stats.summarize(chosen, bucket)
+            everything += [{**r, 'stationName': view['name']} for r in chosen]
+            ranking += [{**s, 'station': station_id, 'stationName': view['name']} for s in summary['stepRanking']
+                        if s['failed'] or s['uncertain']]
+            rows.append({'station': view, 'trend': stats.fill(summary['trend'], bucket, start, end),
+                         'recent': [{'id': r['id'], 'effective': r['effective'], 'durationS': r['durationS'],
+                                     'startedAt': r['startedAt']} for r in chosen[-max(recent, 0):]],
+                         'totals': stats.counts(chosen),
                          'cycleDuration': stats.spread([r['durationS'] for r in chosen]),
                          'lastCycle': {k: last[k] for k in ('id', 'startedAt', 'durationS', 'effective')} if last
                          else None})
-        return {'stations': rows}
+        everything.sort(key=lambda r: stats.parse_time(r['startedAt']))
+        total = stats.summarize(everything, bucket)
+        ranking.sort(key=lambda s: (-s['failed'], -s['uncertain'], s['station'], s['key']))
+        latest = [{k: r.get(k) for k in ('id', 'station', 'stationName', 'startedAt', 'durationS', 'effective',
+                                         'endReason', 'source')}
+                  | {'problems': [s['name'] for s in r['steps'] if s['outcome'] in ('failed', 'uncertain')]}
+                  for r in reversed(everything[-max(recent, 0):] if recent > 0 else [])]
+        return {'stations': rows, 'bucket': bucket, 'totals': total['totals'],
+                'trend': stats.fill(total['trend'], bucket, start, end), 'stepRanking': ranking,
+                'issueTypes': total['issueTypes'], 'endReasons': total['endReasons'], 'recent': latest}
 
     @router.get('/stations/{station_id}/cycles/{cycle_id}/keyframes/{name}')
     def keyframe(station_id: str, cycle_id: str, name: str):
@@ -316,10 +370,18 @@ def live_routes(router, live, configs, local_video=None, pc_url=None, playback=N
         flags = attachment_flags(live, station_id, station, status, video_store)
         result = {**status, **flags,
                   'attached': flags['attachedReplay'] if kind == 'replay' else flags['attachedLive'],
-                  'video': video_info(station_id, station, status, request), 'videoKind': kind}
+                  'video': video_info(station_id, station, status, request), 'videoKind': kind,
+                  'liveKeyframes': live.live_keyframes(station_id)}
         if playback is not None:
             result['playback'] = playback.state(station_id, station)
         return result
+
+    @router.get('/stations/{station_id}/live/keyframes/{cycle}/{name}')
+    def live_keyframe(station_id: str, cycle: str, name: str):
+        """当前一轮刚完成的步骤的关键帧；换轮后旧图即不可取，历史图看轮记录。"""
+        stations.load(station_id, configs)
+        return Response(live.live_keyframe(station_id, cycle, name), media_type='image/jpeg',
+                        headers={'Cache-Control': 'private, max-age=3600'})
 
     @router.get('/stations/{station_id}/events')
     async def events(station_id: str, request: Request):

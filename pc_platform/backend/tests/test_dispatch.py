@@ -12,8 +12,9 @@ from pathlib import Path
 from unittest import mock
 
 import app.configs
+from app.models import dispatch as model_dispatch
 from app.reporting import records
-from app.station import connections, control, deploy, models, stations as station_files, workorders
+from app.station import connections, control, deploy, stations as station_files, workorders
 from app.video import video_registry
 
 
@@ -38,6 +39,21 @@ class SourceTest(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_pending_versions_when_newer_ones_are_published(self):
+        """对象与工位发布新版本后，工位页要知道还有没下发的新版本。"""
+        station = station_files.load('station40', self.configs)
+        self.assertEqual(station_files.pending(station, self.configs), {})
+        for kind, config_id, version in (('recipes', 'oil-tank', 7),
+                                         ('bindings', 'oil-tank-station40-reference', 4)):
+            folder = self.configs / kind / config_id
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f'v{version}.json').write_text('{}', encoding='utf-8')
+        self.assertEqual(station_files.latest(station, self.configs)['binding'],
+                         {'id': 'oil-tank-station40-reference', 'version': 4})
+        self.assertEqual(station_files.pending(station, self.configs),
+                         {'recipe': {'deployed': 6, 'latest': 7},
+                          'binding': {'deployed': 3, 'latest': 4}})
 
     def test_switches_to_a_camera_and_keeps_the_rest(self):
         before = station_files.load('station40', self.configs)
@@ -280,9 +296,13 @@ class DeployPushTest(unittest.TestCase):
         self.assertEqual(result['pushed']['recipe']['version'], 6)
         self.assertIsNone(result['boardError'])
         source = station_files.load('station40', app.configs.CONFIG_ROOT)['source']
-        self.assertEqual(result['board'], {'ok': True, 'video': {'sha': source['video'],
-                                                                  'bytes': Path(uploads[0][2]).stat().st_size}})
-        self.assertEqual(uploads[0][0], 'http://10.0.0.9:8766')
+        if source.get('kind') == 'file':        # 现场选的可能是相机源，录像同步只在录像源下断言
+            self.assertEqual(result['board'], {'ok': True, 'video': {'sha': source['video'],
+                                                                      'bytes': Path(uploads[0][2]).stat().st_size}})
+            self.assertEqual(uploads[0][0], 'http://10.0.0.9:8766')
+        else:
+            self.assertEqual(result['board'], {'ok': True})
+            self.assertEqual(uploads, [])
 
     def test_board_failure_is_reported_without_failing_the_edge_push(self):
         def poster(url, **kwargs):
@@ -296,6 +316,15 @@ class DeployPushTest(unittest.TestCase):
         self.assertEqual(result['pushed']['recipe']['version'], 6)
         self.assertIsNone(result['board'])
         self.assertIn('看板', result['boardError'])
+
+    def test_a_version_orin_already_has_with_other_content_tells_to_publish_again(self):
+        """Orin 上已有同名版本但内容不同（例如别处同步过）：提示在 PC 发布下一个版本。"""
+        def poster(url, **kwargs):
+            raise ValueError('oil-tank-station40-reference v4 已存在且内容不同，已发布的版本不能改')
+        with mock.patch.object(connections, 'upload_edge_video', return_value={'exists': True}):
+            with self.assertRaisesRegex(ValueError, '发布下一个版本'):
+                deploy.push(app.configs.CONFIG_ROOT, {'station40': 'http://10.0.0.20:8780'}, 'station40', '张三',
+                           poster=poster)
 
     def test_without_a_board_address_only_the_edge_is_sent(self):
         with mock.patch.object(connections, 'upload_edge_video', return_value={'exists': True}):
@@ -350,43 +379,177 @@ class WorkorderTest(unittest.TestCase):
             self.assertEqual(workorders.fetch('http://x', 'station40')['current']['number'], 'WO-7')
 
 
-class ModelDispatchTest(unittest.TestCase):
+class ModelLibraryTest(unittest.TestCase):
+    """模型库下发：只把权重送到 Orin 的模型库并记录转换状态，不绑定任何工位。"""
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.weights = self.tmp / 'detector.pt'
         self.weights.write_bytes(b'fake-weights')
-        self.edges = {'station40': 'http://10.0.0.20:8780'}
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
 
     def test_payload_carries_sha256_and_base64(self):
-        body = models.payload(self.weights, '李四', '首版')
+        body = model_dispatch.payload(self.weights, '李四', '首版', task='detect', imgsz=960)
         self.assertEqual(body['filename'], 'detector.pt')
         self.assertEqual(body['sha256'], hashlib.sha256(b'fake-weights').hexdigest())
         self.assertEqual(base64.b64decode(body['contentBase64']), b'fake-weights')
-        self.assertEqual((body['by'], body['note']), ('李四', '首版'))
+        self.assertEqual((body['by'], body['note'], body['task'], body['imgsz']), ('李四', '首版', 'detect', 960))
 
     def test_resolve_only_accepts_pt_files(self):
-        self.assertEqual(models.resolve(self.tmp, 'detector.pt'), self.weights)
-        with self.assertRaises(ValueError):
-            models.resolve(self.tmp, 'detector.onnx')
-        with self.assertRaises(ValueError):
-            models.resolve(self.tmp, 'missing.pt')
-        with self.assertRaises(ValueError):
-            models.resolve(self.tmp, '')
+        self.assertEqual(model_dispatch.resolve(self.tmp, 'detector.pt'), self.weights)
+        for bad in ('detector.onnx', 'missing.pt', ''):
+            with self.assertRaises(ValueError):
+                model_dispatch.resolve(self.tmp, bad)
 
-    def test_dispatch_posts_weights_to_the_edge(self):
-        edge = FakeEdge(reply={'conversion': {'state': 'queued'}})
-        result = models.dispatch(self.tmp, self.edges, 'station40', {'weights': 'detector.pt', 'by': '李四'},
-                                 poster=edge)
-        self.assertEqual(edge.calls[0]['url'], 'http://10.0.0.20:8780/api/edge/stations/station40/models')
+    def test_dispatch_posts_weights_to_the_model_library_and_records_the_state(self):
+        edge = FakeEdge(reply={'model': {'sha256': 'x', 'state': 'queued', 'filename': 'detector.pt',
+                                         'task': 'detect', 'kind': 'detector', 'imgsz': 640, 'engines': []}})
+        result = model_dispatch.dispatch(self.tmp, self.tmp / 'data', 'http://10.0.0.20:8780', 'detector.pt',
+                                         '李四', poster=edge)
+        self.assertEqual(edge.calls[0]['url'], 'http://10.0.0.20:8780/api/edge/models')
         self.assertEqual(edge.calls[0]['payload']['sha256'], result['sha256'])
-        self.assertEqual(result['edge']['conversion']['state'], 'queued')
+        self.assertEqual(result['model']['state'], 'queued')
+        saved = model_dispatch.annotate([{'sha256': result['sha256']}], self.tmp / 'data')[0]
+        self.assertEqual(saved['conversions']['http://10.0.0.20:8780']['state'], 'queued')
+        self.assertEqual(saved['converted'], [], '排队还不算转换成功')
 
-    def test_conversion_needs_an_edge(self):
-        with self.assertRaises(ValueError):
-            models.conversion({}, 'station40')
+    def test_converted_models_are_listed_by_edge(self):
+        edge = 'http://10.0.0.20:8780'
+        model_dispatch.record('s' * 64, self.tmp, path='a.pt', name='a', url=edge, model={'state': 'done'})
+        entry = model_dispatch.annotate([{'sha256': 's' * 64}], self.tmp)[0]
+        self.assertEqual(entry['converted'], [edge])
+
+    def test_targets_list_each_edge_once(self):
+        class Edges:
+            def station_ids(self):
+                return ['station40', 'station41', 'station42']
+
+            def get(self, station_id):
+                return {'station40': 'http://a:8780', 'station41': 'http://a:8780'}.get(station_id)
+
+        self.assertEqual(model_dispatch.targets(Edges()), [{'url': 'http://a:8780',
+                                                             'stations': ['station40', 'station41']}])
+
+    def test_probe_reports_online_and_offline(self):
+        def ok(url, token=None, timeout=None):
+            self.assertEqual(url, 'http://a:8780/api/edge/version')
+            return {'version': '1'}
+
+        def down(url, token=None, timeout=None):
+            raise ValueError('连不上 Orin')
+
+        online = model_dispatch.probe('http://a:8780', fetch=ok)
+        self.assertTrue(online['online'])
+        self.assertIn('latencyMs', online)
+        offline = model_dispatch.probe('http://a:8780', fetch=down)
+        self.assertEqual((offline['online'], offline['error']), (False, '连不上 Orin'))
+
+    def test_match_remote_uses_sha_then_onnx_sha_then_name(self):
+        model = {'sha256': 'a' * 64, 'onnxSha256': 'b' * 64, 'name': 'nut'}
+        remote = [{'sha256': 'c' * 64, 'name': 'other'},
+                  {'sha256': 'b' * 64, 'onnxSha256': 'b' * 64, 'name': 'manual', 'files': {'pt': False, 'onnx': True}},
+                  {'sha256': 'a' * 64, 'name': 'nut'}]
+        self.assertEqual(model_dispatch.match_remote(model, remote)['sha256'], 'a' * 64)
+        only_onnx = {'sha256': 'd' * 64, 'onnxSha256': 'b' * 64, 'name': 'nut'}
+        self.assertEqual(model_dispatch.match_remote(only_onnx, remote)['name'], 'manual')
+        by_name = {'sha256': 'e' * 64, 'name': 'other'}
+        self.assertEqual(model_dispatch.match_remote(by_name, remote)['name'], 'other')
+
+    def test_sync_target_records_manually_copied_files(self):
+        models = [{'path': 'models/nut.pt', 'name': 'nut', 'sha256': 'a' * 64, 'onnxSha256': 'b' * 64},
+                  {'path': 'models/pen.pt', 'name': 'pen', 'sha256': 'c' * 64}]
+        remote = [{'sha256': 'a' * 64, 'name': 'nut', 'state': 'files', 'manual': True,
+                   'files': {'pt': True, 'onnx': False, 'engine': False}},
+                  {'sha256': 'x' * 64, 'onnxSha256': 'b' * 64, 'name': 'only-onnx', 'state': 'onnx',
+                   'manual': True, 'files': {'pt': False, 'onnx': True, 'engine': False}}]
+
+        def fetch(url, token=None, timeout=None):
+            self.assertEqual(url, 'http://10.0.0.20:8780/api/edge/models')
+            return {'models': remote}
+
+        result = model_dispatch.sync_target(self.tmp, 'http://10.0.0.20:8780', models, fetch=fetch)
+        self.assertEqual((result['online'], result['matched']), (True, 1))
+        saved = model_dispatch.annotate(models, self.tmp)
+        nut = next(m for m in saved if m['name'] == 'nut')
+        self.assertEqual(nut['conversions']['http://10.0.0.20:8780']['state'], 'files')
+        self.assertEqual(nut['conversions']['http://10.0.0.20:8780']['files']['pt'], True)
+        self.assertEqual(nut['converted'], [], '手动拷贝还没转换不算已转好')
+        pen = next(m for m in saved if m['name'] == 'pen')
+        self.assertEqual(pen['conversions'], {}, '没在 Orin 上、也没记录过的模型不凭空列出目标')
+
+    def test_sync_target_explicit_refresh_marks_missing(self):
+        models = [{'path': 'models/pen.pt', 'name': 'pen', 'sha256': 'c' * 64}]
+        result = model_dispatch.sync_target(self.tmp, 'http://10.0.0.20:8780', models,
+                                            fetch=lambda *a, **k: {'models': []}, record_missing=True)
+        self.assertEqual(result['results'][0]['state'], 'missing')
+        saved = model_dispatch.annotate(models, self.tmp)[0]
+        self.assertEqual(saved['conversions']['http://10.0.0.20:8780']['state'], 'missing')
+
+    def test_unreachable_edge_does_not_leave_stale_converting_state(self):
+        """Orin 连不上时，排队/转换中的记录改成“连不上”；已转好的仍保留，不能因为离线从对象下拉里消失。"""
+        down, up = 'http://10.0.0.20:8780', 'http://10.0.0.21:8780'
+        sha = 'a' * 64
+        model_dispatch.record(sha, self.tmp, path='models/nut.pt', name='nut', url=down,
+                              model={'state': 'running', 'files': {'pt': True, 'engine': False}})
+        model_dispatch.record(sha, self.tmp, path='models/nut.pt', name='nut', url=up,
+                              model={'state': 'done', 'files': {'pt': True, 'engine': True}})
+
+        def fetch(url, token=None, timeout=None):
+            raise ValueError(f'连不上 Orin {down}：连接超时')
+
+        result = model_dispatch.sync_targets(self.tmp, [down], [{'sha256': sha, 'path': 'models/nut.pt'}],
+                                             fetch=fetch, timeout=0.1)
+        self.assertEqual((result[0]['online'], result[0]['edge']), (False, down))
+        entry = model_dispatch.annotate([{'sha256': sha}], self.tmp)[0]
+        self.assertEqual(entry['conversions'][down]['state'], 'unknown')
+        self.assertIn('连接超时', entry['conversions'][down]['error'])
+        self.assertEqual(entry['conversions'][up]['state'], 'done')
+        self.assertEqual(entry['converted'], [up], '已转好的目标在离线时仍算可选')
+
+    def test_trigger_convert_posts_and_records_the_state(self):
+        edge = FakeEdge(reply={'model': {'sha256': 'a' * 64, 'state': 'queued', 'filename': 'nut.pt',
+                                         'files': {'pt': True, 'onnx': False, 'engine': False}, 'manual': True}})
+        model = {'path': 'models/nut.pt', 'name': 'nut', 'sha256': 'a' * 64, 'onnxSha256': 'b' * 64}
+        result = model_dispatch.trigger_convert(self.tmp, 'http://10.0.0.20:8780', model, poster=edge)
+        self.assertEqual(edge.calls[0]['url'], 'http://10.0.0.20:8780/api/edge/models/convert')
+        self.assertEqual(edge.calls[0]['payload']['sha256'], 'a' * 64)
+        self.assertEqual(result['model']['state'], 'queued')
+        saved = model_dispatch.annotate([model], self.tmp)[0]
+        self.assertEqual(saved['conversions']['http://10.0.0.20:8780']['state'], 'queued')
+
+    def test_probe_without_station_just_checks_reachability(self):
+        from app.station import connections
+        result = connections.probe('http://10.0.0.20:8780', '', fetch=lambda *a, **k: {'stations': []})
+        self.assertEqual((result['ok'], result['message'], result['hasStation']), (True, '连接正常', None))
+
+    def test_rename_edge_moves_conversion_records_to_the_new_address(self):
+        """目标 Orin 改 IP：model_dispatch 里旧地址的记录迁到新地址，模型页/下发跟着新地址。"""
+        model_dispatch.record('a' * 64, self.tmp, url='http://10.0.0.20:8780',
+                              model={'state': 'done', 'engines': [{'imgsz': 640}]})
+        moved = model_dispatch.rename_edge(self.tmp, 'http://10.0.0.20:8780', 'http://10.0.0.30:8780')
+        self.assertEqual(moved, 1)
+        targets = model_dispatch._read(self.tmp)['a' * 64]['targets']
+        self.assertEqual(list(targets), ['http://10.0.0.30:8780'])
+        self.assertEqual((targets['http://10.0.0.30:8780']['state'], targets['http://10.0.0.30:8780']['edge']),
+                         ('done', 'http://10.0.0.30:8780'))
+        self.assertEqual(model_dispatch.rename_edge(self.tmp, 'http://10.0.0.30:8780', 'http://10.0.0.30:8780/'), 0)
+
+    def test_prune_targets_drops_addresses_no_longer_configured(self):
+        model_dispatch.record('a' * 64, self.tmp, url='http://10.0.0.20:8780', model={'state': 'done'})
+        model_dispatch.record('a' * 64, self.tmp, url='http://10.0.0.99:8780', model={'state': 'done'})
+        removed = model_dispatch.prune_targets(self.tmp, ['http://10.0.0.20:8780'])
+        self.assertEqual(removed, 1)
+        targets = model_dispatch._read(self.tmp)['a' * 64]['targets']
+        self.assertEqual(list(targets), ['http://10.0.0.20:8780'])
+        self.assertEqual(model_dispatch.prune_targets(self.tmp, []), 0, '没配置边缘端时不清理历史记录')
+
+    def test_annotate_fills_kind_from_converted_target(self):
+        model = {'path': 'models/nut.pt', 'name': 'nut', 'sha256': 'a' * 64, 'kind': None}
+        model_dispatch.record('a' * 64, self.tmp, url='http://10.0.0.20:8780',
+                              model={'state': 'done', 'kind': 'detector', 'engines': []})
+        self.assertEqual(model_dispatch.annotate([model], self.tmp)[0]['kind'], 'detector')
 
 
 class ReportStoreTest(unittest.TestCase):
@@ -511,6 +674,78 @@ class DispatchApiTest(unittest.TestCase):
         cleared = self.client.delete('/api/stations/station40/edge')
         self.assertEqual(cleared.json(), {'url': 'http://edge:8780', 'source': '启动参数'})
 
+    def test_standalone_edge_can_be_added_edited_and_removed(self):
+        """边缘端管理可以新增不绑定工位的边缘端：保存后出现在列表与模型上传目标里，可改可删。"""
+        created = self.client.post('/api/edges', json={'name': '2号边缘端', 'url': 'http://192.168.1.40:8780',
+                                                       'note': '备用'})
+        self.assertEqual(created.status_code, 200, created.text)
+        row = created.json()
+        self.assertTrue(row['standalone'])
+        self.assertEqual((row['stationName'], row['url'], row['source']),
+                         ('2号边缘端', 'http://192.168.1.40:8780', '页面配置'))
+        edge_id = row['station']
+        listed = self.client.get('/api/edges').json()['edges']
+        self.assertIn(edge_id, [r['station'] for r in listed])
+        with mock.patch.object(model_dispatch, 'probe', return_value={'online': True, 'latencyMs': 1}):
+            targets = self.client.get('/api/models/orin-targets').json()['targets']
+        self.assertIn('http://192.168.1.40:8780', [t['url'] for t in targets])
+        with mock.patch('app.station.connections.probe',
+                        return_value={'ok': True, 'url': row['url'], 'latencyMs': 2, 'message': '连接正常'}) as probed:
+            tested = self.client.post(f'/api/edges/{edge_id}/test', json={})
+        self.assertEqual(tested.status_code, 200, tested.text)
+        self.assertEqual(probed.call_args.args[1], '', '独立边缘端测试不检查工位')
+        updated = self.client.put(f'/api/edges/{edge_id}', json={'name': '2号边缘端v2',
+                                                                 'url': 'http://192.168.1.41:8780'})
+        self.assertEqual(updated.status_code, 200, updated.text)
+        self.assertEqual((updated.json()['stationName'], updated.json()['url']),
+                         ('2号边缘端v2', 'http://192.168.1.41:8780'))
+        removed = self.client.delete(f'/api/edges/{edge_id}')
+        self.assertEqual(removed.status_code, 200, removed.text)
+        self.assertIsNone(removed.json())
+        self.assertNotIn(edge_id, [r['station'] for r in self.client.get('/api/edges').json()['edges']])
+        bad_name = self.client.post('/api/edges', json={'name': '', 'url': 'http://192.168.1.42:8780'})
+        self.assertEqual(bad_name.status_code, 400)
+        bad_url = self.client.post('/api/edges', json={'name': 'x', 'url': '192.168.1.42'})
+        self.assertEqual(bad_url.status_code, 400)
+
+    def test_changing_edge_address_moves_model_conversion_records(self):
+        """在页面/边缘端管理里改目标 Orin 地址后，模型转换记录迁到新地址，模型卡片不再指向旧 IP。"""
+        model_dispatch.record('b' * 64, self.tmp, url='http://edge:8780',
+                              model={'state': 'done', 'engines': [{'imgsz': 640}]})
+        response = self.client.put('/api/edges/station40', json={'url': 'http://192.168.1.30:8780', 'name': '1号边缘端'})
+        self.assertEqual(response.status_code, 200, response.text)
+        targets = model_dispatch._read(self.tmp)['b' * 64]['targets']
+        self.assertEqual(list(targets), ['http://192.168.1.30:8780'])
+        self.assertEqual(targets['http://192.168.1.30:8780']['state'], 'done')
+
+    def test_edge_access_info_is_saved_and_listed(self):
+        saved = self.client.put('/api/edges/station40', json={'url': 'http://192.168.1.22:8780',
+                                                              'name': '1号边缘端', 'token': 'abc', 'note': '机柜A'})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        row = saved.json()
+        self.assertEqual((row['name'], row['token'], row['note']), ('1号边缘端', 'abc', '机柜A'))
+        found = next(r for r in self.client.get('/api/edges').json()['edges'] if r['station'] == 'station40')
+        self.assertEqual((found['url'], found['source']), ('http://192.168.1.22:8780', '页面配置'))
+        # 工位页只改地址时，页面里填的名称与令牌不会被清空。
+        self.client.put('/api/stations/station40/edge', json={'url': 'http://192.168.1.23:8780'})
+        found = next(r for r in self.client.get('/api/edges').json()['edges'] if r['station'] == 'station40')
+        self.assertEqual((found['name'], found['token']), ('1号边缘端', 'abc'))
+        cleared = self.client.delete('/api/edges/station40')
+        self.assertEqual(cleared.json()['source'], '启动参数')
+
+    def test_camera_catalog_crud(self):
+        created = self.client.post('/api/cameras', json={'name': '1号海康', 'source': {
+            'kind': 'rtsp', 'url': 'rtsp://{user}:{password}@1.2.3.4:554/x', 'credentials': 'HIK_S40'}})
+        self.assertEqual(created.status_code, 200, created.text)
+        camera = created.json()
+        self.assertEqual(camera['name'], '1号海康')
+        self.assertEqual([c['id'] for c in self.client.get('/api/cameras').json()['cameras']], [camera['id']])
+        # 无效相机源（非 rtsp 地址）被拒绝，不落盘。
+        bad = self.client.post('/api/cameras', json={'name': 'x', 'source': {'kind': 'rtsp', 'url': 'http://x'}})
+        self.assertEqual(bad.status_code, 400)
+        removed = self.client.delete(f'/api/cameras/{camera["id"]}')
+        self.assertEqual(removed.json()['cameras'], [])
+
     def test_edge_address_works_without_startup_argument(self):
         from fastapi.testclient import TestClient
         from app import api
@@ -532,14 +767,39 @@ class DispatchApiTest(unittest.TestCase):
         self.assertEqual(events['totals'], {'total': 1, 'ok': 1, 'failed': 0})
         self.assertEqual(events['byKind'][0]['key'], 'workorder')
 
-    def test_rejected_dispatch_becomes_an_exception(self):
-        with mock.patch.object(models, 'dispatch', side_effect=ValueError('工位绑定里没有这个指纹')):
-            response = self.client.post('/api/stations/station40/models',
-                                        json={'weights': 'detector.pt', 'by': '算法C'})
-        self.assertEqual(response.status_code, 400)
-        exceptions = self.client.get('/api/exceptions').json()
-        self.assertEqual(exceptions['total'], 1)
-        self.assertIn('没有这个指纹', exceptions['exceptions'][0]['error'])
+    def test_orin_targets_list_each_address_once(self):
+        """模型页上传时选的目标 Orin：按已配置地址去重，附上工位与在线状态（在线/离线都给提示）。"""
+        with mock.patch.object(model_dispatch, 'probe', return_value={'online': True, 'latencyMs': 12}):
+            targets = self.client.get('/api/models/orin-targets').json()['targets']
+        self.assertEqual(targets, [{'url': 'http://edge:8780', 'stations': ['station40'],
+                                    'online': True, 'latencyMs': 12}])
+        with mock.patch.object(model_dispatch, 'probe', return_value={'online': False, 'error': '连不上'}):
+            offline = self.client.get('/api/models/orin-targets').json()['targets']
+        self.assertEqual((offline[0]['online'], offline[0]['error']), (False, '连不上'))
+
+    def test_model_conversions_read_back_from_the_edge(self):
+        """转好的状态记在 platform_data，随 /api/models 一起给模型页；读不到时按缺模型处理。"""
+        def fake_sync(root, url, models, token=None, fetch=None, timeout=5, record_missing=False):
+            return {'edge': url, 'online': True, 'matched': len(models), 'remote': len(models),
+                    'results': [{'path': m['path'], 'sha256': m.get('sha256'), 'state': 'done',
+                                 'engines': [{'imgsz': 640}]} for m in models]}
+
+        with mock.patch.object(model_dispatch, 'sync_target', side_effect=fake_sync):
+            response = self.client.post('/api/models/conversions', json={'edge': 'http://edge:8780'})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(all(m['state'] == 'done' for m in response.json()['models']))
+
+    def test_convert_model_on_edge_route(self):
+        """卡片上的“触发转换”走 /api/models/convert：把模型信息发给目标 Orin 并记下排队状态。"""
+        with mock.patch.object(model_dispatch, 'trigger_convert',
+                               return_value={'edge': 'http://edge:8780',
+                                             'model': {'state': 'queued', 'filename': 'a.pt'}}) as sent:
+            response = self.client.post('/api/models/convert',
+                                        json={'weights': 'models/parts/fit/weights/last.pt',
+                                              'edge': 'http://edge:8780'})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['model']['state'], 'queued')
+        sent.assert_called_once()
 
     def test_workorders_list_marks_missing_edge(self):
         rows = self.client.get('/api/workorders').json()['workorders']
@@ -556,6 +816,16 @@ class DispatchApiTest(unittest.TestCase):
                                         'saved': 'http://10.0.0.9:8766'})
         self.assertEqual(self.client.put('/api/settings/board', json={'url': 'x'}).status_code, 400)
         self.assertEqual(self.client.delete('/api/settings/board').json(), {'url': None, 'source': None})
+
+    def test_pushing_a_new_published_version_passes_the_target(self):
+        """工位页“下发新版本”指定目标版本，而不是再发一次当前上线版本。"""
+        target = {'recipe': {'id': 'oil-tank', 'version': 7},
+                  'binding': {'id': 'oil-tank-station40-reference', 'version': 4}}
+        result = {'pushed': target, 'edge': {'station': {'id': 'station40'}}, 'board': None, 'boardError': None}
+        with mock.patch.object(deploy, 'push', return_value=result) as pushed:
+            response = self.client.post('/api/stations/station40/push', json={'by': '张三', 'target': target})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(pushed.call_args.kwargs['target'], target)
 
     def test_board_failure_of_a_push_becomes_an_exception(self):
         result = {'pushed': {'recipe': {'id': 'oil-tank', 'version': 6},

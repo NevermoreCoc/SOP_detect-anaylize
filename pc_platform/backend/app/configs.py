@@ -139,7 +139,7 @@ def _condition_objects(condition):
 def recipe_errors(recipe, binding, atoms):
     """Lightweight structure and reference checks for publishing.
 
-    Orin performs the authoritative recognition and judgment validation when it
+    边缘端 performs the authoritative recognition and judgment validation when it
     receives the configuration. PC deliberately contains no execution engine.
     """
     errors = []

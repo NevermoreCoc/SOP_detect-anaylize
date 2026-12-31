@@ -35,7 +35,7 @@ export function matchPreset(recording, presets) {
 }
 
 // 表单 → 要保存的 recording 段。choice 是 off / 档位 id / custom；fields 是表单里的字符串值。
-// 宽度留空表示按相机原尺寸（显式写 null）；其他空值不写，交给 Orin 的缺省值。
+// 宽度留空表示按相机原尺寸（显式写 null）；其他空值不写，交给边缘端的缺省值。
 export function recordingFromForm(choice, fields, presets) {
   if (choice === 'off') return {enabled: false};
   const preset = presets.find(p => p.id === choice);

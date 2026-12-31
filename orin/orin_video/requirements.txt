@@ -1,0 +1,19 @@
+# Orin 视频流服务 Python 依赖（运行 + 单元测试）。
+# 在 JetPack 上基于系统自带的 OpenCV（含 GStreamer）与 MVS SDK：
+#   python3 -m venv --system-site-packages .venv
+#   . .venv/bin/activate
+#   pip install -r requirements.txt
+#
+# 不在本文件里、需按 Jetson 方式单独安装：
+#   - OpenCV：JetPack 自带（带 GStreamer 硬解/硬件编码）
+#   - 海康 MVS SDK（CameraParams_const 等）：装海康官方 MVS 安装包
+#
+# 版本与检测服务保持一致；JetPack 5 TensorRT 8.5 使用 np.bool，NumPy 1.24 起移除，锁在 1.24 以下。
+numpy<1.24
+fastapi==0.115.12
+# uvicorn 0.34.2 要求 Python >=3.9；Python 3.8 用 0.33.0。
+uvicorn==0.34.2; python_version >= "3.9"
+uvicorn==0.33.0; python_version < "3.9"
+
+# 测试用：FastAPI TestClient 依赖 httpx。
+httpx==0.28.1

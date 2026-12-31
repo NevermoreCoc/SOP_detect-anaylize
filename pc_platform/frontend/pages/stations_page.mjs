@@ -1,8 +1,8 @@
-// 工位、工单与模型下发页：左侧选工位，右侧配置该工位的 Orin 地址、相机源、工单与模型。
+// 工位与模型下发页：左侧选工位，右侧按顺序配置边缘端地址、相机源与录像、下发版本。
 // 地址存在 PC 的 platform_data/edges.json（页面保存的优先于启动参数 --edge），改完立即生效。
 // 看板地址存在 platform_data/board.json（页面优先于 --board）：下发工位时同时发一份到看板。
-// 相机源写回 app/stations/<id>.json 的 source。判定与识别都在 Orin 上完成，本页只做编排与下发。
-// 录像设置写回同一文件的 recording 段（档位见 app/station/recording.py），随“下发换型”到 Orin。
+// 相机源写回 app/stations/<id>.json 的 source。判定与识别都在边缘端上完成，本页只做编排与下发。
+// 录像设置写回同一文件的 recording 段（档位见 app/station/recording.py），随“下发版本”到边缘端。
 import {describeEstimate, FIELDS as REC_FIELDS, formatBytes, matchPreset, recordingFromForm} from '../models/recording_model.mjs';
 
 const $ = id => document.getElementById(id);
@@ -10,9 +10,9 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;'
 const remember = {get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} }};
 
-const S = {stations: [], models: [], videos: [], selected: null, busy: null, messages: {}, form: {}, probe: {},
-  conversion: {}, live: {}, sourceOpen: false, report: null, exceptions: [], reportOpen: false, board: null,
-  videoBusy: {}, recording: {presets: [], default: 'standard'}};
+const S = {stations: [], videos: [], cameras: [], edgeDevices: [], selected: null, busy: null, messages: {}, form: {}, probe: {},
+  probing: {}, live: {}, sourceOpen: false, report: null, exceptions: [], reportOpen: false,
+  board: null, videoBusy: {}, recording: {presets: [], default: 'standard'}};
 const VIDEO_ACCEPT = '.mp4,.mkv,.avi,.mov,.m4v,.ts,.flv,.webm,.mpg,.mpeg,.wmv,video/*';
 
 async function api(path, body, method) {
@@ -28,7 +28,8 @@ export async function open() {
   if (!$('stations').dataset.built) { build(); $('stations').dataset.built = '1'; }
   await refresh();
   loadLive(S.selected);
-  // 每 15 秒刷新一次实时状态：Orin 恢复后，记下的“启动”意图会自动补发。
+  ensureProbe(S.stations.find(s => s.id === S.selected));
+  // 每 15 秒刷新一次实时状态：边缘端恢复后，记下的“启动”意图会自动补发。
   if (!S.timer) {
     S.timer = setInterval(() => {
       if (!document.hidden && !S.busy && S.selected) loadLive(S.selected);
@@ -39,9 +40,9 @@ export async function open() {
 function build() {
   $('stations').innerHTML = `<div class="stations-page">
     <section class="panel station-push-head">
-      <div class="push-intro"><h2>工位、工单与模型下发</h2>
-        <p class="muted">先选工位，填好 Orin 地址点“测试连接”会同时保存地址并确认工位在线；再下发换型、工单和权重。
-          工艺与绑定要先发布新版本；权重在 Orin 本机转成 TensorRT engine。下发换型会同时发一份到看板。</p></div>
+      <div class="push-intro"><span class="tech-kicker">STATION CONTROL</span><h2>工位管理</h2>
+        <p class="muted">按顺序操作：① 选工位并“测试连接”确认边缘端可达；② 需要时改相机源与录像；
+          ③ 发布新版本后下发版本（工艺与工位绑定）。下发会同时同步看板，边缘端按新版本重载；模型权重在“模型管理”上传时已送到边缘端。</p></div>
       <label>操作人<input id="push-by" value="${esc(remember.get('push-operator'))}" placeholder="填写操作人" autocomplete="off"></label>
       <label>说明<input id="push-note" placeholder="换型下发" autocomplete="off"></label>
       <label>看板地址<input id="board-url" placeholder="http://192.168.1.10:8766" autocomplete="off"></label>
@@ -62,7 +63,12 @@ function build() {
   const page = $('stations');
   page.onclick = e => {
     const pick = e.target.closest('[data-pick]');
-    if (pick) { S.selected = pick.dataset.pick; render(); loadLive(S.selected); return; }
+    if (pick) {
+      S.selected = pick.dataset.pick;
+      render(); loadLive(S.selected);
+      ensureProbe(S.stations.find(s => s.id === S.selected));
+      return;
+    }
     const button = e.target.closest('[data-act]');
     if (!button || !button.dataset.station) return;
     const {act, station} = button.dataset;
@@ -72,9 +78,8 @@ function build() {
     if (act === 'linkVideo') linkVideo(station);
     if (act === 'saveRecording') saveRecording(station);
     if (act === 'push') push(station);
-    if (act === 'workorder') workorder(station);
-    if (act === 'model') dispatchModel(station);
-    if (act === 'conversion') conversion(station);
+    // station 是 data-station 里的工位 id（字符串），要取最新版本得从列表里找工位对象。
+    if (act === 'pushLatest') push(station, S.stations.find(s => s.id === station)?.latest);
     if (act === 'control') control(station, button.dataset.control);
     if (act === 'live') loadLive(station);
   };
@@ -93,8 +98,16 @@ function build() {
       importVideo(holder.dataset.station, e.target.files?.[0]);
       return;
     }
+    if (e.target.dataset.edgePick !== undefined) {
+      const url = e.target.value;
+      (S.form[holder.dataset.station] ??= {}).edge = url;
+      render();
+      return;
+    }
     const key = e.target.dataset.field;
+    if (key === 'src.camera') { applyCamera(holder.dataset.station, e.target.value); return; }
     if (!['src.kind', 'rec.choice'].includes(key)) return;
+    if (key === 'src.kind') (S.form[holder.dataset.station] ??= {})['src.camera'] = '';
     (S.form[holder.dataset.station] ??= {})[key] = e.target.value;
     if (key === 'rec.choice') S.recordingOpen = true;   // 换档位要重画，别把卡片收起来
     render();
@@ -115,20 +128,27 @@ async function refresh() {
     $('station-detail').innerHTML = '';
     return;
   }
-  try { S.models = (await api('/api/model-dispatch/candidates')).models || []; } catch { S.models = []; }
   try { S.board = await api('/api/settings/board'); } catch { S.board = null; }
   try { S.recording = await api('/api/recordings/settings'); } catch { S.recording = {presets: [], default: 'standard'}; }
   try {
     const videos = await api('/api/videos');
     S.videos = Array.isArray(videos) ? videos : videos.videos || [];
   } catch { S.videos = []; }
+  try {
+    const cameras = await api('/api/cameras');
+    S.cameras = cameras.cameras || [];
+  } catch { S.cameras = []; }
+  try {
+    const edges = await api('/api/edges');
+    S.edgeDevices = edgeDeviceList(edges.edges || []);
+  } catch { S.edgeDevices = []; }
   for (const station of S.stations) S.form[station.id] ??= {};
   await refreshReport();
   paintBoard();
   render();
 }
 
-// 看板地址：页面保存的值优先于启动参数，下发换型时同时发一份到看板。
+// 看板地址：页面保存的值优先于启动参数，下发版本时同时发一份到看板。
 function paintBoard(message, failed) {
   const input = $('board-url');
   const hint = $('board-hint');
@@ -137,8 +157,8 @@ function paintBoard(message, failed) {
   if (message) { hint.textContent = message; hint.className = failed ? 'push-error' : 'push-done'; return; }
   hint.className = 'muted';
   hint.textContent = S.board?.url
-    ? `当前看板：${S.board.url}（${S.board.source || '已配置'}）；下发换型会同时发一份过去`
-    : '还没有配置看板地址：下发换型只发到 Orin';
+    ? `当前看板：${S.board.url}（${S.board.source || '已配置'}）；下发版本会同时发一份过去`
+    : '还没有配置看板地址：下发版本只发到边缘端';
 }
 
 async function saveBoard() {
@@ -172,7 +192,7 @@ function renderReport() {
   if (!body || !summary || !S.report) return;
   const totals = S.report.totals;
   summary.textContent = totals.total ? `共 ${totals.total} 次 · 成功 ${totals.ok} · 失败 ${totals.failed}` : '还没有下发记录';
-  const kinds = {deploy: '换型', workorder: '工单', model: '模型', board: '看板同步'};
+  const kinds = {deploy: '版本', model: '模型', board: '看板同步', workorder: '工单（旧记录）'};
   const rows = S.report.byKind.map(r => `<tr><td>${esc(kinds[r.key] || r.key)}</td><td>${r.total}</td>
     <td>${r.ok}</td><td>${r.failed}</td><td>${r.failRate === null ? '—' : `${(r.failRate * 100).toFixed(1)}%`}</td></tr>`).join('');
   body.innerHTML = `<p class="muted">异常只记录下发接口实际返回的内容。</p>
@@ -188,8 +208,16 @@ function version(deploy, key) {
   return entry ? `${esc(entry.id)} v${esc(entry.version)}` : '未设置';
 }
 
-function modelOptions() {
-  return S.models.map(m => `<option value="${esc(m.path)}">${esc(m.path)} · ${esc((m.sha256 || '').slice(0, 8))}</option>`).join('');
+// 发布新版本后，工位仍跑旧版本：在第 3 步提示，由下面的按钮决定是否下发。
+function pendingLine(station) {
+  const waiting = station.pending || {};
+  const parts = [];
+  if (waiting.recipe) parts.push(`工艺 v${esc(waiting.recipe.deployed ?? '—')} → v${esc(waiting.recipe.latest)}`);
+  if (waiting.binding) parts.push(`工位绑定 v${esc(waiting.binding.deployed ?? '—')} → v${esc(waiting.binding.latest)}`);
+  if (!parts.length) return '';
+  return `<div class="push-new-version" role="status">
+    <strong>有新发布的版本还没下发</strong>：${parts.join('、')}。
+  </div>`;
 }
 
 function videoName(video) {
@@ -208,35 +236,112 @@ function sourceSummary(station) {
   return '未配置视频源';
 }
 
-function ready(station) {
-  return Boolean(station.edge) && !(station.errors?.length);
+// 连通性以“测试连接”的结果为准：没确认可达之前不下发版本和模型。
+function linked(station) {
+  return Boolean(station?.edge && S.probe[station.id]?.ok);
+}
+
+function stationState(station) {
+  if (!station.edge) return '未配地址';
+  if (S.probing[station.id]) return '正在连接…';
+  const probe = S.probe[station.id];
+  if (!probe) return '未测试连接';
+  if (!probe.ok) return '连不上边缘端';
+  return station.errors?.length ? '已连接 · 配置待修' : '已连接';
 }
 
 function listItem(station) {
   const selected = station.id === S.selected;
-  const state = ready(station) ? 'ok' : 'warn';
-  const label = ready(station) ? '可下发' : station.edge ? '配置有问题' : '未配地址';
+  const state = linked(station) && !(station.errors?.length) ? 'ok' : 'warn';
   return `<button class="station-item ${selected ? 'selected' : ''}" data-pick="${esc(station.id)}">
     <span class="station-item-name">${esc(station.name)}</span>
     <span class="station-item-meta">${esc(station.id)} · 工艺 v${esc(station.deploy?.recipe?.version ?? '—')} / 绑定 v${esc(station.deploy?.binding?.version ?? '—')}</span>
-    <span class="station-state ${state}">${label}</span>
+    ${Object.keys(station.pending || {}).length ? '<span class="station-item-new">有新版本待下发</span>' : ''}
+    <span class="station-state ${state}">${stationState(station)}</span>
   </button>`;
 }
 
 function probeLine(station) {
   const result = S.probe[station.id];
   if (!result) {
-    return station.edge
-      ? `<p class="edge-result">已配置：${esc(station.edgeUrl)}（${esc(station.edgeSource || '')}），还没有测试连接</p>`
-      : '<p class="edge-result err">还没有配置 Orin 地址，填好后先点“测试连接”</p>';
+    if (!station.edge) return '<p class="edge-result err">还没有配置边缘端地址，填好后先点“测试连接”</p>';
+    return S.probing[station.id]
+      ? `<p class="edge-result">正在自动测试 ${esc(station.edgeUrl)} …</p>`
+      : `<p class="edge-result">已配置：${esc(station.edgeUrl)}（${esc(station.edgeSource || '')}），还没有测试连接</p>`;
   }
-  if (!result.ok) return `<p class="edge-result err">连接失败：${esc(result.error || '')}</p>`;
+  if (!result.ok) return `<p class="edge-result err">连接失败：${esc(result.error || '')}；修好后重新点“测试连接”</p>`;
   const deploy = result.deploy;
   const parts = [`连接正常（${result.latencyMs} ms）`];
-  if (result.hasStation && deploy) parts.push(`Orin 上工艺 ${esc(deploy.recipe?.id)} v${esc(deploy.recipe?.version)} · 工位绑定 ${esc(deploy.binding?.id)} v${esc(deploy.binding?.version)}`);
+  if (result.hasStation && deploy) parts.push(`边缘端上工艺 ${esc(deploy.recipe?.id)} v${esc(deploy.recipe?.version)} · 工位绑定 ${esc(deploy.binding?.id)} v${esc(deploy.binding?.version)}`);
   else parts.push(esc(result.message || ''));
-  if (result.errors?.length) parts.push(`Orin 报配置问题：${esc(result.errors.join('；'))}`);
+  if (result.errors?.length) parts.push(`边缘端报配置问题：${esc(result.errors.join('；'))}`);
   return `<p class="edge-result ok">${parts.join(' · ')}</p>`;
+}
+
+// 选中工位后自动探一次连通性，省掉“先手动测试”这一步；失败也不打扰，只在第 1 步显示原因。
+async function ensureProbe(station) {
+  if (!station?.edge || S.probe[station.id] || S.probing[station.id]) return;
+  S.probing[station.id] = true;
+  render();
+  try {
+    S.probe[station.id] = await api(`/api/stations/${station.id}/edge/test`, {url: station.edgeUrl});
+  } catch (error) {
+    S.probe[station.id] = {ok: false, error: error.message};
+  } finally {
+    delete S.probing[station.id];
+  }
+  render();
+}
+
+// 把“边缘端管理”里各工位的设备按地址去重成一个可选清单（同一台边缘端服务多个工位时合并）。
+function edgeDeviceList(rows) {
+  const map = new Map();
+  for (const row of rows) {
+    if (!row.url) continue;
+    const found = map.get(row.url) || {url: row.url, name: '', stations: []};
+    if (!found.name && row.name) found.name = row.name;
+    if (!row.standalone) found.stations.push(row.stationName || row.station);
+    map.set(row.url, found);
+  }
+  return [...map.values()].map(device => ({...device, label: device.name || device.stations.join('、')}));
+}
+
+// 第 1 步：从“边缘端管理”已配置的设备里选一台，自动填入地址；没配过就只显示手动输入。
+function edgePicker(station) {
+  if (!S.edgeDevices.length) return '';
+  const form = S.form[station.id] || {};
+  const current = form.edge ?? station.edgeUrl ?? '';
+  return `<label>从边缘端管理选择<select data-edge-pick="1">
+      <option value="">— 手动填写地址 —</option>
+      ${S.edgeDevices.map(device =>
+        `<option value="${esc(device.url)}" ${device.url === current ? 'selected' : ''}>${esc(device.label)}${device.stations.length ? `（${esc(device.stations.join('、'))}）` : ''}</option>`).join('')}
+    </select></label>`;
+}
+
+const CAMERA_KINDS = {rtsp: 'RTSP', mvs: 'MVS', usb: 'USB', file: '录像回放'};
+
+// 从“视频管理”的相机源清单里选一路，自动填入下方字段；再点“保存相机源”写进工位。
+function cameraPicker(station) {
+  const form = S.form[station.id] || {};
+  const current = form['src.camera'] ?? '';
+  const options = S.cameras.length
+    ? `<option value="">— 手动填写（不选清单） —</option>${S.cameras.map(c =>
+        `<option value="${esc(c.id)}" ${c.id === current ? 'selected' : ''}>${esc(c.name || c.id)}（${esc(CAMERA_KINDS[c.source?.kind] || c.source?.kind || '')}）</option>`).join('')}`
+    : '<option value="">视频源里还没有相机源（到“设备管理 → 视频源”添加）</option>';
+  return `<div class="form-row camera-pick"><label>从视频源选择
+      <select data-field="src.camera" ${S.cameras.length ? '' : 'disabled'}>${options}</select></label></div>`;
+}
+
+function applyCamera(stationId, cameraId) {
+  const camera = S.cameras.find(c => c.id === cameraId);
+  const form = (S.form[stationId] ??= {});
+  for (const key of Object.keys(form)) if (key.startsWith('src.')) delete form[key];
+  if (!camera) { render(); return; }
+  const source = camera.source || {};
+  form['src.kind'] = source.kind || 'rtsp';
+  for (const [key, value] of Object.entries(source)) if (key !== 'kind') form[`src.${key}`] = value;
+  form['src.camera'] = cameraId;
+  render();
 }
 
 function sourceFields(station) {
@@ -341,8 +446,8 @@ function recordingCard(station) {
         <button data-act="saveRecording" data-station="${esc(station.id)}" ${busy ? 'disabled' : ''}>保存录像设置</button>
       </div>
       <p class="muted" id="rec-estimate">${esc(choice === 'off' ? '' : describeEstimate(draft))}</p>
-      <p class="muted">Orin 识别的同时按设置录像，存成 5 分钟一段（附逐帧时间），超出本机配额从最旧的段删起；
-        到“更多 → 录像收件箱”按轮结果拉回来标注。保存后点“下发换型”才会发到 Orin。录像拍的是现场作业，开关与保留期按公司规定执行。</p>
+      <p class="muted">边缘端识别的同时按设置录像，存成 5 分钟一段（附逐帧时间），超出本机配额从最旧的段删起；
+        到“更多 → 录像收件箱”按轮结果拉回来标注。保存后到第 3 步下发版本才会发到边缘端。录像拍的是现场作业，开关与保留期按公司规定执行。</p>
     </details>`;
 }
 
@@ -350,73 +455,76 @@ function detail(station) {
   const message = S.messages[station.id] || '';
   const failed = message && !message.startsWith('已');
   const busy = S.busy === station.id;
-  const canSend = ready(station) && !busy;
-  const conv = S.conversion[station.id];
+  const online = linked(station);
+  const hasPending = Object.keys(station.pending || {}).length > 0;
+  const canSend = online && !busy && !(station.errors?.length);
   const form = S.form[station.id] || {};
   const kind = form['src.kind'] ?? station.source?.kind ?? 'rtsp';
+  const latest = station.latest || {};
+  const needLink = station.edge && !online
+    ? '<p class="push-hint">先在第 1 步“测试连接”确认边缘端可达，再下发。</p>' : '';
   return `<div data-station="${esc(station.id)}">
     <header class="detail-head">
       <div class="station-title"><strong>${esc(station.name)}</strong><span class="muted">${esc(station.id)}</span></div>
-      <span class="station-state ${ready(station) ? 'ok' : 'warn'}">${ready(station) ? '可下发' : station.edge ? '配置有问题' : '未配置地址'}</span>
+      <span class="station-state ${online && !station.errors?.length ? 'ok' : 'warn'}">${stationState(station)}</span>
     </header>
-    <p class="versions">工艺 ${version(station.deploy, 'recipe')} · 工位绑定 ${version(station.deploy, 'binding')}</p>
-    ${station.errors?.length ? `<p class="push-error">配置有问题：${esc(station.errors.join('；'))}</p>` : ''}
+    ${station.errors?.length ? `<p class="push-error">工位配置有问题：${esc(station.errors.join('；'))}</p>` : ''}
     ${message ? `<p class="push-message ${failed ? 'push-error' : 'push-done'}">${esc(message)}</p>` : ''}
 
-    <section class="detail-card"><h3>1 · 连接 Orin</h3>
+    <section class="detail-card"><h3>1 · 连接边缘端（先确认可达）</h3>
       <div class="form-row">
-        <label>Orin 地址<input data-field="edge" value="${esc(form.edge ?? station.edgeUrl ?? '')}"
+        ${edgePicker(station)}
+        <label>边缘端地址<input data-field="edge" value="${esc(form.edge ?? station.edgeUrl ?? '')}"
           placeholder="http://192.168.1.20:8780" autocomplete="off"></label>
         <button class="primary" data-act="testEdge" data-station="${esc(station.id)}" ${busy ? 'disabled' : ''}
-          title="测试连通性并保存这个地址">${busy ? '测试中…' : '测试连接'}</button>
+          title="保存这个地址并测试连通性">${busy ? '测试中…' : '测试连接'}</button>
         ${station.edgeSource === '页面配置' ? `<button data-act="clearEdge" data-station="${esc(station.id)}" ${busy ? 'disabled' : ''}>清除</button>` : ''}
       </div>
       ${probeLine(station)}
+      <p class="muted">只有连通性确认后才能下发版本与运行控制；连不上时下面各步的按钮会变灰。</p>
     </section>
 
     <details class="detail-card source-block" ${S.sourceOpen ? 'open' : ''}>
       <summary><h3>2 · 相机源</h3><span class="muted">${esc(sourceSummary(station))}</span></summary>
+      ${cameraPicker(station)}
       <div class="form-row">
         <label>类型<select data-field="src.kind">
           <option value="rtsp" ${kind === 'rtsp' ? 'selected' : ''}>RTSP 相机</option>
-          <option value="mvs" ${kind === 'mvs' ? 'selected' : ''}>MVS 工业相机（USB3 Vision，Orin 直连）</option>
-          <option value="usb" ${kind === 'usb' ? 'selected' : ''}>USB 相机（UVC，Orin 直连）</option>
+          <option value="mvs" ${kind === 'mvs' ? 'selected' : ''}>MVS 工业相机（USB3 Vision，边缘端直连）</option>
+          <option value="usb" ${kind === 'usb' ? 'selected' : ''}>USB 相机（UVC，边缘端直连）</option>
           <option value="file" ${kind === 'file' ? 'selected' : ''}>录像回放</option>
         </select></label>
         ${sourceFields(station)}
         <button data-act="saveSource" data-station="${esc(station.id)}" ${busy ? 'disabled' : ''}>保存相机源</button>
       </div>
-      <p class="muted">密码不写进配置：用凭据前缀读环境变量 <code>前缀_USER</code>／<code>前缀_PASSWORD</code>，
-        或写 platform_data/stations/${esc(station.id)}/secrets.json。保存并下发换型后，相机源会同步到看板与 Orin；
-        切换不同离线录像后重新下发，看板回放与 Orin 识别都会切到对应的视频。
-        MVS 工业相机填相机序列号（Orin 上 <code>probe_stream.py</code> 或 MVS 客户端可查，留空表示单机自动选择）；UVC 相机填 Orin 上的序号或设备节点（<code>v4l2-ctl --list-devices</code> 可查）。这里的相机源会随下发合并进 Orin 的本地工位配置，取值与 Orin 的校验一致。</p>
+      <p class="muted">保存只是写回 PC 配置，后面在第 3 步下发版本时才同步到看板与边缘端。密码不写进配置：用凭据前缀读环境变量
+        <code>前缀_USER</code>／<code>前缀_PASSWORD</code>，或写 platform_data/stations/${esc(station.id)}/secrets.json。
+        切换不同离线录像后重新下发，看板回放与边缘端识别都会切到对应的视频。
+        MVS 工业相机填相机序列号（边缘端上 <code>probe_stream.py</code> 或 MVS 客户端可查，留空表示单机自动选择）；UVC 相机填边缘端上的序号或设备节点（<code>v4l2-ctl --list-devices</code> 可查）。这里的相机源会随下发合并进边缘端的本地工位配置，取值与边缘端的校验一致。</p>
     </details>
 
     ${recordingCard(station)}
 
-    <section class="detail-card"><h3>3 · 工单</h3>
+    <section class="detail-card"><h3>3 · 下发版本（工艺与工位绑定）</h3>
+      <p class="muted">工位运行：工艺 ${version(station.deploy, 'recipe')} · 工位绑定 ${version(station.deploy, 'binding')}<br>
+        最新已发布：工艺 v${esc(latest.recipe?.version ?? '—')} · 工位绑定 v${esc(latest.binding?.version ?? '—')}</p>
+      ${hasPending ? pendingLine(station) : '<p class="muted">工位已是最新发布版本。</p>'}
       <div class="form-row">
-        <label>工单编号<input data-field="number" value="${esc(form.number ?? '')}" placeholder="必须填写" autocomplete="off"></label>
-        <label>产品型号<input data-field="product" value="${esc(form.product ?? '')}" placeholder="选填" autocomplete="off"></label>
-        <label>批次<input data-field="batch" value="${esc(form.batch ?? '')}" placeholder="选填" autocomplete="off"></label>
-        <label>装配顺序<input data-field="sequence" value="${esc(form.sequence ?? '')}" placeholder="选填" autocomplete="off"></label>
-        <button data-act="workorder" data-station="${esc(station.id)}" ${canSend ? '' : 'disabled'}>下发工单</button>
+        <button class="primary" data-act="pushLatest" data-station="${esc(station.id)}" ${hasPending && canSend ? '' : 'disabled'}
+          title="${hasPending ? '把最新发布的工艺与工位绑定下发到边缘端（并同步看板）' : '没有待下发的新版本'}">${busy ? '下发中…' : '下发新版本到边缘端'}</button>
+        <button data-act="push" data-station="${esc(station.id)}" ${canSend ? '' : 'disabled'}
+          title="重新下发工位当前上线版本（相机源、录像设置等也随这次下发同步）">重发当前上线版本</button>
       </div>
+      ${needLink}
+      <p class="muted">在“工艺管理／更多 → 对象与工位”发布新版本后，这里会出现提醒；下发成功后工位指针更新，边缘端按新版本重载。
+        下发内容含工艺、对象映射与模型引用；模型权重由“模型管理”上传时已送到边缘端并转好 engine，这里不再单独下发模型。
+        同时发一份到看板。</p>
     </section>
 
-    <section class="detail-card"><h3>4 · 模型</h3>
+    <section class="detail-card"><h3>4 · 实时运行（看板画面来自这里）</h3>
       <div class="form-row">
-        <label>权重<select data-field="weights">${modelOptions() || '<option value="">没有可下发的 .pt</option>'}</select></label>
-        <button data-act="model" data-station="${esc(station.id)}" ${canSend && S.models.length ? '' : 'disabled'}>下发模型</button>
-        <button data-act="conversion" data-station="${esc(station.id)}" ${station.edge ? '' : 'disabled'}>查询转换</button>
-      </div>
-      ${conv ? `<p class="muted">转换状态：${esc(conv.conversion?.state || '未知')}${
-        conv.conversion?.error ? ` · ${esc(conv.conversion.error)}` : ''}</p>` : ''}
-    </section>
-
-    <section class="detail-card"><h3>5 · 实时运行（看板画面来自这里）</h3>
-      <div class="form-row">
-        <button class="primary" data-act="control" data-control="start" data-station="${esc(station.id)}" ${canSend ? '' : 'disabled'}>启动</button>
+        <button class="primary" data-act="control" data-control="start" data-station="${esc(station.id)}" ${canSend ? '' : 'disabled'}
+          title="${online ? '按当前上线版本启动识别' : '先确认边缘端连通'}">启动</button>
         <button data-act="control" data-control="stop" data-station="${esc(station.id)}" ${station.edge && !busy ? '' : 'disabled'}>停止</button>
         <button data-act="control" data-control="pause" data-station="${esc(station.id)}" ${station.edge && !busy ? '' : 'disabled'}>暂停</button>
         <button data-act="control" data-control="resume" data-station="${esc(station.id)}" ${station.edge && !busy ? '' : 'disabled'}>继续</button>
@@ -427,26 +535,18 @@ function detail(station) {
       </div>
       <div id="live-line">${liveLine(station)}</div>
     </section>
-
-    <div class="push-bar">
-      <button class="primary" data-act="push" data-station="${esc(station.id)}" ${canSend ? '' : 'disabled'}
-        title="${station.errors?.length ? '工位配置有错误，先修正后再下发' : station.edge ? '下发换型到 Orin' : '先填 Orin 地址并保存'}"
-        >${busy ? '下发中…' : '下发换型'}</button>
-      <span class="muted">把 PC 上已发布的工艺与工位绑定下发到 Orin；已有工位只更新上线版本。</span>
-    </div>
   </div>`;
 }
 
 function liveLine(station) {
   const live = S.live[station.id];
-  if (!station.edge) return '<p class="muted">先配置 Orin 地址。</p>';
+  if (!station.edge) return '<p class="muted">先配置边缘端地址。</p>';
   if (!live) return '<p class="muted">还没有读取实时状态，点“刷新状态”或“启动”。</p>';
   if (live.failed) return `<p class="edge-result err">实时状态读取失败：${esc(live.failed)}</p>`;
   const parts = [`状态 ${esc(live.state || '未知')}`];
   if (live.paused) parts.push('已暂停');
   if (live.samplesPerS) parts.push(`${Number(live.samplesPerS).toFixed(1)} 采样/秒`);
   if (live.processed !== undefined) parts.push(`已处理 ${esc(live.processed)} 帧`);
-  if (live.workorder?.number) parts.push(`工单 ${esc(live.workorder.number)}`);
   if (live.source?.state) parts.push(`视频源 ${esc(live.source.state)}`);
   const rec = live.source?.recording;
   if (rec) parts.push(rec.state === 'error' ? `录像出错 ${esc(rec.error || '')}`
@@ -502,7 +602,7 @@ async function act(stationId, run) {
 async function testEdge(stationId) {
   const url = field(stationId, 'edge');
   (S.form[stationId] ??= {}).edge = url;
-  if (!url) { S.messages[stationId] = '请先填写 Orin 地址，例如 http://192.168.1.20:8780'; render(); return; }
+  if (!url) { S.messages[stationId] = '请先填写边缘端地址，例如 http://192.168.1.20:8780'; render(); return; }
   await act(stationId, async () => {
     // 测试连接同时保存地址：保存后立即试连，地址不对就以校验错误提示。
     const saved = await api(`/api/stations/${stationId}/edge`, {url}, 'PUT');
@@ -510,7 +610,7 @@ async function testEdge(stationId) {
     const probe = await api(`/api/stations/${stationId}/edge/test`, {url: saved.url});
     S.probe[stationId] = probe;
     await refresh();
-    if (!probe.ok) throw new Error(`地址已保存，但${probe.error || '连不上 Orin'}`);
+    if (!probe.ok) throw new Error(`地址已保存，但${probe.error || '连不上边缘端'}`);
     return `地址已保存并连接成功：${saved.url}`;
   });
 }
@@ -579,7 +679,7 @@ async function linkVideo(stationId) {
 async function saveSource(stationId) {
   const kind = field(stationId, 'src.kind') || 'rtsp';
   const source = {kind};
-  // 空输入不写进配置：Orin 对这些字段的语义是“不给就用相机默认值”。
+  // 空输入不写进配置：边缘端对这些字段的语义是“不给就用相机默认值”。
   const optional = key => {
     const raw = field(stationId, `src.${key}`);
     const value = Number(raw);
@@ -629,9 +729,9 @@ async function saveSource(stationId) {
     S.form[stationId] = {...S.form[stationId], 'src.kind': result.source.kind};
     await refresh();
     const savedNote = result.errors?.length ? `相机源已保存，但工位仍有配置问题：${result.errors.join('；')}` : '相机源已保存';
-    if (kind !== 'file') return `${savedNote}，点“下发换型”后同步到看板与 Orin`;
-    if (!station?.edge) return `${savedNote}；未配置 Orin 地址，无法自动下发到看板`;
-    if (!by) return `${savedNote}；请填写操作人后点“下发换型”同步到看板与 Orin`;
+    if (kind !== 'file') return `${savedNote}，到第 3 步“下发新版本／重发当前上线版本”后同步到看板与边缘端`;
+    if (!station?.edge) return `${savedNote}；未配置边缘端地址，无法自动下发到看板`;
+    if (!by) return `${savedNote}；请填写操作人后到第 3 步下发版本，同步到看板与边缘端`;
     try {
       const pushed = await api(`/api/stations/${stationId}/push`, {by, note: $('push-note').value.trim()});
       await refresh();
@@ -658,55 +758,27 @@ async function saveRecording(stationId) {
     for (const k of REC_FIELDS) delete S.form[stationId][`rec.${k}`];
     await refresh();
     return result.errors?.length ? `录像设置已保存，但工位仍有配置问题：${result.errors.join('；')}`
-      : '已保存录像设置，点“下发换型”后发到 Orin 生效';
+      : '已保存录像设置，到第 3 步下发版本后发到边缘端生效';
   });
 }
 
-async function push(stationId) {
+async function push(stationId, target) {
+  const station = S.stations.find(s => s.id === stationId);
+  if (!linked(station)) {
+    S.messages[stationId] = '先在第 1 步“测试连接”确认边缘端可达，再下发版本';
+    render();
+    return;
+  }
   const by = needOperator(stationId);
   if (!by) return;
   await act(stationId, async () => {
-    const result = await api(`/api/stations/${stationId}/push`, {by, note: $('push-note').value.trim()});
+    const body = {by, note: $('push-note').value.trim()};
+    if (target) body.target = target;
+    const result = await api(`/api/stations/${stationId}/push`, body);
     await refresh();
     const board = result.boardError ? `看板未下发：${result.boardError}`
-      : result.board ? '已同步看板' : '未配置看板地址，只发到 Orin';
+      : result.board ? '已同步看板' : '未配置看板地址，只发到边缘端';
     return `已下发 工艺 v${result.pushed.recipe.version} · 工位绑定 v${result.pushed.binding.version}；${board}`;
-  });
-}
-
-async function workorder(stationId) {
-  const by = needOperator(stationId);
-  if (!by) return;
-  const number = field(stationId, 'number');
-  if (!number) { S.messages[stationId] = '请填写工单编号'; render(); return; }
-  await act(stationId, async () => {
-    const body = {number, by, note: $('push-note').value.trim()};
-    for (const key of ['product', 'batch', 'sequence']) {
-      const value = field(stationId, key);
-      if (value) body[key] = value;
-    }
-    const result = await api(`/api/stations/${stationId}/workorder`, body);
-    return `已下发工单 ${result.edge?.workorder?.number || number}`;
-  });
-}
-
-async function dispatchModel(stationId) {
-  const by = needOperator(stationId);
-  if (!by) return;
-  const weights = field(stationId, 'weights');
-  if (!weights) { S.messages[stationId] = '没有可下发的 .pt 权重'; render(); return; }
-  await act(stationId, async () => {
-    const result = await api(`/api/stations/${stationId}/models`, {weights, by, note: $('push-note').value.trim()});
-    S.conversion[stationId] = result.edge || null;
-    return `已下发权重 ${result.filename}（${result.sha256.slice(0, 12)}…），engine 在 Orin 本机转换`;
-  });
-}
-
-async function conversion(stationId) {
-  await act(stationId, async () => {
-    S.conversion[stationId] = await api(`/api/stations/${stationId}/model-conversion`);
-    const job = S.conversion[stationId].conversion || {};
-    return `转换状态：${job.state || '未知'}`;
   });
 }
 
@@ -734,7 +806,7 @@ async function control(stationId, action) {
     S.live[stationId] = result.live || {};
     if (result.pending) {
       const label = action === 'start' ? '启动' : '停止';
-      return `已记录${label}意图，Orin 当前不可用（${result.error}）；恢复后会自动${label}`;
+      return `已记录${label}意图，边缘端当前不可用（${result.error}）；恢复后会自动${label}`;
     }
     return `已下发：${action}（当前状态 ${result.live?.state || '未知'}）`;
   });

@@ -1,0 +1,27 @@
+# sop-orin-video 服务的 systemd 单元文件：视频流服务，与检测服务 sop-orin 分开部署、分开进程。
+# 本服务独占相机：持续向看板推送原始画面、按工位配置录像，并通过本机
+# /api/video/stations/<id>/frame.jpg 把画面供给检测服务做识别；
+# 检测服务未启动、退出、停止或出错都不影响这里推流与录像。
+# 复制到 /etc/systemd/system/sop-orin-video.service，按现场修改运行用户与路径后执行：
+#   sudo systemctl daemon-reload && sudo systemctl enable --now sop-orin-video
+# 改完执行 sudo systemctl restart sop-orin-video 生效。
+[Unit]
+Description=SOP Orin 视频流服务（相机取流、推流看板、录像、供帧）
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=sop
+WorkingDirectory=/opt/orin_video
+# 与检测服务共用一份配置：看板地址、录像目录、相机凭据都只维护在检测服务的 .env 里
+EnvironmentFile=/opt/orin_edge/config/local/.env
+# Jetson 上先加载 torch/TensorRT 后，GStreamer 插件可能因静态 TLS 不足加载失败；
+# 本服务不加载 torch，但仍可能先被别的库影响，保留预加载写法（非 Jetson 只多一行警告）
+Environment=LD_PRELOAD=/usr/lib/aarch64-linux-gnu/libGLdispatch.so.0
+# 端口固定 8781：8780 是检测服务；--edge-root 指向检测服务根目录读同一份 config/
+ExecStart=/opt/orin_video/.venv/bin/python serve.py --host 0.0.0.0 --port 8781 --edge-root /opt/orin_edge
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

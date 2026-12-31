@@ -1,4 +1,5 @@
 """PC 把已发布的工艺与绑定下发到 Orin：只传版本内容与上线指针，失败不改本地状态。"""
+import json
 import shutil
 import tempfile
 import unittest
@@ -9,6 +10,8 @@ from fastapi.testclient import TestClient
 import app.configs
 
 STATION = 'station40'
+# 本机已登记且存在的录像：把临时工位固定成录像源，验证录像同步不依赖现场当前选的是相机还是录像
+VIDEO = 'c07fb4fcc465a15d2f1c2af7caa536912fac34790b5fdbbb38dd7fdcd6a95a08'
 
 
 class DeliverTests(unittest.TestCase):
@@ -19,6 +22,10 @@ class DeliverTests(unittest.TestCase):
         self.configs = Path(self.tmp.name) / 'configs'
         for kind in ('stations', 'recipes', 'bindings'):
             shutil.copytree(app.configs.CONFIG_ROOT / kind, self.configs / kind)
+        path = self.configs / 'stations' / f'{STATION}.json'
+        station = json.loads(path.read_text(encoding='utf-8'))
+        station['source'] = {'kind': 'file', 'video': VIDEO, 'loop': True}
+        path.write_text(json.dumps(station, ensure_ascii=False, indent=2), encoding='utf-8')
         self.sent = []
 
         def poster(url, **kwargs):
@@ -117,7 +124,7 @@ class DeliverTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             unknown = self.client.post('/api/stations/nope/push', json={'by': '工艺B'})
         self.assertEqual(unknown.status_code, 400)
-        self.assertIn('没有配置 Orin 地址', unknown.json()['error'])
+        self.assertIn('没有配置边缘端地址', unknown.json()['error'])
         self.assertEqual(len(self.sent), 1)
 
 

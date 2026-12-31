@@ -6,17 +6,17 @@
   "deploy": {
     "recipe": {
       "id": "oil-tank",
-      "version": 6
+      "version": 7
     },
     "binding": {
       "id": "oil-tank-station40-reference",
-      "version": 3
+      "version": 7
     }
   },
   "source": {
-    "kind": "file",
-    "video": "c588fdcebca03d91538302f7eb562f3dfeebe79c038c047a239cb80eea1b675a",
-    "loop": true
+    "kind": "mvs",
+    "exposureAuto": "continuous",
+    "gainAuto": "continuous"
   },
   "runtime": {
     "sampleIntervalS": 0.1,

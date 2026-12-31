@@ -1,6 +1,6 @@
 """Train a small YOLO11n box detector from local weights.
 
-Inference is intentionally not provided on PC; it belongs to Orin.
+Inference is intentionally not provided on PC; it belongs to 边缘端.
 """
 import argparse
 import json
@@ -29,7 +29,7 @@ def train(data, output, epochs, imgsz):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='训练小型 YOLO11n 框检测器；推理只在 Orin 执行')
+    parser = argparse.ArgumentParser(description='训练小型 YOLO11n 框检测器；推理只在边缘端执行')
     parser.add_argument('command', choices=['train'])
     parser.add_argument('--data', type=Path, required=True)
     parser.add_argument('--epochs', type=int, default=80)

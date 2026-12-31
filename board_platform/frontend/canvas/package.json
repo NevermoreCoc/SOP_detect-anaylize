@@ -5,6 +5,7 @@
   "description": "SOP 运营看板前端打包：React 源码经 esbuild 输出到 frontend/board.bundle.js，产物随仓库提交，运行时不需要 Node",
   "type": "module",
   "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
     "build": "esbuild src/board/index.jsx --bundle --format=esm --minify --target=es2020 --outfile=../board.bundle.js --jsx=automatic --loader:.js=jsx --define:process.env.NODE_ENV=\\\"production\\\" --legal-comments=eof"
   },
   "dependencies": {

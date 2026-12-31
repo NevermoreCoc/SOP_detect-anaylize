@@ -11,7 +11,7 @@ from pathlib import Path
 from board.core import config as core_config
 from board.records import cycles, stats
 from board.records.cycles import CycleStore
-from board.station import deploy, stations
+from board.station import deploy, layout, stations
 
 STATION = 'station40'
 STARTED = '2026-11-19T08:30:00+08:00'
@@ -155,6 +155,26 @@ class StatsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             stats.summarize(records, 'week')
 
+    def test_trend_shows_periods_without_cycles(self):
+        import datetime
+        zone = datetime.timezone(datetime.timedelta(hours=8))
+        now = datetime.datetime(2026, 11, 20, 12, tzinfo=zone).astimezone()
+        row = lambda key: {'bucket': key, 'cycles': 1, 'ok': 1, 'ng': 0, 'pending': 0, 'compliance': 1.0}
+        hours = stats.fill([row('2026-11-19 23:00'), row('2026-11-20 02:00')], 'hour')
+        self.assertEqual([h['bucket'][-5:] for h in hours], ['23:00', '00:00', '01:00', '02:00'])
+        self.assertEqual((hours[1]['cycles'], hours[1]['compliance']), (0, None))
+        days = stats.fill([row('2026-11-18')], 'day', now=now)
+        self.assertEqual([d['bucket'][-2:] for d in days], ['18', '19', '20'])
+        self.assertEqual(stats.fill([], 'day'), [])
+        far = [row('2020-01-01'), row('2026-11-20')]
+        sparse = stats.fill(far, 'day', now=now)        # 太长不逐段补，但断档处仍要断开
+        self.assertEqual([(s['bucket'], s['cycles']) for s in sparse],
+                         [('2020-01-01', 1), ('2020-01-02', 0), ('2026-11-20', 1)])
+
+    def test_records_from_a_utc_orin_fall_into_local_periods(self):
+        same = [{'startedAt': '2026-12-23T23:30:00+00:00'}, {'startedAt': '2026-12-24T07:40:00+08:00'}]
+        self.assertEqual(len({stats.bucket_key(r, 'hour') for r in same}), 1)
+
     def test_select_by_time_result_and_failed_step(self):
         records = [fake('ok', [('a', 'done', 1.0, None)], '2026-11-19T08:00:00+08:00'),
                    fake('ng', [('a', 'failed', None, None)], '2026-11-19T10:00:00+08:00')]
@@ -200,6 +220,13 @@ class ReceiveConfigTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             deploy.receive(STATION, changed, self.configs)
 
+    def test_incomplete_bundle_writes_nothing(self):
+        body = copy.deepcopy(self.body)
+        body['binding'].pop('sources')
+        with self.assertRaises(ValueError):
+            deploy.receive(STATION, body, self.configs)
+        self.assertEqual(core_config.ids('bindings', self.configs), [])
+
     def test_accepts_an_mvs_camera_template(self):
         """PC 把工位源配成 mvs（USB3 Vision 工业相机）时，看板不能把它拒在下发之外。"""
         body = copy.deepcopy(self.body)
@@ -242,6 +269,26 @@ class ReceiveConfigTest(unittest.TestCase):
             self.assertEqual(response.json()['station']['deploy']['recipe']['version'], 6)
             bad = client.post(f'/api/board/stations/{STATION}/config', json={**self.body, 'by': ''})
             self.assertEqual(bad.status_code, 400)
+
+
+class LayoutTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.steps = [{'check': c, 'card': card, 'cardTitle': card} for c, card in
+                      (('a', '甲'), ('b', '甲'), ('c', '乙'))]
+        self.addCleanup(shutil.rmtree, self.dir)
+
+    def test_a_new_recipe_neither_loses_nor_keeps_dead_steps(self):
+        layout.save(self.dir, {'groups': [{'id': 'g', 'title': '组', 'steps': ['b', 'a']}], 'hidden': ['c']}, self.steps)
+        newer = self.steps[1:] + [{'check': 'd', 'card': '丙', 'cardTitle': '丙'}]
+        loaded = layout.load(self.dir, newer)
+        self.assertEqual([(g['id'], g['steps']) for g in loaded['groups']], [('g', ['b']), ('other', ['d'])])
+        self.assertEqual(loaded['hidden'], ['c'])
+        self.assertEqual(layout.load(self.dir, [])['groups'][0]['steps'], ['b', 'a'])   # 工艺暂时读不到
+
+    def test_a_damaged_file_falls_back_to_cards(self):
+        layout.path_of(self.dir).write_text('{broken', encoding='utf-8')
+        self.assertEqual([g['steps'] for g in layout.load(self.dir, self.steps)['groups']], [['a', 'b'], ['c']])
 
 
 class BoardApiTest(unittest.TestCase):
@@ -289,9 +336,13 @@ class BoardApiTest(unittest.TestCase):
         self.assertEqual([s['id'] for s in listed], [STATION])
         self.assertEqual(listed[0]['errors'], [])
         self.assertEqual(listed[0]['steps'][0], {'check': 'install-couplings', 'target': None,
-                                                 'name': '1＋2a 安装接头组件'})
+                                                 'name': '1＋2a 安装接头组件', 'title': '安装接头组件',
+                                                 'card': 'install-couplings', 'cardTitle': '安装接头组件'})
+        self.assertEqual(listed[0]['targetNames']['coupling_A'], '接头A')
         self.store.append(cycle_record('ok', 'live'))
-        self.store.append(cycle_record('ng', 'live', '2026-11-19T09:30:00+08:00',
+        failed = {'check': 'dip', 'target': None, 'name': '蘸漆', 'status': 'missing', 'outcome': 'failed',
+                  'startS': None, 'completedS': None, 'durationS': None, 'standardS': None}
+        self.store.append(cycle_record('ng', 'live', '2026-11-19T09:30:00+08:00', steps=[failed],
                                        cid=f'{STATION}-20261119-093000-0002'))
         summary = self.client.get(f'/api/board/stations/{STATION}/summary').json()
         self.assertEqual((summary['totals']['cycles'], summary['totals']['ok'], summary['totals']['ng']), (2, 1, 1))
@@ -299,10 +350,84 @@ class BoardApiTest(unittest.TestCase):
         self.assertEqual([c['effective'] for c in page['cycles']], ['ng'])
         one = self.client.get(f"/api/board/stations/{STATION}/cycles/{page['cycles'][0]['id']}").json()
         self.assertEqual(one['effective'], 'ng')
-        overview = self.client.get('/api/board/overview').json()['stations']
+        whole = self.client.get('/api/board/overview').json()
+        overview = whole['stations']
         self.assertEqual(overview[0]['totals']['cycles'], 2)
+        self.assertEqual((whole['totals']['ok'], whole['totals']['ng']), (1, 1))
+        self.assertEqual([r['effective'] for r in whole['recent']], ['ng', 'ok'])
+        self.assertEqual(whole['recent'][0]['stationName'], listed[0]['name'])
+        self.assertEqual([(s['station'], s['check'], s['failed']) for s in whole['stepRanking']], [(STATION, 'dip', 1)])
+        self.assertEqual([r['problems'] for r in whole['recent']], [['蘸漆'], []])
+        self.assertEqual(whole['trend'][0]['cycles'], 2)
         self.assertEqual(self.client.get('/api/board/stations/station40/summary?sources=bogus').status_code, 400)
         self.assertEqual(self.client.get('/api/board/stations/nope').status_code, 404)
+
+    def register(self, **changes):
+        body = {'id': 'station41', 'name': '41工位', 'line': '油箱线',
+                'source': {'kind': 'rtsp', 'url': 'rtsp://{user}:{password}@10.0.0.8/ch1', 'credentials': 'HIK_41'},
+                'recipe': {'id': 'oil-tank', 'version': 6},
+                'binding': {'id': 'oil-tank-station40-reference', 'version': 3}, **changes}
+        return self.client.post('/api/board/stations', json=body)
+
+    def test_station_can_be_registered_edited_and_removed_on_the_board(self):
+        options = self.client.get('/api/board/setup-options').json()
+        self.assertEqual((options['recipes'][0]['id'], options['recipes'][0]['version'],
+                          options['recipes'][0]['steps']), ('oil-tank', 6, 14))
+        self.assertEqual(options['bindings'][0]['recipeId'], 'oil-tank')
+        made = self.register()
+        self.assertEqual(made.status_code, 200, made.text)
+        self.assertEqual((made.json()['registered'], made.json()['errors'], len(made.json()['steps'])), (True, [], 14))
+        self.assertIn('station41', [s['id'] for s in self.client.get('/api/board/stations').json()['stations']])
+        edited = self.client.post('/api/board/stations/station41/setup',
+                                  json={'name': '41号', 'source': {'kind': 'mvs'}}).json()
+        self.assertEqual((edited['name'], edited['line'], edited['source']['kind']), ('41号', '油箱线', 'mvs'))
+        self.assertEqual(self.client.delete('/api/board/stations/station41').status_code, 200)
+        self.assertEqual(self.client.get('/api/board/stations/station41').status_code, 404)
+
+    def test_bad_registrations_leave_nothing_behind(self):
+        for changes in ({'id': STATION}, {'id': '../x'}, {'id': ''}, {'id': 'a' * 300}, {'name': ' '}, {'source': None},
+                        {'source': {'kind': 'rtsp', 'url': 'rtsp://admin:secret@10.0.0.8/ch1'}},
+                        {'recipe': None}, {'recipe': {'id': 'oil-tank', 'version': 99}}):
+            self.assertEqual(self.register(**changes).status_code, 400, changes)
+        self.assertEqual(len(self.client.get('/api/board/stations').json()['stations']), 1)
+
+    def test_a_station_from_the_pc_keeps_its_source_and_version(self):
+        url = f'/api/board/stations/{STATION}'
+        self.assertFalse(self.client.get(url).json()['registered'])
+        self.assertEqual(self.client.post(f'{url}/setup', json={'name': '新名'}).json()['name'], '新名')
+        self.assertEqual(self.client.post(f'{url}/setup', json={'source': {'kind': 'mvs'}}).status_code, 400)
+        self.assertEqual(self.client.delete(url).status_code, 400)
+
+    def test_pc_push_takes_over_a_registered_station(self):
+        self.register()
+        load = lambda kind, name, version: core_config.load(kind, name, version, self.configs)
+        body = {'by': '测试', 'recipe': load('recipes', 'oil-tank', 6),
+                'binding': load('bindings', 'oil-tank-station40-reference', 3),
+                'station': {'cycle': {'mode': 'external'}, 'name': 'PC 名'}}
+        station = self.client.post('/api/board/stations/station41/config', json=body).json()['station']
+        self.assertEqual((station['registered'], station['name'], station['cycle']['mode']), (False, '41工位', 'external'))
+
+    def test_a_registered_station_with_records_is_not_removed(self):
+        self.register()
+        self.store.append(cycle_record('ok', 'live', cid='station41-20261119-080000-0001') | {'station': 'station41'})
+        self.assertEqual(self.client.delete('/api/board/stations/station41').status_code, 400)
+
+    def test_layout_defaults_to_cards_and_is_saved_per_station(self):
+        url = f'/api/board/stations/{STATION}'
+        layout = self.client.get(url).json()['layout']
+        self.assertFalse(layout['custom'])
+        self.assertEqual([len(g['steps']) for g in layout['groups']], [1, 1, 1, 1, 1, 6, 3])
+        steps = [c for g in layout['groups'] for c in g['steps']]
+        chosen = {'video': 'side', 'groups': [{'id': 'g1', 'title': '本工位', 'steps': steps[2:0:-1]}],
+                  'hidden': steps[:1] + steps[3:]}
+        self.assertEqual(self.client.post(f'{url}/layout', json=chosen).status_code, 200)
+        self.assertEqual(self.client.get(url).json()['layout'], {'custom': True, **chosen})
+        for bad in ({'groups': []}, {**chosen, 'video': 'x'}, {**chosen, 'hidden': [steps[1]]},
+                    {**chosen, 'groups': [{'id': 'g1', 'title': '甲', 'steps': ['nope']}]},
+                    {**chosen, 'groups': [{'id': 'g1', 'title': ' ', 'steps': steps[:1]}], 'hidden': []}):
+            self.assertEqual(self.client.post(f'{url}/layout', json=bad).status_code, 400, bad)
+        self.assertEqual(self.client.get(url).json()['layout'], {'custom': True, **chosen})
+        self.assertFalse(self.client.post(f'{url}/layout', json={'reset': True}).json()['custom'])
 
     def test_display_rotation_is_saved_per_station(self):
         station = self.client.get(f'/api/board/stations/{STATION}').json()

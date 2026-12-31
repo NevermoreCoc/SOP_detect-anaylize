@@ -59,7 +59,7 @@ function renderList() {
 }
 
 function renderEmpty() {
-  $('cmp-view').innerHTML = `<div class="empty"><strong>回归对比</strong><span>在“工序编排”或“对象与工位”里改了配置（或在“模型”页换了模型）后，先在这里对比，再发布。草稿会以“影子运行”跑一遍，不算正式结果，也不能人工确认。</span></div>`;
+  $('cmp-view').innerHTML = `<div class="empty"><strong>回归对比</strong><span>在“工艺管理”或“对象与工位”里改了配置（或在“模型”页换了模型）后，先在这里对比，再发布。草稿会以“影子运行”跑一遍，不算正式结果，也不能人工确认。</span></div>`;
 }
 
 async function select(id) { S.id = id; renderList(); await loadDetail(); }

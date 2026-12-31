@@ -66,4 +66,9 @@ def edge_router(receiver, token=None):
     async def keyframe(station_id: str, cycle_id: str, name: str, request: Request):
         return receiver.ingest_keyframe(station_id, cycle_id, name, await jpeg_body(request))
 
+    @router.post('/stations/{station_id}/live/{cycle}/keyframes/{name}')
+    async def live_keyframe(station_id: str, cycle: str, name: str, request: Request):
+        data = await jpeg_body(request)
+        return receiver.ingest_live_keyframe(station_id, cycle, name, request.query_params.get('t'), data)
+
     return router

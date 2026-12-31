@@ -1,0 +1,69 @@
+{
+ "schemaVersion": "sop.tool_actions.dev.v1",
+ "status": "dev",
+ "note": "开发配置，对应 13 类现场权重 yolo11m_detect_merged/fit/weights/last.pt；验收后再并入工位绑定由 PC 下发。",
+ "frameWidth": 1224,
+ "stack": {
+  "classes": [
+   "tank"
+  ],
+  "expected": 3
+ },
+ "tools": {
+  "wrench": {
+   "classes": [
+    "torque_wrench"
+   ],
+   "mode": "moving"
+  },
+  "drill": {
+   "classes": [
+    "shou_zuan"
+   ],
+   "mode": "moving"
+  },
+  "paint": {
+   "classes": [
+    "red_paint_can"
+   ],
+   "supportClasses": [
+    "paint_pen"
+   ],
+   "mode": "near"
+  }
+ },
+ "markers": {
+  "indicator": {
+   "classes": [
+    "level_indicator"
+   ],
+   "minConfidence": 0.5
+  }
+ },
+ "checks": {
+  "drill": "pretighten-couplings",
+  "paint": "mark",
+  "wrench": {
+   "after": "pretighten-couplings",
+   "rounds": [
+    "tighten-couplings",
+    "tighten-nuts"
+   ],
+   "whenSeen": {
+    "indicator": "tighten-indicators"
+   }
+  }
+ },
+ "developmentTrust": [
+  "pretighten-couplings",
+  "tighten-couplings",
+  "tighten-nuts",
+  "tighten-indicators",
+  "mark"
+ ],
+ "targets": [
+  "stack-1",
+  "stack-2",
+  "stack-3"
+ ]
+}

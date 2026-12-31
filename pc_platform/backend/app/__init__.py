@@ -2,7 +2,7 @@
 
 表现层
   api.py            HTTP 路由
-  protocol.py       PC → Orin HTTP 客户端
+  protocol.py       PC → 边缘端 HTTP 客户端
 
 应用层
   publish.py        草稿与发布
@@ -29,5 +29,5 @@
 基础层
   paths.py、project_config.py、utils.py
 
-`pc_platform/serve.py` 是进程入口，调用 `app.api:create_app` 并用 uvicorn.run 启动；识别与判定源码与 Orin 同源，PC 只做离线复算。
+`pc_platform/serve.py` 是进程入口，调用 `app.api:create_app` 并用 uvicorn.run 启动；识别与判定源码与边缘端同源，PC 只做离线复算。
 """

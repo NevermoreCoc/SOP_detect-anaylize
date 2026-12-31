@@ -1,26 +1,28 @@
-"""从 Orin 拉取工位录像进“待标注收件箱”，人指定用途后再登记进录像登记表。
+"""从边缘端拉取工位录像进“待标注收件箱”，人指定用途后再登记进录像登记表。
 
-数据飞轮的 PC 一侧：Orin 在识别的同时按墙钟切段录像（orin_edge/edge/capture/recorder.py），
-这里按轮结果挑出值得标的轮，只下载覆盖这些轮的录像段，存进收件箱；人在收件箱里看过、
-指定训练／调参／测试用途后，才调用 video_registry.register 正式登记——登记表要求每段录像
-都有用途，收件箱就是“还没定用途”的地方。
+数据飞轮的 PC 一侧：边缘端的视频流服务（../orin_video）在取流的同时按墙钟切段录像，
+录像段、段索引与 /recordings 接口都在视频流服务上（默认同主机 8781 端口，见 video_base）；
+检测服务（8780）只负责轮记录。这里按轮结果挑出值得标的轮，只下载覆盖这些轮的录像段，
+存进收件箱；人在收件箱里看过、指定训练／调参／测试用途后，才调用 video_registry.register
+正式登记——登记表要求每段录像都有用途，收件箱就是“还没定用途”的地方。
 
 挑哪些轮由调用方给出的 policy 决定：哪些结果全要（如 ng、review），ok 轮抽多少比例。
 页面与命令行的缺省值见 app/station/recording.py 的 PULL_DEFAULTS（NG、待复核全要，OK 抽 10%，前后各留 5 秒）。
 抽样按轮编号的哈希决定，同一轮重复拉取结果不变。
 
 收件箱布局（platform_data/recordings_inbox/<工位>/）：
-  <段文件名>.mkv、<段文件名>.frames.csv   从 Orin 原样下载，不重新编码
+  <段文件名>.mkv、<段文件名>.frames.csv   从边缘端原样下载，不重新编码
   inbox.jsonl   只追加：type=segment 一段拉到了（指纹、墙钟起止、覆盖的轮及其在录像内的时间窗）；
                 type=registered 这段已登记（用途、登记人）
-录像内时间：第 n 帧的播放时间是 n / nominalFps，墙钟是 frames.csv 第 n 行（见 Orin 录像模块说明）。
+录像内时间：第 n 帧的播放时间是 n / nominalFps，墙钟是 frames.csv 第 n 行（见边缘端录像模块说明）。
 """
 import datetime
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 import urllib.error
 import urllib.request
 
@@ -34,6 +36,8 @@ RESULTS = ('ok', 'ng', 'review')
 SAFE_NAME = re.compile(r'[A-Za-z0-9_.-]+')
 FRAME_LINE = re.compile(r'(\d+),(\d+\.\d{3})')
 CHUNK = 1 << 20
+# 视频流服务端口：与检测服务的 8780 同主机，部署时固定 8781；现场改过端口时用 ORIN_VIDEO_PORT 覆盖
+VIDEO_PORT = int(os.environ.get('ORIN_VIDEO_PORT', '8781'))
 
 
 def now():
@@ -122,8 +126,20 @@ def edge_url(edge, station_id, suffix=''):
     return f'{edge.rstrip("/")}/api/edge/stations/{quote(station_id, safe="")}{suffix}'
 
 
+def video_base(edge, port=None):
+    """录像接口所在视频流服务地址：同主机、端口 8781（ORIN_VIDEO_PORT 或入参可覆盖）。"""
+    parts = urlsplit(edge if '://' in edge else f'http://{edge}')
+    host = parts.hostname or edge
+    netloc = host if ':' not in host else f'[{host}]'      # IPv6 加方括号
+    return f'{parts.scheme or "http"}://{netloc}:{int(port or VIDEO_PORT)}'
+
+
+def video_url(video, station_id, suffix=''):
+    return f'{video.rstrip("/")}/api/video/stations/{quote(station_id, safe="")}{suffix}'
+
+
 def fetch_cycles(edge, station_id, since, until, token=None, get=protocol.get, page=500):
-    """从 Orin 取 [since, until] 内开始的实时轮记录（Orin 按新到旧分页，翻到早于 since 为止）。"""
+    """从边缘端取 [since, until] 内开始的实时轮记录（边缘端按新到旧分页，翻到早于 since 为止）。"""
     found, offset = [], 0
     while True:
         query = urlencode({'sources': 'live', 'limit': page, 'offset': offset})
@@ -138,13 +154,14 @@ def fetch_cycles(edge, station_id, since, until, token=None, get=protocol.get, p
             return list(reversed(found))
 
 
-def fetch_segments(edge, station_id, start, end, token=None, get=protocol.get):
+def fetch_segments(video, station_id, start, end, token=None, get=protocol.get):
+    """从视频流服务取录像段索引；video 是视频流服务地址（见 video_base）。"""
     query = urlencode({k: v for k, v in (('start', start), ('end', end)) if v is not None})
-    return get(edge_url(edge, station_id, f'/recordings?{query}'), token=token)['segments']
+    return get(video_url(video, station_id, f'/recordings?{query}'), token=token)['segments']
 
 
 def download(url, dest, expected_bytes, token=None, opener=urllib.request.urlopen, timeout=60):
-    """下载到 dest：先写 dest.part，断了下次从已下的位置用 Range 续传；大小对上 Orin 索引才改名。"""
+    """下载到 dest：先写 dest.part，断了下次从已下的位置用 Range 续传；大小对上边缘端索引才改名。"""
     dest = Path(dest)
     part = dest.with_name(dest.name + '.part')
     have = part.stat().st_size if part.exists() else 0
@@ -164,13 +181,13 @@ def download(url, dest, expected_bytes, token=None, opener=urllib.request.urlope
                     for chunk in iter(lambda: response.read(CHUNK), b''):
                         handle.write(chunk)
         except urllib.error.HTTPError as error:
-            raise ValueError(f'下载 {dest.name} 失败：Orin 返回 {error.code}') from error
+            raise ValueError(f'下载 {dest.name} 失败：边缘端返回 {error.code}') from error
         except (urllib.error.URLError, TimeoutError, OSError) as error:
             raise ValueError(f'下载 {dest.name} 中断（已下 {part.stat().st_size if part.exists() else 0} 字节，'
                              f'再拉一次会续传）：{getattr(error, "reason", error)}') from error
     size = part.stat().st_size
     if size != expected_bytes:
-        raise ValueError(f'{dest.name} 大小 {size} 与 Orin 索引的 {expected_bytes} 不符，再拉一次会续传')
+        raise ValueError(f'{dest.name} 大小 {size} 与边缘端索引的 {expected_bytes} 不符，再拉一次会续传')
     part.replace(dest)
     return dest
 
@@ -202,16 +219,18 @@ def inbox(station_id, root=INBOX):
 
 
 def pull(edge, station_id, policy, margin_s, since=None, until=None, token=None, root=INBOX,
-         get=protocol.get, opener=urllib.request.urlopen):
-    """按规则从 Orin 拉录像进收件箱，返回 {'pulled', 'skipped', 'missing', 'cycles'} 摘要。
+         get=protocol.get, opener=urllib.request.urlopen, video=None):
+    """按规则从边缘端拉录像进收件箱，返回 {'pulled', 'skipped', 'missing', 'cycles'} 摘要。
 
-    参数：edge Orin 地址；policy 见 check_policy；margin_s 每轮前后多留的秒数；since/until 只看
-    这段时间内开始的轮（Unix 秒，可空）；token Orin 的 SOP_EDGE_TOKEN；get/opener 可注入测试。
+    参数：edge 检测服务地址（取轮记录）；video 视频流服务地址（取录像与段索引），空则按
+    edge 主机 + 8781 推导；policy 见 check_policy；margin_s 每轮前后多留的秒数；since/until 只看
+    这段时间内开始的轮（Unix 秒，可空）；token 边缘端的 SOP_EDGE_TOKEN；get/opener 可注入测试。
     已在收件箱里的段跳过；下载失败抛 ValueError，已下完的段保留，再拉一次只补缺的。
     """
     policy = check_policy(policy)
     if type(margin_s) not in (int, float) or margin_s < 0:
         raise ValueError('margin_s 必须是非负数（秒）')
+    video = (video or video_base(edge)).rstrip('/')
     folder = inbox_dir(station_id, root)
     folder.mkdir(parents=True, exist_ok=True)
     cycles = select_cycles(fetch_cycles(edge, station_id, since, until, token, get), policy)
@@ -219,19 +238,19 @@ def pull(edge, station_id, policy, margin_s, since=None, until=None, token=None,
         return {'pulled': [], 'skipped': [], 'missing': [], 'cycles': 0}
     start = min(cycle_window(c, margin_s)[0] for c in cycles)
     end = max(cycle_window(c, margin_s)[1] for c in cycles)
-    work, missing = plan(cycles, fetch_segments(edge, station_id, start, end, token, get), margin_s)
+    work, missing = plan(cycles, fetch_segments(video, station_id, start, end, token, get), margin_s)
     have = {r['file'] for r in read_manifest(folder) if r.get('type') == 'segment'}
     pulled, skipped = [], []
     for item in work:
         segment = item['segment']
         if not (SAFE_NAME.fullmatch(segment['file']) and SAFE_NAME.fullmatch(segment['frames'])):
-            raise ValueError(f'Orin 给出的段文件名不合法：{segment["file"]}')
+            raise ValueError(f'边缘端给出的段文件名不合法：{segment["file"]}')
         if segment['file'] in have:
             skipped.append(segment['file'])
             continue
         frames_path = folder / segment['frames']
         frames_text = None
-        frames_url = edge_url(edge, station_id, f'/recordings/{quote(segment["frames"])}')
+        frames_url = video_url(video, station_id, f'/recordings/{quote(segment["frames"])}')
         request_headers = {'Authorization': f'Bearer {token}'} if token else {}
         try:
             with opener(urllib.request.Request(frames_url, headers=request_headers), timeout=60) as response:
@@ -239,16 +258,18 @@ def pull(edge, station_id, policy, margin_s, since=None, until=None, token=None,
         except (urllib.error.URLError, TimeoutError, OSError) as error:
             raise ValueError(f'取 {segment["frames"]} 失败：{getattr(error, "reason", error)}') from error
         frames_path.write_bytes(frames_text.encode('utf-8'))
-        video = download(edge_url(edge, station_id, f'/recordings/{quote(segment["file"])}'),
-                         folder / segment['file'], segment['bytes'], token, opener)
+        download(video_url(video, station_id, f'/recordings/{quote(segment["file"])}'),
+                 folder / segment['file'], segment['bytes'], token, opener)
         rows = read_frames(frames_text)
         covered = []
         for cycle, (w0, w1) in item['cycles']:
             covered.append({'id': cycle['id'], 'result': cycle.get('result'), 'endReason': cycle.get('endReason'),
                             'startedAt': cycle['startedAt'], 'endedAt': cycle['endedAt'],
                             'videoWindow': video_window(rows, segment['nominalFps'], w0, w1)})
-        record = {'type': 'segment', 'station': station_id, 'edge': edge.rstrip('/'), 'file': segment['file'],
-                  'frames': segment['frames'], 'sha256': video_registry.file_sha256(video), 'bytes': segment['bytes'],
+        record = {'type': 'segment', 'station': station_id, 'edge': edge.rstrip('/'), 'video': video,
+                  'file': segment['file'],
+                  'frames': segment['frames'], 'sha256': video_registry.file_sha256(folder / segment['file']),
+                  'bytes': segment['bytes'],
                   'startWall': segment['startWall'], 'endWall': segment['endWall'], 'start': segment.get('start'),
                   'end': segment.get('end'), 'nominalFps': segment['nominalFps'], 'size': segment.get('size'),
                   'cycles': covered, 'policy': {**policy, 'results': list(policy['results']), 'marginS': margin_s},
@@ -271,7 +292,7 @@ def register(station_id, file, purpose, by, source, lineage=(), root=INBOX, regi
     if entry['registered']:
         raise ValueError(f'{file} 已登记为{video_registry.PURPOSES.get(entry["registered"]["purpose"])}')
     cycles = '、'.join(f"{c['id']}({c['result']})" for c in entry['cycles'])
-    note = f'Orin 录像 {entry["station"]} {entry["start"]} 至 {entry["end"]}；覆盖轮：{cycles}'
+    note = f'边缘端录像 {entry["station"]} {entry["start"]} 至 {entry["end"]}；覆盖轮：{cycles}'
     kwargs = {'path': registry} if project_root is None else {'path': registry, 'root': project_root}
     registered = video_registry.register(folder / file, source, by, note=note, purpose=purpose, lineage=lineage,
                                          **kwargs)
@@ -281,14 +302,15 @@ def register(station_id, file, purpose, by, source, lineage=(), root=INBOX, regi
 
 
 def main(argv=None):
-    """命令行：python -m app.video.edge_recordings pull --edge http://<Orin>:8780 --station station40 ..."""
+    """命令行：python -m app.video.edge_recordings pull --edge http://<边缘端>:8780 --station station40 ..."""
     import argparse
     import os
     from app.station.recording import PULL_DEFAULTS
-    parser = argparse.ArgumentParser(description='从 Orin 拉取工位录像进待标注收件箱')
+    parser = argparse.ArgumentParser(description='从边缘端拉取工位录像进待标注收件箱')
     sub = parser.add_subparsers(dest='command', required=True)
     p = sub.add_parser('pull', help='按轮结果挑段下载')
-    p.add_argument('--edge', required=True, help='Orin 地址，如 http://192.168.1.20:8780')
+    p.add_argument('--edge', required=True, help='检测服务地址，如 http://192.168.1.20:8780')
+    p.add_argument('--video', help='视频流服务地址（录像所在），默认 --edge 同主机 8781 端口')
     p.add_argument('--station', required=True)
     p.add_argument('--results', default=','.join(PULL_DEFAULTS['results']), help='全要的轮结果，逗号分隔（ok/ng/review）')
     p.add_argument('--ok-fraction', type=float, default=PULL_DEFAULTS['okFraction'], help='ok 轮抽取比例 0~1')
@@ -300,7 +322,7 @@ def main(argv=None):
     summary = pull(args.edge, args.station,
                    {'results': [r for r in args.results.split(',') if r], 'okFraction': args.ok_fraction},
                    args.margin, wall(args.since) if args.since else None, wall(args.until) if args.until else None,
-                   os.environ.get('SOP_EDGE_TOKEN') or None, args.root)
+                   os.environ.get('SOP_EDGE_TOKEN') or None, args.root, video=args.video)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 
 

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from app.models import registry as reg
+from app.models import dispatch, registry as reg
 
 RESULTS = ('epoch,time,train/box_loss,metrics/precision(B),metrics/recall(B),metrics/mAP50(B),metrics/mAP50-95(B)\n'
            '1,1,2.0,0.1,0.2,0.3,0.10\n2,2,1.5,0.5,0.6,0.7,0.40\n3,3,1.2,0.4,0.5,0.6,0.35\n')
@@ -39,10 +39,10 @@ class Fixture(unittest.TestCase):
         write(self.root / 'data/ds/data.yaml', 'train: images/train\nval: images/val\nnames:\n  0: wrench\n  1: pen\n  2: can\n')
         write(self.root / 'data/ds/manifest.json', json.dumps({'role_note': '同一录像的另一时间段'}))
         write(self.root / 'data/kp/data.yaml', 'train: images/train\nval: images/train\nkpt_shape: [2, 3]\nnames:\n  0: tip_visible\n  1: tip_hidden\n')
-        self.parts = training(self.root, 'outputs/parts_v1', 'detect', 'data/ds/data.yaml', RESULTS, b'A')
-        self.kp = training(self.root, 'outputs/kp_v1', 'pose', str(self.root / 'data/kp/data.yaml'), POSE, b'K')
-        self.new = training(self.root, 'outputs/jobs/20261109-100000-ab12', 'detect', 'data/ds/data.yaml', RESULTS, b'N', imgsz=960)
-        self.old = training(self.root, 'outputs/old_trial', 'detect', 'gone/data.yaml', RESULTS, b'O')
+        self.parts = training(self.root, 'models/parts_v1', 'detect', 'data/ds/data.yaml', RESULTS, b'A')
+        self.kp = training(self.root, 'models/kp_v1', 'pose', str(self.root / 'data/kp/data.yaml'), POSE, b'K')
+        self.new = training(self.root, 'models/20261109-100000-ab12', 'detect', 'data/ds/data.yaml', RESULTS, b'N', imgsz=960)
+        self.old = training(self.root, 'models/old_trial', 'detect', 'gone/data.yaml', RESULTS, b'O')
         self.configs = self.root / 'configs'
         write(self.configs / 'bindings/b/v1.json', json.dumps(binding(1, self.old, self.kp, b'O')))
         write(self.configs / 'bindings/b/v2.json', json.dumps(binding(2, self.parts, self.kp)))
@@ -56,7 +56,7 @@ class Fixture(unittest.TestCase):
 
 
 class ScanTests(Fixture):
-    def test_scan_reads_training_outputs_and_where_each_model_is_used(self):
+    def test_scan_reads_the_model_library_and_where_each_model_is_used(self):
         models = reg.scan(self.configs, self.root)
         self.assertEqual([m['path'] for m in models[:2]], [self.parts, self.kp], 'models in use by a latest binding come first')
         parts = models[0]
@@ -70,11 +70,22 @@ class ScanTests(Fixture):
         self.assertEqual((kp['kind'], kp['training']['validation'], kp['training']['keypoints']), ('keypoints', 'replay', [2, 3]),
                          'an absolute data path written by training is still found')
         new = self.entry(self.new)
-        self.assertEqual((new['name'], new['job'], new['usedBy']), ('任务 20261109-100000-ab12', '20261109-100000-ab12', []))
+        self.assertEqual((new['name'], new['usedBy']), ('20261109-100000-ab12', []))
         old = self.entry(self.old)
         self.assertEqual(old['usedBy'], [{'binding': 'b', 'version': 1, 'slot': 'parts', 'latest': False}])
         self.assertTrue(old['training']['datasetMissing'])
         self.assertNotIn('hands', [m['name'] for m in models], 'models without weights files are not listed')
+        self.assertEqual([m['path'] for m in models if not m['path'].startswith('models/')], [],
+                         '训练产物（outputs/）不出现在模型管理里')
+
+    def test_external_layout_with_args_at_the_run_root_is_recognized(self):
+        """外部训练/合并的模型常把 args.yaml 放在 <run>/；权重在 fit/weights/ 下也要认类型。"""
+        write(self.root / 'models/merged/args.yaml', 'task: detect\ndata: gone/data.yaml\nepochs: 10\nimgsz: 640\n')
+        write(self.root / 'models/merged/fit/weights/last.pt', b'M')
+        entry = self.entry('models/merged/fit/weights/last.pt')
+        self.assertEqual(entry['kind'], 'detector')
+        self.assertEqual(entry['training']['epochs'], 10)
+        self.assertTrue(entry['training']['datasetMissing'])
 
     def test_metrics_judge_pose_models_by_the_pose_map(self):
         self.assertEqual(self.entry(self.kp)['training']['metrics']['best']['epoch'], 2)
@@ -88,44 +99,40 @@ class ScanTests(Fixture):
         self.assertNotEqual(reg.file_sha256(path), first)
 
 
-class RegistrationTests(Fixture):
-    def register(self, slot, path, names, old_names=None, trained=('v1',)):
-        return reg.registration(self.binding, slot, self.entry(path), names, old_names, list(trained), ['v1', 'v2'], '张三')
+class ObjectSlotTests(Fixture):
+    """对象选用模型时生成模型位置：同一份权重复用，新的按模型名建位置。"""
 
-    def test_a_detector_with_the_bound_classes_takes_the_slot(self):
-        spec, warnings = self.register('parts', self.new, ['wrench', 'pen', 'can'], trained=['v1', 'v2', 'v1'])
-        self.assertEqual((spec['weights'], spec['sha256']), (self.new, self.entry(self.new)['sha256']))
-        self.assertEqual(spec['trainedOnVideos'], ['v1', 'v2'])
-        self.assertEqual(spec['factsFile'], 'detections.jsonl', 'everything else of the slot stays')
-        self.assertEqual(spec['predict'], {'imgsz': 640})
-        self.assertEqual(spec['registered']['replaced'], self.parts)
-        self.assertIn('data/ds/data.yaml', spec['trainedOnNote'])
-        text = ' '.join(warnings)
-        self.assertIn('验收记录', text)
-        self.assertIn('960', text, 'trained at another input size than the slot runs')
-        self.assertIn('1 个类别未被任何对象使用', text)
+    def slot(self, path, names, slot=None):
+        return reg.object_slot(self.binding, self.entry(path), names, slot, '张三')
 
-    def test_what_does_not_fit_is_refused(self):
-        with self.assertRaisesRegex(ValueError, '没有工位绑定在用的类别：pen'):
-            self.register('parts', self.new, ['wrench'])
-        with self.assertRaisesRegex(ValueError, '需要关键点模型'):
-            self.register('kp', self.new, ['wrench', 'pen'])
-        with self.assertRaisesRegex(ValueError, '现在用的就是'):
-            self.register('parts', self.parts, ['wrench', 'pen'])
-        with self.assertRaisesRegex(ValueError, '关键点模型的类别须与现在的一致'):
-            self.binding['models']['kp']['weights'] = self.old
-            reg.registration(self.binding, 'kp', {**self.entry(self.kp), 'sha256': 'x'}, ['a', 'b'], ['tip_visible', 'tip_hidden'], ['v1'], ['v1'])
-        with self.assertRaisesRegex(ValueError, '训练画面来自哪些录像'):
-            self.register('parts', self.new, ['wrench', 'pen'], trained=[])
-        with self.assertRaisesRegex(ValueError, '已登记'):
-            self.register('parts', self.new, ['wrench', 'pen'], trained=['v9'])
-        with self.assertRaisesRegex(ValueError, '测试录像不能作为训练来源'):
-            reg.registration(self.binding, 'parts', self.entry(self.new), ['wrench', 'pen'], None, ['v2'],
-                             {'v1': 'training', 'v2': 'test'})
-        with self.assertRaisesRegex(ValueError, '不是用权重文件'):
-            self.register('hands', self.new, [])
-        with self.assertRaisesRegex(ValueError, '没有模型位置'):
-            self.register('nope', self.new, [])
+    def test_a_new_model_gets_a_slot_named_after_it(self):
+        name, spec, warnings = self.slot(self.new, ['wrench', 'pen', 'can'])
+        self.assertEqual((name, spec['kind'], spec['weights']), ('model_20261109-100000-ab12', 'detector', self.new))
+        self.assertEqual(spec['factsFile'], 'model_20261109-100000-ab12.jsonl')
+        self.assertEqual(spec['predict']['imgsz'], 960, '新位置按训练尺寸运行')
+        self.assertEqual(spec['trainedOnVideos'], [], '模型库来的权重不强制登记训练录像')
+        self.assertTrue(spec['registered']['added'])
+        self.assertIn('3 个类别', ' '.join(warnings))
+        self.assertNotIn('model_20261109-100000-ab12', self.binding['models'], '只返回位置内容，绑定本身不改')
+
+    def test_the_same_weights_reuse_the_existing_slot(self):
+        """同一份权重被别的对象再选一次时沿用已有位置，不重复登记。"""
+        name, spec, warnings = self.slot(self.parts, ['wrench'])
+        self.assertEqual(name, 'parts')
+        self.assertEqual(spec['weights'], self.parts)
+        self.assertIn('沿用已有的模型位置 parts', ' '.join(warnings))
+
+    def test_keypoint_models_also_get_a_slot(self):
+        path = training(self.root, 'models/kp2', 'pose', str(self.root / 'data/kp/data.yaml'), POSE, b'K2')
+        name, spec, _ = reg.object_slot(self.binding, self.entry(path), ['tip_visible', 'tip_hidden'])
+        self.assertEqual((name, spec['kind'], spec['predict']), ('kp2', 'keypoints', {'conf': 0.25}))
+
+    def test_bad_names_and_non_weight_models_are_refused(self):
+        for bad in ('parts', '2nd', 'a' * 33):
+            with self.assertRaises(ValueError):
+                self.slot(self.new, ['wrench'], bad)
+        _name, _spec, warnings = self.slot(self.new, [])
+        self.assertEqual(warnings, [], '没有类别表时不编造提示')
 
 
 class FakeBoxes:
@@ -199,15 +206,28 @@ class ServerTests(Fixture):
             self.assertIn(message, response.json()['error'])
 
         self.assertEqual(self.client.get('/api/models/classes', params={'path': self.new}).json(), ['wrench', 'pen', 'can'])
+        listed = next(m for m in self.client.get('/api/models').json()['models'] if m['path'] == self.new)
+        self.assertEqual((listed['conversions'], listed['converted']), ({}, []), '转换状态来自平台记录，不访问 Orin')
         self.assertEqual(self.client.get('/api/models/classes', params={'path': 'x.pt'}).status_code, 400)
-        response = self.client.post('/api/models/registration', json={
-            'binding': self.binding, 'slot': 'parts', 'weights': self.new, 'trainedOnVideos': ['v1'], 'by': '张三'})
+        response = self.client.post('/api/models/slot', json={'binding': self.binding, 'weights': self.new, 'by': '张三'})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('送到边缘端', response.json()['error'], '没在 Orin 上转好的模型不能配给对象')
+        for path in (self.new, self.parts):
+            dispatch.record(reg.file_sha256(self.root / path), self.root / 'platform_data', path=path,
+                            url='http://orin:8780', model={'state': 'done'})
+        response = self.client.post('/api/models/slot', json={'binding': self.binding, 'weights': self.new, 'by': '张三'})
         self.assertEqual(response.status_code, 200, response.text)
         result = response.json()
-        self.assertEqual((result['slot'], result['spec']['weights'], result['names']), ('parts', self.new, ['wrench', 'pen', 'can']))
-        response = self.client.post('/api/models/registration', json={'binding': self.binding, 'slot': 'parts', 'weights': self.new})
-        self.assertIn('训练画面', response.json()['error'])
-        self.assertFalse((self.configs / 'bindings/b/v3.json').exists(), 'registration only returns the slot; publishing is separate')
+        self.assertEqual((result['slot'], result['spec']['weights'], result['names']),
+                         ('model_20261109-100000-ab12', self.new, ['wrench', 'pen', 'can']))
+        response = self.client.post('/api/models/slot', json={'binding': self.binding, 'weights': self.parts})
+        self.assertEqual((response.json()['slot'], response.json()['spec']['weights']), ('parts', self.parts),
+                         '同一份权重沿用已有位置')
+        response = self.client.post('/api/models/slot', json={'binding': self.binding, 'weights': self.new,
+                                                              'slot': 'detector2', 'by': '张三'})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual((response.json()['slot'], response.json()['spec']['factsFile']), ('detector2', 'detector2.jsonl'))
+        self.assertFalse((self.configs / 'bindings/b/v3.json').exists(), '选模型只返回位置内容；发布是另一回事')
 
 
 if __name__ == '__main__':

@@ -1,4 +1,4 @@
-"""PC 与 Orin／看板之间的 HTTP 传输；这里只传数据，不做识别或判定。"""
+"""PC 与边缘端／看板之间的 HTTP 传输；这里只传数据，不做识别或判定。"""
 import json
 import urllib.error
 import urllib.request
@@ -15,7 +15,7 @@ def _reason(error):
     reason = getattr(error, 'reason', error)
     code = getattr(reason, 'errno', None) or getattr(error, 'errno', None)
     if code in (10061, 111):
-        return '目标端口拒绝连接（Orin 服务没启动，或地址里的端口不对）'
+        return '目标端口拒绝连接（边缘端服务没启动，或地址里的端口不对）'
     if code in (10060, 110):
         return '连接超时（检查地址与防火墙）'
     if code == 11001 or isinstance(error, urllib.error.URLError) and 'Name or service not known' in str(reason):
@@ -23,12 +23,12 @@ def _reason(error):
     return str(reason)
 
 
-def _failure(error, url, label='Orin'):
+def _failure(error, url, label='边缘端'):
     return ValueError(f'连不上 {label} {url}：{_reason(error)}')
 
 
-def get(url, *, token=None, timeout=10, label='Orin'):
-    """读 Orin 的查询接口（例如模型转换进度）。"""
+def get(url, *, token=None, timeout=10, label='边缘端'):
+    """读边缘端的查询接口（例如模型转换进度）。"""
     _check(url)
     headers = {'Accept': 'application/json'}
     if token:
@@ -82,8 +82,8 @@ def post_file(url, path, *, token=None, timeout=600, label='看板'):
     return json.loads(raw.decode('utf-8')) if raw else {}
 
 
-def post(url, *, token=None, payload=None, body=None, content_type=None, timeout=10, label='Orin'):
-    """把数据（换型配置、工单、权重）发给 Orin 或看板。"""
+def post(url, *, token=None, payload=None, body=None, content_type=None, timeout=10, label='边缘端'):
+    """把数据（换型配置、工单、权重）发给边缘端或看板。"""
     _check(url)
     if payload is not None and body is not None:
         raise ValueError('payload 与 body 只能提供一个')
@@ -105,7 +105,24 @@ def post(url, *, token=None, payload=None, body=None, content_type=None, timeout
     return json.loads(raw.decode('utf-8')) if raw else {}
 
 
-def _http_error(error, label='Orin'):
+def delete(url, *, token=None, timeout=10, label='边缘端'):
+    """删对端的一个资源（目前是边缘端模型库里的指纹）；非 2xx 抛 ValueError。"""
+    _check(url)
+    headers = {'Accept': 'application/json'}
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    request = urllib.request.Request(url, headers=headers, method='DELETE')
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read()
+    except urllib.error.HTTPError as error:
+        raise _http_error(error, label) from error
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        raise _failure(error, url, label) from error
+    return json.loads(raw.decode('utf-8')) if raw else {}
+
+
+def _http_error(error, label='边缘端'):
     """对端拒绝请求时，把它自己的错误报文原样带给页面。"""
     raw = error.read().decode('utf-8', errors='replace')
     try:

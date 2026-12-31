@@ -1,0 +1,27 @@
+{
+  "sha256": "61065689f7a5449dd691a7fea7dacfcc9e9525a44147075739d6c212ce1bf0c2",
+  "filename": "last.pt",
+  "name": "parts",
+  "path": "models/library/61065689f7a5449dd691a7fea7dacfcc9e9525a44147075739d6c212ce1bf0c2/parts/parts.pt",
+  "by": "吃个饭",
+  "source": "",
+  "note": "",
+  "receivedAt": "2026-12-25T14:58:35+08:00",
+  "engines": [
+    {
+      "imgsz": 640,
+      "engine": "models/library/61065689f7a5449dd691a7fea7dacfcc9e9525a44147075739d6c212ce1bf0c2/parts/parts.engine",
+      "engineSha256": "3313c428cac99d3a8e971266f88d89cbc12ba615677de2bd50f6631851a86cfb",
+      "half": true,
+      "exportedAt": "2026-12-25T15:02:07+08:00"
+    }
+  ],
+  "state": "done",
+  "progress": 1.0,
+  "imgsz": 640,
+  "task": "detect",
+  "error": null,
+  "job": "61065689f7a5-20261225-145835-3353",
+  "kind": "detector",
+  "finishedAt": "2026-12-25T15:02:07+08:00"
+}

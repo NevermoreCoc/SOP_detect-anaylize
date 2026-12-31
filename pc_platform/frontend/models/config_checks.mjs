@@ -81,7 +81,7 @@ export function configChecks(recipe, binding, messages = {}) {
   const used = new Set(all.flatMap(({check}) => [...recognitionObjects(check)]));
   for (const [id, spec] of Object.entries(mapped)) {
     if (!(spec.classes || []).length) {
-      items.push({severity: 'gap', text: `对象“${recipe.objects?.[id] || id}”已映射到模型 ${spec.model}，但没选类别，识别时永远找不到它`,
+      items.push({severity: 'gap', text: `对象“${recipe.objects?.[id] || id}”已映射到模型 ${spec.model}，但没点选类别：在“对象 → 检测类别”里点选它对应的模型类别，识别时才找得到`,
         goto: {bindingTab: 'mapping', object: id}});
     }
   }

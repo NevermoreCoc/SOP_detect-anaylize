@@ -10,11 +10,11 @@ Camera passwords never go into the config: an RTSP url names placeholders
 environment variables <NAME>_USER / <NAME>_PASSWORD, or the station's
 secrets.json under platform_data (not in git).
 
-source.kind: rtsp（网络相机）、mvs（Orin 上直连的海康 USB3 Vision 工业相机，
-如 MV-CS050-10UC，走 MVS SDK，serial 填相机序列号）、usb（Orin 上直连的 UVC
+source.kind: rtsp（网络相机）、mvs（边缘端上直连的海康 USB3 Vision 工业相机，
+如 MV-CS050-10UC，走 MVS SDK，serial 填相机序列号）、usb（边缘端上直连的 UVC
 相机，device 填序号或 /dev/videoN）、file（录像回放，按登记指纹找文件）。
-下发时这份 source 会作为工位模板合并进 Orin 的本地配置，所以这里的取值必须与
-Orin（edge/station/stations.py）的校验保持一致，否则下发会被 Orin 拒绝。
+下发时这份 source 会作为工位模板合并进边缘端的本地配置，所以这里的取值必须与
+边缘端（edge/station/stations.py）的校验保持一致，否则下发会被边缘端拒绝。
 """
 import json
 import os
@@ -31,7 +31,7 @@ SCHEMA = 'sop.station.v1'
 SOURCE_KINDS = ('rtsp', 'mvs', 'usb', 'file')
 CYCLE_MODES = ('kernel_complete', 'external')
 DECODERS = ('auto', 'gstreamer-nv', 'gstreamer', 'ffmpeg')
-DEVICES = re.compile(r'cpu|cuda(:\d+)?|\d+')
+DEVICES = re.compile(r'auto|cpu|cuda(:\d+)?|\d+')
 USB_DEVICE = re.compile(r'/dev/video\d+')
 FOURCC = re.compile(r'[A-Za-z0-9]{4}')
 AUTO_MODES = ('off', 'once', 'continuous')
@@ -95,6 +95,28 @@ def published(station, root=app.configs.CONFIG_ROOT):
     d = station['deploy']
     return (app.configs.load('recipes', d['recipe']['id'], d['recipe']['version'], root),
             app.configs.load('bindings', d['binding']['id'], d['binding']['version'], root))
+
+
+def latest(station, root=app.configs.CONFIG_ROOT):
+    """Newest published version of this station's recipe and binding ids."""
+    found = {}
+    for kind, key in (('recipes', 'recipe'), ('bindings', 'binding')):
+        wanted = (station.get('deploy') or {}).get(key) or {}
+        known = app.configs.versions(kind, wanted.get('id'), root) if wanted.get('id') else []
+        if known:
+            found[key] = {'id': wanted['id'], 'version': known[-1]}
+    return found
+
+
+def pending(station, root=app.configs.CONFIG_ROOT):
+    """Published versions newer than what the station runs: {recipe/binding: {deployed, latest}}."""
+    latest_versions, deployed = latest(station, root), station.get('deploy') or {}
+    found = {}
+    for key, newest in latest_versions.items():
+        current = (deployed.get(key) or {}).get('version')
+        if newest['version'] > (current or 0):
+            found[key] = {'deployed': current, 'latest': newest['version']}
+    return found
 
 
 def source_id(station, binding):

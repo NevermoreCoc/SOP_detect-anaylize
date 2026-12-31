@@ -1,5 +1,5 @@
-// 录像收件箱：从 Orin 按轮结果拉回录像段，指定训练／调参／测试用途后登记，再按某一轮建运行去回放和标真值。
-// 录像在 Orin 上按工位“录像”设置录制（工位页的录像卡）；这里只拉取、登记、建运行，不改原片。
+// 录像收件箱：从边缘端按轮结果拉回录像段，指定训练／调参／测试用途后登记，再按某一轮建运行去回放和标真值。
+// 录像在边缘端上按工位“录像”设置录制（工位页的录像卡）；这里只拉取、登记、建运行，不改原片。
 import {formatBytes, formatWindow, localToIso, PURPOSE_LABELS, RESULT_LABELS, summarize} from '../models/recording_model.mjs';
 
 const $ = id => document.getElementById(id);
@@ -38,13 +38,13 @@ function build() {
   $('recordings').innerHTML = `<div class="stations-page recordings-page">
     <section class="panel station-push-head">
       <div class="push-intro"><h2>录像收件箱</h2>
-        <p class="muted">Orin 识别的同时录像；这里按每轮的结果把值得标的录像段拉回 PC，指定用途后登记，再为某一轮建运行，
+        <p class="muted">边缘端识别的同时录像；这里按每轮的结果把值得标的录像段拉回 PC，指定用途后登记，再为某一轮建运行，
           到“运行与回放”里看证据、修真值，用于再训练和验收。</p></div>
       <label>工位<select id="rec-station"></select></label>
       <label>登记人<input id="rec-by" value="${esc(remember.get('push-operator'))}" placeholder="填写登记人" autocomplete="off"></label>
     </section>
     <section class="panel detail-card">
-      <h3>从 Orin 拉取</h3>
+      <h3>从边缘端拉取</h3>
       <p class="muted" id="rec-orin"></p>
       <div class="form-row">
         <label>从<input type="datetime-local" id="rec-since"></label>
@@ -56,7 +56,7 @@ function build() {
         <button class="primary" id="rec-pull">拉取</button>
         <button id="rec-refresh">刷新</button>
       </div>
-      <p class="muted">时间留空表示 Orin 上现有的全部轮。只下载覆盖选中轮的录像段，已在收件箱的段不重复下载，断了再点一次会续传。</p>
+      <p class="muted">时间留空表示边缘端上现有的全部轮。只下载覆盖选中轮的录像段，已在收件箱的段不重复下载，断了再点一次会续传。</p>
       <p id="rec-message"></p>
     </section>
     <section class="panel" id="rec-body"></section>
@@ -113,13 +113,13 @@ async function load() {
 
 function paintOrin(station) {
   const el = $('rec-orin');
-  if (!station?.edge) { el.textContent = '这个工位还没有配置 Orin 地址（在“工位、工单与模型下发”里填）。'; return; }
-  if (S.orinError) { el.textContent = `读不到 Orin 上的录像：${S.orinError}`; return; }
+  if (!station?.edge) { el.textContent = '这个工位还没有配置边缘端地址（在“工位管理”里填）。'; return; }
+  if (S.orinError) { el.textContent = `读不到边缘端上的录像：${S.orinError}`; return; }
   const segments = S.orin?.segments || [];
   const bytes = segments.reduce((sum, s) => sum + (s.bytes || 0), 0);
   const when = text => String(text || '').slice(0, 16).replace('T', ' ');
   const range = segments.length ? `，${when(segments[0].start)} 至 ${when(segments.at(-1).end)}` : '';
-  el.textContent = `${S.orin?.enabled ? 'Orin 正在按设置录像' : 'Orin 上这个工位没有开启录像（工位页的录像卡设置后下发换型）'}；` +
+  el.textContent = `${S.orin?.enabled ? '边缘端正在按设置录像' : '边缘端上这个工位没有开启录像（工位页的录像卡设置后下发换型）'}；` +
     `本机现有 ${segments.length} 段，共 ${formatBytes(bytes)}${range}`;
 }
 
@@ -185,7 +185,7 @@ async function pull() {
       since: localToIso($('rec-since').value), until: localToIso($('rec-until').value)});
     const parts = [`选中 ${result.cycles} 轮`, `新拉回 ${result.pulled.length} 段`];
     if (result.skipped?.length) parts.push(`${result.skipped.length} 段已在收件箱`);
-    if (result.missing?.length) parts.push(`${result.missing.length} 轮在 Orin 上没有录像（没开录像、被配额删了或还没收尾）`);
+    if (result.missing?.length) parts.push(`${result.missing.length} 轮在边缘端上没有录像（没开录像、被配额删了或还没收尾）`);
     return `已完成：${parts.join('，')}`;
   });
   $('rec-pull').disabled = false;

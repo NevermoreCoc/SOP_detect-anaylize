@@ -1,0 +1,8 @@
+# 本机运行参数与凭据（一般直接读检测服务的 config/local/.env，不在这里另存）
+config/local/.env
+
+# 发布脚本写入的代码版本
+VERSION.json
+
+__pycache__/
+*.pyc

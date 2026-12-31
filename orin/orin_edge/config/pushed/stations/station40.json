@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "sop.station.v1",
+  "_comments": {
+    "用途": "PC 下发目录中的工位配置：视频源、运行时节奏、轮切分、录像与当前上线版本。本机不要手工修改，修改请在 PC 端改后重新下发；字段取值与校验见 edge/station/stations.py、edge/capture/recorder.py；录像目录不在这里，由本机 config/local/.env 的 recording.dir 决定。"
+  },
+  "id": "station40",
+  "name": "40工位 · 油箱组件",
+  "line": "油箱组件",
+  "source": {
+    "kind": "file",
+    "video": "526b10bbe53c13f789de47f389b08c26dd2d5366a3e9eb3f881c00a9caf56b64",
+    "loop": true,
+    "videoPath": "D:\\cgf\\core\\pc_platform\\backend\\platform_data\\videos\\526b10bbe53c13f789de47f389b08c26dd2d5366a3e9eb3f881c00a9caf56b64.mkv"
+  },
+  "runtime": {
+    "sampleIntervalS": 0.1,
+    "sampleEveryFrames": null,
+    "judgeEveryS": 1.0,
+    "device": "cuda:0",
+    "engines": {
+      "parts": "models/library/61065689f7a5449dd691a7fea7dacfcc9e9525a44147075739d6c212ce1bf0c2/parts/parts.engine",
+      "yolov11m": "models/library/0fd96cbdea87af3a7259e659e7eddb5d0792e91c1c92ac50660533ab605268c0/yolov11m/yolov11m.engine",
+      "pose": "models/library/f3d6b99b3afbc5eeb1cb4153af564c67e0b98f68960cb7610e3f789d77a17604/pose/pose.engine",
+      "wrench_heads": "models/library/80c2045780747367d235f76f0edb5bf065317a20b899118d2287003c4127812e/wrench_heads/wrench_heads.engine"
+    },
+    "previewFps": 30,
+    "previewWidth": 960,
+    "previewStaleS": 1.0,
+    "predictImgsz": null,
+    "reconnectS": 5.0
+  },
+  "cycle": {
+    "mode": "kernel_complete",
+    "idleTimeoutS": 120,
+    "maxDurationS": null,
+    "note": "空闲超时 120 秒、不限最长时长（用户 2026-11-19 确认）"
+  },
+  "recording": {
+    "enabled": true,
+    "fps": 10,
+    "width": 1224,
+    "bitrateKbps": 4000,
+    "quotaGB": 20,
+    "segmentS": 300
+  },
+  "developmentTrust": [],
+  "shifts": [],
+  "deploy": {
+    "recipe": {
+      "id": "oil-tank",
+      "version": 7
+    },
+    "binding": {
+      "id": "oil-tank-station40-reference",
+      "version": 7
+    }
+  }
+}

@@ -52,6 +52,14 @@
       "registeredBy": "cgf",
       "registeredAt": "2026-12-23",
       "note": ""
+    },
+    {
+      "sha256": "526b10bbe53c13f789de47f389b08c26dd2d5366a3e9eb3f881c00a9caf56b64",
+      "path": "platform_data/videos/526b10bbe53c13f789de47f389b08c26dd2d5366a3e9eb3f881c00a9caf56b64.mkv",
+      "source": "station40-camera",
+      "registeredBy": "cgf",
+      "registeredAt": "2026-12-24",
+      "note": ""
     }
   ]
 }

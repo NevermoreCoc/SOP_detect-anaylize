@@ -14,6 +14,7 @@ import base64
 import csv
 import datetime
 import json
+import re
 import threading
 import time
 from pathlib import Path
@@ -100,11 +101,30 @@ def validation_note(data_yaml, manifest):
 
 
 def training_info(weights, root=ROOT):
-    """What training left next to weights at <run>/fit/weights/<file>.pt; {} when it left nothing."""
+    """What training left next to weights at <run>/fit/weights/<file>.pt; {} when it left nothing.
+
+    Uploaded weights (models/upload.py) have no training records; their upload.json carries the
+    task, class names and operator, so they scan like training outputs without a dataset.
+    """
     weights = Path(root) / weights
     fit = weights.parents[1] if weights.parent.name == 'weights' else None
-    if fit is None or not (fit / 'args.yaml').exists():
+    if fit is None:
         return {}
+    upload = fit / 'upload.json'
+    if upload.exists():
+        try:
+            meta = json.loads(upload.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            meta = {}
+        return {'task': meta.get('task'), 'uploaded': True, 'trainedAt': meta.get('uploadedAt'),
+                'classes': meta.get('names') or [], 'imgsz': None, 'by': meta.get('by'),
+                'source': meta.get('source'), 'note': meta.get('note')}
+    if not (fit / 'args.yaml').exists():
+        # 外部训练或合并的模型常把 args.yaml/results.csv 放在 <run>/（fit 的上一级），
+        # 权重再拷进 fit/weights/；两种布局都认，否则会显示成“类型未知”而无法放进绑定。
+        if not (fit.parent / 'args.yaml').exists():
+            return {}
+        fit = fit.parent
     args = _yaml(fit / 'args.yaml')
     info = {'task': args.get('task'), 'epochs': args.get('epochs'), 'imgsz': args.get('imgsz'),
             'trainedAt': datetime.datetime.fromtimestamp((fit / 'args.yaml').stat().st_mtime).isoformat(timespec='minutes'),
@@ -123,11 +143,11 @@ def training_info(weights, root=ROOT):
 
 
 def model_name(weights):
-    """outputs/<name>/fit/weights/last.pt → <name>; outputs/jobs/<id>/… → 任务 <id>."""
+    """models/<名称>/fit/weights/last.pt → <名称>；手动拷贝进来的文件用文件名去扩展名。"""
     parts = Path(weights).parts
     if len(parts) >= 4 and parts[-3:-1] == ('fit', 'weights'):
         return f'任务 {parts[-4]}' if len(parts) >= 5 and parts[-5] == 'jobs' else parts[-4]
-    return Path(weights).name
+    return Path(weights).stem
 
 
 def _bindings(configs):
@@ -141,8 +161,23 @@ def _bindings(configs):
     return out
 
 
+def _library_groups(root):
+    """PC 模型库 models/ 下的权重文件：按目录与文件名配对 pt/onnx，含手动拷贝进来的文件。"""
+    base = Path(root) / 'models'
+    groups = {}
+    if not base.is_dir():
+        return groups
+    for path in sorted(base.rglob('*')):
+        if not path.is_file() or path.suffix.lower() not in ('.pt', '.onnx'):
+            continue
+        if any(part.startswith('.') for part in path.relative_to(base).parts):
+            continue        # 跳过 .incoming 等临时目录
+        groups.setdefault((path.parent, path.stem), {})[path.suffix.lower()] = path
+    return groups
+
+
 def scan(configs=sop_configs.CONFIG_ROOT, root=ROOT):
-    """All model weights: those the published bindings name, and every training output."""
+    """模型库里的模型：只扫 models/ 目录（PC 模型库），含手动拷贝进来的 .pt / .onnx。"""
     root = Path(root)
     paths, slots = {}, []
     for binding, latest in _bindings(configs):
@@ -151,24 +186,50 @@ def scan(configs=sop_configs.CONFIG_ROOT, root=ROOT):
                 paths.setdefault(spec['weights'], spec.get('kind'))
                 slots.append({'binding': binding['id'], 'version': binding['version'], 'slot': slot, 'latest': latest,
                               'weights': spec['weights'], 'sha256': spec.get('sha256')})
-    for path in sorted(root.glob('outputs/*/fit/weights/last.pt')) + sorted(root.glob('outputs/jobs/*/fit/weights/last.pt')):
-        paths.setdefault(_rel(path, root), None)
-    models = []
-    for weights, slot_kind in paths.items():
-        file = root / weights
-        entry = {'path': weights, 'name': model_name(weights), 'exists': file.exists()}
-        if file.exists():
-            stat = file.stat()
-            entry.update(sizeBytes=stat.st_size, sha256=file_sha256(file),
+    models, seen = [], set()
+    for (folder, _stem), files in sorted(_library_groups(root).items(), key=lambda item: str(item[0])):
+        pt, onnx = files.get('.pt'), files.get('.onnx')
+        main = pt or onnx
+        if main is None:
+            continue
+        rel_pt = _rel(pt, root) if pt is not None else ''
+        rel_onnx = _rel(onnx, root) if onnx is not None else ''
+        weights = rel_pt or rel_onnx
+        if weights in seen:
+            continue
+        seen.add(weights)
+        if rel_onnx:
+            seen.add(rel_onnx)
+        entry = {'path': weights, 'name': model_name(weights), 'exists': pt is not None,
+                 'files': {'pt': pt is not None, 'onnx': onnx is not None}, 'onnxPath': rel_onnx}
+        if pt is not None:
+            stat = pt.stat()
+            entry.update(sizeBytes=stat.st_size, sha256=file_sha256(pt),
                          modified=datetime.datetime.fromtimestamp(stat.st_mtime).isoformat(timespec='minutes'))
-        info = training_info(weights, root)
-        entry['kind'] = TASK_KIND.get(info.get('task')) or slot_kind
+        if onnx is not None:
+            entry['onnxSha256'] = file_sha256(onnx)
+            if pt is None:
+                stat = onnx.stat()
+                entry.update(sizeBytes=stat.st_size, sha256=entry['onnxSha256'],
+                             modified=datetime.datetime.fromtimestamp(stat.st_mtime).isoformat(timespec='minutes'))
+        info = training_info(weights, root) if pt is not None else {}
+        entry['kind'] = TASK_KIND.get(info.get('task')) or paths.get(weights)
         entry['training'] = info
         parts = Path(weights).parts
         if len(parts) >= 5 and parts[1] == 'jobs':
             entry['job'] = parts[2]
         entry['usedBy'] = [{k: s[k] for k in ('binding', 'version', 'slot', 'latest')} for s in slots
                            if s['weights'] == weights or (entry.get('sha256') and s['sha256'] == entry['sha256'])]
+        models.append(entry)
+    # 绑定里登记了但 PC 模型库里找不到文件的权重，也要列出来（显示“文件不存在”）。
+    for weights, slot_kind in paths.items():
+        if weights in seen or not weights.startswith('models/') or (root / weights).exists():
+            continue
+        entry = {'path': weights, 'name': model_name(weights), 'exists': False,
+                 'files': {'pt': False, 'onnx': False}, 'onnxPath': '',
+                 'kind': slot_kind, 'training': {}}
+        entry['usedBy'] = [{k: s[k] for k in ('binding', 'version', 'slot', 'latest')} for s in slots
+                           if s['weights'] == weights]
         models.append(entry)
     # In use first (in binding order), then the rest newest first.
     order = [s['weights'] for s in slots if s['latest']]
@@ -179,69 +240,69 @@ def scan(configs=sop_configs.CONFIG_ROOT, root=ROOT):
     return in_use + rest
 
 
-# ── putting a model to use ─────────────────────────────────────────────────────
+# ── putting a model on an object ───────────────────────────────────────────────
 
-def required_classes(binding, slot):
-    """Class names the binding's objects take from a detector slot."""
-    return sorted({c for obj in (binding.get('objects') or {}).values() if obj.get('model') == slot
-                   for c in obj.get('classes', [])})
+SLOT_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_-]{0,31}')
+KIND_NAMES = {'detector': '框检测', 'keypoints': '关键点'}
 
 
-def registration(binding, slot, model, names, old_names=None, trained_on=(), known_videos=(), by=''):
-    """The binding's model slot with `model` (a scan entry) in it, or ValueError naming what does not fit.
+def slot_name(model, taken):
+    """按模型名生成一个没被占用的模型位置名：字母开头，只留字母、数字、下划线、连字符。"""
+    base = re.sub(r'[^A-Za-z0-9_-]+', '_', str(model.get('name') or 'model')).strip('_-')[:24]
+    base = base if re.match(r'[a-z]', base) else f'model_{base or "new"}'
+    base = base[:32]
+    if base not in taken:
+        return base
+    for n in range(2, 100):
+        candidate = f'{base[:29]}_{n}'
+        if candidate not in taken:
+            return candidate
+    raise ValueError('模型位置名都用完了，请先在工位绑定里清理旧的模型位置')
 
-    names: class names read from the new weights; old_names: from the slot's
-    current weights (keypoint models must keep the same classes in the same order).
-    known_videos: registered fingerprints, or {fingerprint: purpose}; a test recording cannot be a training source.
-    Returns (spec, warnings).
+
+def object_slot(binding, model, names, slot=None, by=''):
+    """对象选用一个模型时在工位绑定里给它一个模型位置：同指纹已有位置就复用，否则新建。
+
+    参数：binding 工位绑定；model 扫描条目（/api/models 的一项）；names 权重里的类别名；
+    slot 指定位置名（空则按模型名生成）；by 操作人。
+    返回：(slot, spec, warnings)；spec 写进 binding['models']，对象再把 model 指向它。
+    异常：权重不存在、类型不是框检测/关键点、或位置名不合规时抛 ValueError。
+    新位置不要求先登记训练录像：权重来自模型库，用不用它由对象与工位的选择决定。
     """
-    old = (binding.get('models') or {}).get(slot)
-    if old is None:
-        raise ValueError(f'工位绑定 {binding.get("id")} 没有模型位置 {slot}')
-    if old.get('kind') not in TASK_KIND.values():
-        raise ValueError(f'{slot} 不是用权重文件的模型，不能替换')
     if not model.get('exists'):
-        raise ValueError(f'权重文件不存在：{model["path"]}')
-    if model.get('kind') != old['kind']:
-        kinds = {'detector': '框检测', 'keypoints': '关键点'}
-        raise ValueError(f'{slot} 需要{kinds[old["kind"]]}模型，所选的是{kinds.get(model.get("kind"), "未知类型")}模型')
-    if model.get('sha256') == old.get('sha256'):
-        raise ValueError(f'{slot} 现在用的就是这个模型')
-    if old['kind'] == 'detector':
-        missing = [c for c in required_classes(binding, slot) if c not in names]
-        if missing:
-            raise ValueError(f'新模型没有工位绑定在用的类别：{"、".join(missing)}')
-    elif old_names is not None and list(names) != list(old_names):
-        raise ValueError(f'关键点模型的类别须与现在的一致（{"、".join(old_names)}），所选的是 {"、".join(names)}')
-    trained_on = list(dict.fromkeys(trained_on))
-    if not trained_on:
-        raise ValueError('请选择训练画面来自哪些录像（这些录像以后只能做训练回看，不能当验收）')
-    purposes = known_videos if isinstance(known_videos, dict) else dict.fromkeys(known_videos)
-    unknown = [v for v in trained_on if v not in purposes]
-    if unknown:
-        raise ValueError('训练录像须是已登记的录像')
-    if any(purposes[v] == 'test' for v in trained_on):
-        raise ValueError('测试录像不能作为训练来源；若确实用它训练过，请先把它的用途改为训练')
+        if (model.get('files') or {}).get('onnx'):
+            raise ValueError(f'这个模型只有 ONNX，缺少 .pt 权重：{model.get("path")}')
+        raise ValueError(f'权重文件不存在：{model.get("path")}')
+    kind = model.get('kind')
+    if kind not in TASK_KIND.values():
+        raise ValueError('只有框检测或关键点模型可以用在对象上')
+    models = binding.get('models') or {}
+    for name, spec in models.items():
+        if spec.get('kind') == kind and (spec.get('sha256') == model.get('sha256')
+                                         or spec.get('weights') == model.get('path')):
+            return name, spec, [f'沿用已有的模型位置 {name}（同一份权重）']
+    name = str(slot or slot_name(model, models)).strip()
+    if not SLOT_NAME.fullmatch(name):
+        raise ValueError('模型位置名须以字母开头，只含字母、数字、下划线或连字符，最长 32 个字符')
+    if name in models:
+        raise ValueError(f'工位绑定已经有模型位置 {name}')
     info = model.get('training') or {}
-    spec = {**old, 'weights': model['path'], 'sha256': model['sha256'], 'trainedOnVideos': trained_on,
-            'trainedOnNote': f'{info.get("dataset") or "数据集未知"}' + (f'（{info["validationNote"]}）' if info.get('validationNote') else ''),
-            'registered': {'from': model['path'], 'replaced': old.get('weights'), 'by': str(by).strip(),
+    predict = ({'imgsz': info.get('imgsz') or 640, 'conf': 0.25, 'iou': 0.5, 'maxDet': 50}
+               if kind == 'detector' else {'conf': 0.25})
+    spec = {'kind': kind, 'weights': model['path'], 'sha256': model.get('sha256'),
+            'factsFile': f'{name}.jsonl', 'note': f'模型库：{model.get("name") or model["path"]}',
+            'predict': predict, 'trainedOnVideos': [],
+            'registered': {'from': model['path'], 'added': True, 'by': str(by).strip(),
                            'at': datetime.datetime.now().isoformat(timespec='seconds')}}
-    warnings = ['用到这个模型的检查项，验收记录将不再适用，需用新录像重新验收后才能恢复为已验收']
-    imgsz = (old.get('predict') or {}).get('imgsz')
-    if info.get('imgsz') and imgsz and info['imgsz'] != imgsz:
-        warnings.append(f'模型按输入尺寸 {info["imgsz"]} 训练，运行时设置为 {imgsz}，两者不同可能影响效果')
+    warnings = []
+    if kind == 'detector' and names:
+        warnings.append(f'这个模型有 {len(names)} 个类别，选好模型后在“检测类别”里点选属于该对象的类别')
     if info.get('validation') == 'replay':
         warnings.append('这个模型的验证集就是训练集，训练指标不代表准确率，请先用试跑或回放核对')
-    if old['kind'] == 'detector':
-        extra = [c for c in names if c not in required_classes(binding, slot)]
-        if extra:
-            warnings.append(f'新模型还有 {len(extra)} 个类别未被任何对象使用，可在“对象与工位”里映射')
-    return spec, warnings
+    return name, spec, warnings
 
 
 # ── trial run: one frame through one or two models (cv2 + ultralytics) ────────
-
 class Models:
     """Loaded YOLO models by sha256, the few most recently used."""
 

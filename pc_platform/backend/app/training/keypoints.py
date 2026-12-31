@@ -1,4 +1,4 @@
-"""Train the paint-pen keypoint model (YOLO11n-pose); inference belongs to Orin.
+"""Train the paint-pen keypoint model (YOLO11n-pose); inference belongs to 边缘端.
 
 The pose model starts from the local yolo11n detection weights (backbone
 transfer, no download). With a single source recording, validation repeats the
@@ -32,7 +32,7 @@ def train(data, output, epochs, imgsz):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='训练油漆笔笔头／笔尾关键点模型；推理只在 Orin 执行')
+    parser = argparse.ArgumentParser(description='训练油漆笔笔头／笔尾关键点模型；推理只在边缘端执行')
     parser.add_argument('command', choices=['train'])
     t = parser
     t.add_argument('--data', type=Path, required=True, help='数据集目录中的 data.yaml')

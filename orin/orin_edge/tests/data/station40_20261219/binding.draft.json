@@ -1,0 +1,24 @@
+{
+ "schemaVersion": "sop.binding.v2",
+ "id": "oil-tank-batch-station40",
+ "version": 1,
+ "recipeId": "oil-tank-batch",
+ "note": "草稿，不能下发。物理目标为画面从上到下第几摞。",
+ "roles": {
+  "stacks": [
+   "stack-1",
+   "stack-2",
+   "stack-3"
+  ]
+ },
+ "targetNames": {
+  "stack-1": "上摞",
+  "stack-2": "中摞",
+  "stack-3": "下摞"
+ },
+ "sources": [
+  {
+   "id": "station40"
+  }
+ ]
+}

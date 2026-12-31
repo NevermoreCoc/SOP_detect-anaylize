@@ -66,14 +66,14 @@ pc_platform/
 │   │   ├── storage.py           # 平台数据 Store
 │   │   ├── protocol.py          # PC → Orin HTTP
 │   │   ├── runs/                # 运行、回放、判定、回归、对比、任务队列
-│   │   ├── models/              # 模型清单、训练信息、试跑与登记
+│   │   ├── models/              # 模型清单、上传入库、送到 Orin 转换的状态、训练信息、试跑、对象选模型生成位置
 │   │   ├── recognition/         # 手部事实、识别原语、识别引擎
 │   │   ├── analysis/            # 事实提取、流程分析、运行视图
 │   │   ├── video/               # 录像登记、轮切分、真值时间线、区域、从 Orin 拉录像
 │   │   ├── dataset/             # 数据集构建与标注
 │   │   ├── training/            # 训练、调参、测速
 │   │   ├── render/              # 评审视频渲染
-│   │   ├── station/             # 工位、连接、换型、工单、模型下发、实时控制、录像设置
+│   │   ├── station/             # 工位、连接、换型、工单、实时控制、录像设置（模型权重不在这里下发）
 │   │   └── reporting/           # 下发留痕、异常与报表
 │   ├── app/recipes|bindings/    # 已发布不可变配置
 │   ├── config/                  # 动作库、识别原语和旧版规则配置
@@ -105,7 +105,7 @@ pc_platform/
 2. 发布时做完整校验：schema、标识、卡片/检查项、动作/角色/对象/模型引用、前置关系、数值结构、识别参数合法性。
 3. 发布版本写入 `backend/app/recipes|bindings/<id>/v<n>.json`，已有版本绝不覆盖。
 4. 通过 `POST /api/stations/<id>/push` 下发到 Orin。Orin 接收时会再校验一次，失败则拒绝上线。
-5. 同一页可以下发工单、操作员和 `.pt` 权重；Orin 本机转 engine。下发工位成功后同步给看板，看板失败只记录异常，不回滚 Orin。
+5. 同一页可以下发工单与操作员；版本下发只传已发布绑定里的模型引用，权重由“模型管理”上传时已送到 Orin 的模型库并转好 engine。下发工位成功后同步给看板，看板失败只记录异常，不回滚 Orin。
 
 页面操作：打开 `http://127.0.0.1:8767/#stations` 的“工位、工单与模型下发”，先填每个工位的 Orin 地址并保存（写入 `platform_data/edges.json`，立即生效，不用重启），再填操作人并点击“下发换型”。也可以直接调接口：
 
@@ -113,17 +113,24 @@ pc_platform/
 Invoke-RestMethod -Method Put -ContentType 'application/json' -Body '{"url":"http://192.168.1.20:8780"}' http://127.0.0.1:8767/api/stations/station40/edge
 Invoke-RestMethod -Method Post -ContentType 'application/json' -Body '{"by":"工艺B","note":"换型"}' http://127.0.0.1:8767/api/stations/station40/push
 Invoke-RestMethod -Method Post -ContentType 'application/json' -Body '{"number":"WO-0001","product":"油箱A","batch":"B1","by":"工艺B"}' http://127.0.0.1:8767/api/stations/station40/workorder
-Invoke-RestMethod -Method Post -ContentType 'application/json' -Body '{"weights":"outputs/detector_paint_20261014_01/fit/weights/last.pt","by":"算法C"}' http://127.0.0.1:8767/api/stations/station40/models
+# 上传本地新训练的权重（请求体是 .pt 原始字节）：落进 models/<名称>/fit/weights/last.pt（PC 模型库）；
+# name 是显示名（缺省用文件名），note 是模型介绍，by 上传人可选填；
+# 带 edge 时同时送到该 Orin 的独立模型库并开始转 engine（不需要先有工位绑定引用它）
+Invoke-RestMethod -Method Post -ContentType 'application/octet-stream' -InFile '.\nut_v2.pt' 'http://127.0.0.1:8767/api/models/upload?filename=nut_v2.pt&name=油箱检测&note=夜班数据&edge=http://192.168.1.20:8780'
 ```
 
-下发只传已发布版本内容和工位模板，不传相机账号。Orin 没有该工位时会按模板自动创建；已有工位只更新上线版本，不覆盖现场视频源和运行参数。同步给看板的副本会更新看板工位的 `source`；录像源还会把录像文件流式上传到看板 `/api/board/videos/<sha>`（看板已有同指纹则跳过），供看板在 Orin 异常时独立播放。权重以 `.pt` + sha256 + base64 下发，engine 由 Orin 按本机 TensorRT 版本导出，指纹必须与工位绑定登记的模型一致。没有配置 Orin 地址时不能下发。
+模型页（`#models`）**不做任何绑定**：左栏“上传新模型”选 `.pt`，可填模型名称与介绍（都选填，上传人也不必填），选目标 Orin（`GET /api/models/orin-targets`），权重入 PC 模型库（`models/`）的同时送到 `POST <Orin>/api/edge/models`，由 Orin 在 `models/library/<sha256>/<模型名称>/` 下按输入尺寸导出与权重同名的 engine；转换状态记在 `platform_data/model_dispatch.json`，可用 `POST /api/models/conversions` 刷新、`POST /api/models/dispatch` 重新送达。卡片上可直接改介绍（`PUT /api/models/note`）与改名（`POST /api/models/rename`，还有对象在用时拒绝）、删除模型（`POST /api/models/delete`，会同时删各台 Orin 上的权重）。同一份权重（sha256 相同）重复上传会复用已有条目；只接收检测（detect）与关键点（pose）模型，上限 512 MB。接口实现见 `backend/app/models/upload.py` 与 `backend/app/models/dispatch.py`。
 
-相关接口还有：`GET/PUT/DELETE /api/settings/board`（看板地址）、`POST /api/stations/<id>/edge/test`（测试连接）、`GET /api/model-dispatch/candidates`、`GET /api/stations/<id>/model-conversion`、`GET /api/workorders`、`POST /api/stations/<id>/operator`、`GET /api/stations/<id>/live`、`POST /api/stations/<id>/control`、`GET /api/exceptions`、`GET /api/reports/dispatch`。
+对象与工位用模型：对象的“检测模型/关键点模型”下拉只列**已上传且至少在一台 Orin 上转换成功**的模型（外加绑定里已有的模型位置）。选中时 `POST /api/models/slot` 按模型名在绑定草稿里生成一个模型位置（同一份权重已有位置则复用），对象再把 `model`/`keypoints` 指向它；发布并下发版本后，Orin 的 `tensorrt_runtime` 按指纹到模型库直接取 engine，不再重复下发权重。旧入口（模型页“放进绑定草稿/替换模型位置”、工位页“下发模型”）已移除。
+
+下发只传已发布版本内容和工位模板，不传相机账号。Orin 没有该工位时会按模板自动创建；已有工位只更新上线版本，不覆盖现场视频源和运行参数。同步给看板的副本会更新看板工位的 `source`；录像源还会把录像文件流式上传到看板 `/api/board/videos/<sha>`（看板已有同指纹则跳过），供看板在 Orin 异常时独立播放。权重以 `.pt` + sha256 + base64 上传到 Orin 的独立模型库（`POST /api/edge/models`），Orin 把它与导出的 engine 放在一起：`models/library/<sha256>/<模型名称>/<模型名称>.pt`、同名 `.onnx`（PC 目录里有同名 onnx 时一起送）、同目录导出的 `<模型名称>.engine`；调用时优先 engine，没有（或输入尺寸不符）才用 `.pt`。工位绑定下发后，Orin 的 `tensorrt_runtime` 按指纹与输入尺寸直接复用这份 engine，尺寸不符才按绑定重新导出。没有配置 Orin 地址时不能上传转换。
+
+相关接口还有：`GET/PUT/DELETE /api/settings/board`（看板地址）、`POST /api/stations/<id>/edge/test`（测试连接）、`GET /api/models`（含各 Orin 转换状态）、`GET /api/models/orin-targets`、`POST /api/models/dispatch`、`POST /api/models/conversions`、`POST /api/models/slot`、`GET /api/workorders`、`POST /api/stations/<id>/operator`、`GET /api/stations/<id>/live`、`POST /api/stations/<id>/control`、`GET /api/exceptions`、`GET /api/reports/dispatch`。
 
 ### 录像与数据飞轮
 
-- 工位录像设置：`backend/app/station/recording.py`，提供“标准 / 省空间 / 高清”档位，写进工位配置的 `recording` 段，随“下发换型”到 Orin；录像本身在 Orin 上执行。
-- 从 Orin 拉录像：`backend/app/video/edge_recordings.py`，按轮结果挑选（默认 NG、待复核全要，OK 轮抽 10%，前后各留 5 秒），下载到 `platform_data/recordings_inbox/<工位>/`，人在页面确认用途后再登记进录像登记表。
+- 工位录像设置：`backend/app/station/recording.py`，提供“标准 / 省空间 / 高清”档位，写进工位配置的 `recording` 段，随“下发换型”到 Orin；录像本身由 Orin 的视频流服务（`../orin_video`）执行。
+- 从 Orin 拉录像：`backend/app/video/edge_recordings.py`，按轮结果挑选（默认 NG、待复核全要，OK 轮抽 10%，前后各留 5 秒），下载到 `platform_data/recordings_inbox/<工位>/`，人在页面确认用途后再登记进录像登记表。轮记录仍取自检测服务（8780），录像段与下载走视频流服务的 `/api/video/stations/<工位>/recordings`（同主机 8781，`ORIN_VIDEO_PORT` 可覆盖）。
 - 相关接口：`PUT /api/stations/<id>/recording`、`GET /api/recordings/settings`、`GET /api/recordings/orin`、`GET /api/recordings/inbox`、`POST /api/recordings/pull`、`POST /api/recordings/register`、`POST /api/recordings/run`。
 
 ## 历史数据必须保留

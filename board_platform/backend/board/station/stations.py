@@ -1,7 +1,7 @@
 """看板侧的工位配置读取与保存（sop.station.v1）。
 
 Layout: config/stations/<id>.json。配置由 PC 下发（`POST /api/board/stations/<id>/config`），
-看板自己不发布、不改上线版本：显示时优先用 Orin 上报状态里的 deploy，未连接时退回这份文件。
+也可先在看板登记（setup.py）。看板自己不发布、不改 Orin 上线的版本：显示时优先用 Orin 上报状态里的 deploy，未连接时退回这份文件。
 相机账号不进配置文件：`source.credentials` 指环境变量前缀。
 """
 import json
@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 from board.core import config as core_config
+from board.storage import read_json, windows_retry
 
 SCHEMA = 'sop.station.v1'
 SOURCE_KINDS = ('rtsp', 'mvs', 'usb', 'file')
@@ -42,20 +43,20 @@ def load(station_id, root=core_config.CONFIG_ROOT):
     path = path_of(station_id, root)
     if not path.exists():
         raise KeyError(f'工位 {station_id}')
-    station = json.loads(path.read_text(encoding='utf-8'))
+    station = read_json(path)
     if station.get('id') != station_id:
         raise ValueError(f'工位文件 {path.name} 的 id 与文件名不一致')
     return station
 
 
 def save(station, root=core_config.CONFIG_ROOT):
-    """写回工位文件；只由 PC 下发（board/station/deploy.py）调用。"""
+    """写回工位文件；由 PC 下发（deploy.py）和看板登记（setup.py）调用。"""
     path = path_of(station.get('id'), root)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix('.json.tmp')
     with tmp.open('w', encoding='utf-8', newline='\n') as handle:
         handle.write(json.dumps(station, ensure_ascii=False, indent=2) + '\n')
-    tmp.replace(path)
+    windows_retry(lambda: tmp.replace(path))
     return station
 
 
@@ -75,10 +76,11 @@ def recipe_steps(recipe):
     """工艺检查项的顺序与展示名（与 Orin 实时节点命名一致），供看板在轮未开始时先列出步骤。"""
     steps = []
     for card in recipe.get('cards', []):
-        number = card.get('title', '').split(' · ')[0]
+        number, _, rest = card.get('title', '').partition(' · ')
         for check in card.get('checks', []):
             title = check.get('title', check['id'])
-            steps.append({'check': check['id'], 'target': None, 'name': f'{number} {title}'.strip()})
+            steps.append({'check': check['id'], 'target': None, 'name': f'{number} {title}'.strip(), 'title': title,
+                          'card': card.get('id') or number, 'cardTitle': rest or number or title})
     return steps
 
 
@@ -112,6 +114,8 @@ def errors(station, root=core_config.CONFIG_ROOT):
             source_id(station, binding)
         except ValueError as error:
             found.append(str(error))
+        except (KeyError, IndexError, TypeError):
+            found.append(f'工位绑定 {binding["id"]} v{binding["version"]} 没有写视频源 sources')
         checks = {c['id'] for card in recipe['cards'] for c in card['checks']}
         unknown = [c for c in station.get('developmentTrust', []) if c not in checks]
         if unknown:

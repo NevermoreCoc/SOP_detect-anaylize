@@ -1,0 +1,187 @@
+{
+ "schemaVersion": "sop.timeline.draft.v1",
+ "status": "draft",
+ "note": "2026-12-24 第二份标注：另一个 Claude 代理没看过第一份、也没看过识别结果，只看原始录像独立标出，用来核对 timeline.draft.json；同样未经现场人员确认。",
+ "rows": [
+  {
+   "clip": "010500",
+   "tool": "drill",
+   "position": 3,
+   "start": 73.5,
+   "end": 83.8,
+   "confidence": "high",
+   "note": "78~79秒转箱"
+  },
+  {
+   "clip": "010500",
+   "tool": "drill",
+   "position": 2,
+   "start": 86.4,
+   "end": 102.7,
+   "confidence": "high",
+   "note": "94秒转箱"
+  },
+  {
+   "clip": "010500",
+   "tool": "drill",
+   "position": 1,
+   "start": 106.8,
+   "end": 119.7,
+   "confidence": "high",
+   "note": "104.5~106.5秒手里拿着电批转箱，未拧，不计入；112~115.5秒转箱"
+  },
+  {
+   "clip": "010500",
+   "tool": "wrench",
+   "position": 3,
+   "start": 129.2,
+   "end": 141.7,
+   "confidence": "high",
+   "note": "134.5~136.3秒转箱；手柄有明显摆动，确实在拧"
+  },
+  {
+   "clip": "010500",
+   "tool": "wrench",
+   "position": 2,
+   "start": 144.8,
+   "end": 164.2,
+   "confidence": "high",
+   "note": "154~156秒放下扳手转箱"
+  },
+  {
+   "clip": "010500",
+   "tool": "wrench",
+   "position": 1,
+   "start": 166.6,
+   "end": 190.3,
+   "confidence": "medium",
+   "note": "174~约177秒扳手放在台面并转箱；177~183秒部分画面被手臂和头遮挡，中间停顿长度不确定"
+  },
+  {
+   "clip": "010500",
+   "tool": "wrench",
+   "position": 2,
+   "start": 191.3,
+   "end": 205.2,
+   "confidence": "high",
+   "note": "第二遍；197~198.7秒转箱"
+  },
+  {
+   "clip": "010500",
+   "tool": "wrench",
+   "position": 3,
+   "start": 205.9,
+   "end": 213.8,
+   "confidence": "high",
+   "note": "第二遍；209.3~210.4秒转箱；手柄有摆动"
+  },
+  {
+   "clip": "011000",
+   "tool": "wrench",
+   "position": 1,
+   "start": 91.1,
+   "end": 104.2,
+   "confidence": "high",
+   "note": "96.7~98.4秒转箱，99.4~102.8秒放下扳手转箱；98.5~99.3秒只搭了一下单个接头"
+  },
+  {
+   "clip": "011000",
+   "tool": "wrench",
+   "position": 2,
+   "start": 105.8,
+   "end": 117.6,
+   "confidence": "high",
+   "note": "起点换位时被身体遮挡，误差约0.5秒"
+  },
+  {
+   "clip": "011000",
+   "tool": "wrench",
+   "position": 3,
+   "start": 119.9,
+   "end": 127.6,
+   "confidence": "high",
+   "note": "手柄多次来回摆动，确实在拧"
+  },
+  {
+   "clip": "012500",
+   "tool": "wrench",
+   "position": 1,
+   "start": 260.7,
+   "end": 270.2,
+   "confidence": "high",
+   "note": "换了活动扳手拧上摞侧面的件"
+  },
+  {
+   "clip": "012500",
+   "tool": "wrench",
+   "position": 2,
+   "start": 273.7,
+   "end": 289.6,
+   "confidence": "high",
+   "note": ""
+  },
+  {
+   "clip": "012500",
+   "tool": "wrench",
+   "position": 3,
+   "start": 292.3,
+   "end": 298.7,
+   "confidence": "high",
+   "note": "扳手卡在透明指示器根部，手柄多次摆动，确实在拧；299秒扳手离开，下一段开头又继续"
+  },
+  {
+   "clip": "013000",
+   "tool": "wrench",
+   "position": 3,
+   "start": 0.6,
+   "end": 7.3,
+   "confidence": "high",
+   "note": "接上一段；1.2~2.0和4.2~4.8秒摆动明显，其余时间动作小"
+  },
+  {
+   "clip": "013000",
+   "tool": "wrench",
+   "position": 2,
+   "start": 8.4,
+   "end": 13.7,
+   "confidence": "medium",
+   "note": "扳手贴着依次点各个件，手柄几乎不摆，像复紧或确认；拧的幅度看不出"
+  },
+  {
+   "clip": "013000",
+   "tool": "wrench",
+   "position": 1,
+   "start": 16.8,
+   "end": 20.2,
+   "confidence": "medium",
+   "note": "时间短，手柄摆动小，像复紧或确认"
+  },
+  {
+   "clip": "013000",
+   "tool": "paint",
+   "position": 3,
+   "start": 26.0,
+   "end": 90.3,
+   "confidence": "high",
+   "note": "26.0秒漆罐放到下摞旁；实际开盖29秒、第一次蘸漆约31秒；73~75秒转箱"
+  },
+  {
+   "clip": "013000",
+   "tool": "paint",
+   "position": 2,
+   "start": 90.9,
+   "end": 169.0,
+   "confidence": "high",
+   "note": "漆罐约91秒挪到中摞旁；92、120、140秒前后转箱"
+  },
+  {
+   "clip": "013000",
+   "tool": "paint",
+   "position": 1,
+   "start": 170.3,
+   "end": 216.0,
+   "confidence": "high",
+   "note": "170.3秒漆罐放到上摞旁；172、203秒前后转箱；216秒后收刷盖盖"
+  }
+ ]
+}

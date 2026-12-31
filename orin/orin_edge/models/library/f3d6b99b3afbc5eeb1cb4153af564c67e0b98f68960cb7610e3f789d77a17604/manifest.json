@@ -1,0 +1,27 @@
+{
+  "sha256": "f3d6b99b3afbc5eeb1cb4153af564c67e0b98f68960cb7610e3f789d77a17604",
+  "filename": "last.pt",
+  "name": "pose",
+  "path": "models/library/f3d6b99b3afbc5eeb1cb4153af564c67e0b98f68960cb7610e3f789d77a17604/pose/pose.pt",
+  "by": "吃个饭",
+  "source": "",
+  "note": "",
+  "receivedAt": "2026-12-26T17:56:09+08:00",
+  "engines": [
+    {
+      "imgsz": 640,
+      "engine": "models/library/f3d6b99b3afbc5eeb1cb4153af564c67e0b98f68960cb7610e3f789d77a17604/pose/pose.engine",
+      "engineSha256": "ffaa55e251843aa87c8b7e11abdbcec44087f7d10bec5632be5def57d1cc7332",
+      "half": true,
+      "exportedAt": "2026-12-26T18:00:08+08:00"
+    }
+  ],
+  "state": "done",
+  "progress": 1.0,
+  "imgsz": 640,
+  "task": "pose",
+  "error": null,
+  "job": "f3d6b99b3afb-20261226-175609-b963",
+  "kind": "keypoints",
+  "finishedAt": "2026-12-26T18:00:08+08:00"
+}

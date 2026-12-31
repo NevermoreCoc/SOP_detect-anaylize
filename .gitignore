@@ -33,3 +33,12 @@ node_modules/
 # 本地工具产物
 .screenshots/
 .trae-html-share-packages/
+
+# 历史压缩包与备份目录
+*.zip
+*.tar
+orin/orin_edge1/
+
+# PC 平台本地上传/训练模型产物
+pc_platform/backend/models/
+

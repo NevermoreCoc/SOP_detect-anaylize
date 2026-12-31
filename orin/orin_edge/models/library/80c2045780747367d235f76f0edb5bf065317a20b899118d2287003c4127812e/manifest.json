@@ -1,0 +1,27 @@
+{
+  "sha256": "80c2045780747367d235f76f0edb5bf065317a20b899118d2287003c4127812e",
+  "filename": "last.pt",
+  "name": "wrench_heads",
+  "path": "models/library/80c2045780747367d235f76f0edb5bf065317a20b899118d2287003c4127812e/wrench_heads/wrench_heads.pt",
+  "by": "吃个饭",
+  "source": "",
+  "note": "用于检测板头",
+  "receivedAt": "2026-12-28T09:28:39+08:00",
+  "engines": [
+    {
+      "imgsz": 640,
+      "engine": "models/library/80c2045780747367d235f76f0edb5bf065317a20b899118d2287003c4127812e/wrench_heads/wrench_heads.engine",
+      "engineSha256": "2585ca50a1633975aa02599b8af8fa415e1c5cefbda3d6320ac5c26e7285245d",
+      "half": true,
+      "exportedAt": "2026-12-28T09:32:29+08:00"
+    }
+  ],
+  "state": "done",
+  "progress": 1.0,
+  "imgsz": 640,
+  "task": "detect",
+  "error": null,
+  "job": "80c204578074-20261228-092839-cebf",
+  "kind": "detector",
+  "finishedAt": "2026-12-28T09:32:29+08:00"
+}

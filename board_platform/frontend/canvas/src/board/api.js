@@ -4,7 +4,7 @@ export async function api(path, options = {}) {
   const response = await fetch(path, {
     headers: options.body ? {'Content-Type': 'application/json'} : {},
     ...options, body: options.body ? JSON.stringify(options.body) : undefined,
-  });
+  }).catch(() => { throw new Error('连不上看板服务'); });   // the browser's own text is English
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || `请求失败（${response.status}）`);
   return data;
@@ -15,7 +15,7 @@ export const RESULT_NAMES = {ok: '合格', ng: '不合格', review: '待复核'}
 export const END_NAMES = {complete: '全部完成', idle_timeout: '空闲超时', max_duration: '超过最长时长', manual: '手动结束',
   window_end: '录像结束', source_lost: '视频中断'};
 export const ISSUE_NAMES = {missing_step: '漏步', wrong_order: '顺序错误', repeated_step: '重复', incomplete_requirement: '未做全',
-  measurement_mismatch: '测量不符'};
+  measurement_mismatch: '测量不符', too_short: '用时过短', timeout: '用时过长'};
 export const STEP_STATES = {done: '已完成', active: '进行中', review: '待复核', manual: '待人工确认', candidate: '候选（未确认）',
   idle: '未开始', unsupported: '不可识别'};
 
@@ -50,18 +50,26 @@ export function progressText(p) { return p ? `观察进度 ${p[0]}/${p[1]}` : ''
 export const pct = v => (v === null || v === undefined ? '—' : `${(v * 100).toFixed(1)}%`);
 export function secs(v) {
   if (v === null || v === undefined) return '—';
-  if (v < 60) return `${v.toFixed(1)} 秒`;
-  const m = Math.floor(v / 60), s = Math.round(v - m * 60);
+  if (v < 59.95) return `${v.toFixed(1)} 秒`;
+  const whole = Math.round(v), m = Math.floor(whole / 60), s = whole % 60;   // round first: never "1 分 60 秒"
   return `${m} 分 ${String(s).padStart(2, '0')} 秒`;
 }
 export function mmss(v) {
   if (v === null || v === undefined) return '—';
-  const m = Math.floor(v / 60), s = Math.round(v - m * 60);
+  const whole = Math.round(v), m = Math.floor(whole / 60), s = whole % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 export function clock(iso) {
   const d = new Date(iso);
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+// Wall-clock time of day in seconds; the date is added when it is not today.
+export function timeOf(ms, now = Date.now()) {
+  if (!Number.isFinite(ms)) return '—';
+  const d = new Date(ms), two = v => String(v).padStart(2, '0');
+  const time = `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+  return d.toDateString() === new Date(now).toDateString() ? time : `${d.getMonth() + 1}/${d.getDate()} ${time}`;
 }
 
 // Time range presets → ISO start (inclusive) / end (exclusive), local time.

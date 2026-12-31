@@ -1,11 +1,11 @@
-"""工位录像设置：推荐档位、校验与保存（写进工位配置的 recording 段，随“下发换型”到 Orin）。
+"""工位录像设置：推荐档位、校验与保存（写进工位配置的 recording 段，随“下发换型”到边缘端）。
 
-录像本身在 Orin 上做（orin_edge/edge/capture/recorder.py），这里只编排参数。校验口径与 Orin 的
-recording_errors 一致，Orin 收到后还会再校验一遍。
+录像本身在边缘端上做（orin_edge/edge/capture/recorder.py），这里只编排参数。校验口径与边缘端的
+recording_errors 一致，边缘端收到后还会再校验一遍。
 
 档位（用户 2026-12-15 认可“标准”为缺省）：兼顾再训练、追溯和链路负担。
 - standard 标准：10 帧/秒（与识别采样同频）、宽 1224（MV-CS050 原图一半，检测模型输入 640 不损失信息）、
-  4 Mbps（约 1.8 GB/小时）、配额 20 GB（约 11 小时，Orin 自带 eMMC 也放得下）
+  4 Mbps（约 1.8 GB/小时）、配额 20 GB（约 11 小时，边缘端自带 eMMC 也放得下）
 - compact 省空间：5 帧/秒、宽 816、1.5 Mbps（约 0.7 GB/小时），只为追溯时选
 - hd 高清：15 帧/秒、原图尺寸、12 Mbps（约 5.4 GB/小时），需要 NVMe 硬盘，配额 200 GB
 拉取到 PC 的缺省规则：NG、待复核全要，OK 轮抽 10%，每轮前后各多留 5 秒。
@@ -25,7 +25,7 @@ FIELDS = ('enabled', 'fps', 'width', 'bitrateKbps', 'quotaGB', 'segmentS', 'keyf
 
 
 def recording_errors(recording):
-    """与 Orin 同口径的 recording 段校验；None 表示不录。"""
+    """与边缘端同口径的 recording 段校验；None 表示不录。"""
     if recording is None:
         return []
     if not isinstance(recording, dict):

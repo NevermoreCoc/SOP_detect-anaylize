@@ -1,5 +1,7 @@
 // Recognition configuration form (per recipe check) and the objects / station-binding editor.
 // Renders HTML from plain config objects and applies form changes to them; validation stays on the server.
+import {pending, selectable} from '../models/models_model.mjs';
+
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KIND_NAMES={held:'手拿着',notHeld:'手没拿着',contact:'碰到',inRegion:'进入区域',pickedUp:'刚拿起',putDown:'刚放下',handMotion:'手在物体旁动',seen:'看得到',notSeen:'看不到'};
 const VALUE_NAMES={box:'检测框',tip:'笔头点',hiddenTip:'笔头没入',unknown:'记为未知',notTouching:'记为未接触',
@@ -58,7 +60,7 @@ export const counts=(errors,warnings)=>`${errors?`<span class="dot err" title="$
 
 function objectPicks(ctx,i,param,selected){
   const objects=Object.entries(ctx.recipe.objects||{});
-  if(!objects.length)return '<p class="micro">工艺还没有对象，请先在“对象与工位绑定”中添加。</p>';
+  if(!objects.length)return '<p class="micro">工艺还没有对象，请先在“更多 → 对象与工位”中添加。</p>';
   return `<div class="picks">${objects.map(([id,name])=>`<label class="pick ${selected.includes(id)?'on':''}"><input type="checkbox" data-rec="pick" data-i="${i}" data-param="${param}" value="${esc(id)}" ${selected.includes(id)?'checked':''}>${esc(name)}</label>`).join('')}</div>`;
 }
 function objectSelect(ctx,i,attr,param,value){
@@ -171,7 +173,29 @@ export function applyRecognitionAction(check,action,i,ctx){
 }
 
 // ---- objects and station binding ---------------------------------------------------------------
-function references(recipe){
+// 检测模型输出的类别名可能是编号（如 5）也可能是英文名（如 wrench），取决于训练时的打标签；
+// 所以不再在工艺对象上填类别号，而是在“对象 → 检测类别”里直接点选模型类别表中属于这个对象的类名。
+export const classKey=value=>String(value??'').trim().toLowerCase().replace(/[\s_-]+/g,'');
+// 选模型或换模型时决定对象绑定哪些类别：沿用仍然存在于新模型类别表里的旧绑定；
+// 旧绑定都不存在了就按对象标识／名称与类名同名自动选一个（如对象 nut 对上类别 nut），其余由用户点选。
+export function matchObjectClasses(objId,objName,current,names){
+  const list=(current||[]).map(String);
+  if(!names)return list;                       // 还没读到类别表：保留原绑定，读到后再核对
+  const known=names.map(String),knownSet=new Set(known);
+  const kept=list.filter(c=>knownSet.has(c));
+  if(kept.length)return kept;
+  const wanted=new Set([classKey(objId),classKey(objName)].filter(Boolean));
+  const hit=known.find(c=>wanted.has(classKey(c)));
+  return hit?[hit]:[];
+}
+// 绑定里不在当前模型类别表中的类别（换模型或旧数据留下的），提示用户而不是偷偷删掉。
+export function staleClasses(classes,names){
+  if(!names)return [];
+  const known=new Set(names.map(String));
+  return (classes||[]).map(String).filter(c=>!known.has(c));
+}
+
+export function references(recipe){
   const counts={};
   const add=o=>{counts[o]=(counts[o]||0)+1;};
   for(const card of recipe.cards)for(const c of card.checks)for(const cond of c.recognition?.frame||[]){
@@ -184,27 +208,67 @@ function references(recipe){
 }
 const modelsOf=(binding,kind)=>Object.entries(binding.models||{}).filter(([,m])=>m.kind===kind).map(([id])=>id);
 
+// 工位绑定的识别默认值：maxGripDistanceRatio 必须是数字、factsClock 必须是检测模型位置。
+// 草稿里缺了（旧草稿，或时钟模型位置已不存在）就补上：优先沿用已发布版本的时钟，其次取第一个检测模型位置。
+export function normalizeRecognitionDefaults(binding,published){
+  if(!binding)return binding;
+  const defaults=binding.recognitionDefaults??={};
+  if(typeof defaults.maxGripDistanceRatio!=='number'||!Number.isFinite(defaults.maxGripDistanceRatio))defaults.maxGripDistanceRatio=0.05;
+  const detectors=modelsOf(binding,'detector');
+  const clock=[published?.recognitionDefaults?.factsClock,defaults.factsClock].find(id=>detectors.includes(id));
+  defaults.factsClock=clock||detectors[0]||'';
+  return binding;
+}
+
 export function bindingEditor(ctx){
   const {recipe,binding}=ctx,refs=references(recipe),objects=recipe.objects||{},mapped=binding.objects||{};
-  const detectors=modelsOf(binding,'detector'),keypointModels=modelsOf(binding,'keypoints');
+  const detectors=modelsOf(binding,'detector');
+  // 对象可选的模型只来自模型库，且必须已在某台边缘端上转换成功（送到了边缘端）；
+  // 选中库里的模型时由 /api/models/slot 生成位置，模型页本身不做任何绑定。
+  // 对象现在指的模型如果还没送到边缘端，选择框只提示“请重新选”，不再把旧的模型位置列成候选。
+  const choices=(kind,current)=>{
+    const rows=selectable(kind,ctx.models).map(m=>({path:m.path,label:`${m.name}（模型库）`}));
+    const waiting=pending(kind,ctx.models).map(m=>({path:m.path,label:`${m.name}（未转换，先在模型管理送到边缘端并转换）`}));
+    const weights=(binding.models||{})[current]?.weights;
+    return {rows,waiting,currentPath:weights,stale:Boolean(weights&&!rows.some(r=>r.path===weights))};
+  };
+  const options=(rows,currentPath,empty,waiting=[])=>{
+    const html=rows.map(r=>`<option value="${esc(r.path)}" ${r.path===currentPath?'selected':''}>${esc(r.label)}</option>`).join('')
+      +waiting.map(r=>`<option value="" disabled>${esc(r.label)}</option>`).join('');
+    return html||empty;
+  };
+  const staleOption=choice=>choice.stale&&choice.rows.length?'<option value="" selected disabled>当前模型没送到边缘端，请重新选</option>':'';
   const targets=[...new Set(Object.values(binding.roles||{}).flat())];
   const tname=t=>binding.targetNames?.[t]||t;
   const groupUse=g=>recipe.cards.flatMap(card=>card.checks).filter(c=>c.recognition?.exclusiveGroup===g).map(c=>c.title||c.id);
-  const classesOf=(id,spec)=>{
-    const known=ctx.classes[spec.model];
-    const list=[...new Set([...(known||[]),...(spec.classes||[])])];
-    return `${known?'':`<p class="micro">${ctx.classesLoading?'正在读取模型类别表…':'未读取模型类别表，仅显示已选类别。'}</p>`}<div class="picks">${list.map(c=>`<label class="pick ${spec.classes?.includes(c)?'on':''} ${known&&!known.includes(c)?'missing':''}"><input type="checkbox" data-bind="obj-class" data-obj="${esc(id)}" value="${esc(c)}" ${spec.classes?.includes(c)?'checked':''}>${esc(c)}</label>`).join('')}</div>`;
+  // 模型类别 → 对象的映射：直接把模型类别表列成可点选的小标签，点一下绑定、再点一下取消。
+  const classPicker=(id,spec)=>{
+    const names=ctx.classes[spec.model],bound=(spec.classes||[]).map(String),set=new Set(bound);
+    if(!names){
+      const shown=bound.length?`已绑定类别：${bound.map(c=>`<code>${esc(c)}</code>`).join('、')}。`:'';
+      return `<p class="micro">${shown}${ctx.classesLoading?'正在读取这个模型的类别表…':'还没读到这个模型的类别表，选好模型后这里会列出它的类别供点选。'}</p>`;
+    }
+    if(!names.length)return '<p class="micro rec-warning">这个模型的权重里没有读到类别表。</p>';
+    const stale=staleClasses(bound,names);
+    const chips=names.map(c=>{const on=set.has(String(c));
+      return `<button type="button" class="class-chip ${on?'on':''}" data-bind-action="toggle-class" data-obj="${esc(id)}" data-cls="${esc(c)}" aria-pressed="${on}">${esc(c)}</button>`;}).join('');
+    return `<div class="class-pick"><span class="micro">检测类别（点选属于这个对象的类别，可多选；类别名可能是编号或英文名，以模型输出为准）</span>
+        <div class="class-chips">${chips}</div></div>
+      ${bound.length?`<p class="micro">已绑定类别：${bound.map(c=>`<code>${esc(c)}</code>`).join('、')}</p>`
+        :'<p class="micro rec-warning">还没有点选类别：不选的话识别时找不到这个对象</p>'}
+      ${stale.length?`<p class="micro rec-warning">已绑定的 ${stale.map(esc).join('、')} 不在这个模型的类别表里，请重新点选</p>`:''}`;
   };
   const objectRow=id=>{
     const spec=mapped[id];
     if(!spec)return `<div class="map-row unmapped"><strong>${esc(objects[id])}</strong> <span class="micro">${esc(id)} · 未映射到检测类别</span><button type="button" class="small-button" data-bind-action="map-object" data-obj="${esc(id)}">映射</button></div>`;
-    const summary=`<strong>${esc(objects[id]||id)}</strong><span class="fold-note">${esc(spec.model)} · ${spec.classes?.length?spec.classes.map(esc).join('、'):'<em>未选类别</em>'}${spec.instances==='multiple'?' · 多个':''}${spec.keypoints?` · 关键点 ${esc(spec.keypoints)}`:''}</span>${objects[id]?'':'<span class="rec-warning">工艺中已没有该对象</span>'}`;
+    const summary=`<strong>${esc(objects[id]||id)}</strong><span class="fold-note">${esc(spec.model)} · ${spec.classes?.length?spec.classes.map(esc).join('、'):'<em>未绑定类别</em>'}${spec.instances==='multiple'?' · 多个':''}${spec.keypoints?` · 关键点 ${esc(spec.keypoints)}`:''}</span>${objects[id]?'':'<span class="rec-warning">工艺中已没有该对象</span>'}`;
+    const detector=choices('detector',spec.model),keypoint=choices('keypoints',spec.keypoints);
     return fold(`map:${id}`,summary,`<div class="map-head"><span class="micro">${esc(id)} · 被 ${refs[id]||0} 处识别配置引用</span>
       <button type="button" class="small-button" data-bind-action="unmap-object" data-obj="${esc(id)}" ${refs[id]?'disabled title="仍被识别配置引用"':''}>取消映射</button></div>
-      <div class="field-row"><label class="field">检测模型<select data-bind="obj-model" data-obj="${esc(id)}">${detectors.map(m=>`<option value="${m}" ${m===spec.model?'selected':''}>${esc(m)}</option>`).join('')}</select></label>
+      <div class="field-row"><label class="field">检测模型<select data-bind="obj-model" data-obj="${esc(id)}" ${detector.rows.length?'':'disabled'}>${(binding.models||{})[spec.model]?'':'<option value="" selected disabled>请选择模型</option>'}${staleOption(detector)}${options(detector.rows,detector.currentPath,'<option value="">还没有送到边缘端并转好的模型</option>',detector.waiting)}</select></label>
         <label class="field"><span>工位上的数量${q('instances')}</span><select data-bind="obj-instances" data-obj="${esc(id)}">${['single','multiple'].map(v=>`<option value="${v}" ${(spec.instances||'single')===v?'selected':''}>${esc(named(v))}</option>`).join('')}</select></label>
-        <label class="field">关键点模型<select data-bind="obj-keypoints" data-obj="${esc(id)}"><option value="">无</option>${keypointModels.map(m=>`<option value="${m}" ${m===spec.keypoints?'selected':''}>${esc(m)}</option>`).join('')}</select></label></div>
-      ${classesOf(id,spec)}`,ctx.folds,!spec.classes?.length,'map-row');
+        <label class="field">关键点模型<select data-bind="obj-keypoints" data-obj="${esc(id)}"><option value="">无</option>${staleOption(keypoint)}${options(keypoint.rows,keypoint.currentPath,'',keypoint.waiting)}</select></label></div>
+      ${classPicker(id,spec)}`,ctx.folds,!spec.classes?.length,'map-row');
   };
   const identityRow=([obj,rule])=>`<div class="map-row"><div class="map-head"><strong>${esc(objects[obj]||obj)}</strong>
       <select data-bind="id-rule" data-obj="${esc(obj)}">${['single','nearer_to'].map(v=>`<option value="${v}" ${rule.rule===v?'selected':''}>${esc(named(v))}</option>`).join('')}</select>
@@ -221,9 +285,10 @@ export function bindingEditor(ctx){
     ['mapping','对象 → 检测类别',unmapped?counts(unmapped,0):''],['identity',`身份规则 <span class="tab-n">${Object.keys(binding.identity||{}).length}</span>`],
     ['defaults','默认参数与模型']],tab);
   const panes={
-    objects:`<p class="micro">识别配置只引用这些逻辑对象；对应哪个检测类别在“对象 → 检测类别”中设置，换模型只改绑定。</p>
+    objects:`<p class="micro">识别配置只引用这些逻辑对象；对象对应检测模型的哪些类别，在“对象 → 检测类别”里选好模型后直接点选模型类别。</p>
     <table class="objects"><thead><tr><th>标识</th><th>名称</th><th>被引用</th><th></th></tr></thead><tbody>
-    ${Object.entries(objects).map(([id,name])=>`<tr><td><code>${esc(id)}</code></td><td><input data-bind="object-name" data-obj="${esc(id)}" value="${esc(name)}" aria-label="${esc(id)} 的名称"></td><td>${refs[id]||0}</td>
+    ${Object.entries(objects).map(([id,name])=>`<tr><td><code>${esc(id)}</code></td><td><input data-bind="object-name" data-obj="${esc(id)}" value="${esc(name)}" aria-label="${esc(id)} 的名称"></td>
+      <td>${refs[id]||0}</td>
       <td><button type="button" class="small-button" data-bind-action="remove-object" data-obj="${esc(id)}" ${refs[id]?'disabled title="仍被识别配置引用"':''}>删除</button></td></tr>`).join('')}</tbody></table>
     <div class="add-row"><input id="new-object-id" placeholder="英文标识，如 gloveBox" aria-label="新对象标识"><input id="new-object-name" placeholder="名称" aria-label="新对象名称"><button type="button" class="small-button" data-bind-action="add-object">添加对象</button></div>
     ${fold('groups',`互斥组 <span class="fold-note">${Object.keys(recipe.recognitionGroups||{}).length} 组 · 同组检查项同一帧最多成立一个</span>`,
@@ -233,7 +298,7 @@ export function bindingEditor(ctx){
       <p class="micro">成员：${groupUse(g).map(esc).join('、')||'无'}</p></div>`).join('')}
     <div class="add-row"><input id="new-group" placeholder="组名" aria-label="新互斥组名"><button type="button" class="small-button" data-bind-action="add-group">添加互斥组</button></div>`,ctx.folds,false)}
     ${sequenceFold(ctx)}`,
-    mapping:`<p class="micro">点一行展开，选择检测模型与类别。${ctx.classesLoading?'正在读取模型类别表…':''}</p>
+    mapping:`<p class="micro">点一行展开，先选检测模型（模型只能来自模型库，且必须已在某台边缘端上转换成功），再点选这个对象对应的模型类别；类别名可能是编号也可能是英文名，以模型实际输出的类别为准。选中模型会自动在工位绑定里建一个模型位置。${ctx.classesLoading?'正在读取模型类别表…':''}</p>
     ${Object.keys(objects).map(objectRow).join('')}
     ${Object.keys(mapped).filter(o=>!(o in objects)).map(objectRow).join('')}`,
     identity:`<p class="micro">接触到的对象如何对应到具体目标（如接头A／B）。</p>
@@ -241,9 +306,9 @@ export function bindingEditor(ctx){
     <div class="add-row"><select id="new-identity" aria-label="添加身份规则的对象">${Object.entries(objects).filter(([o])=>!(o in (binding.identity||{}))).map(([o,n])=>`<option value="${esc(o)}">${esc(n)}</option>`).join('')}</select><button type="button" class="small-button" data-bind-action="add-identity">添加身份规则</button></div>`,
     defaults:`<div class="field-row three"><label class="field"><span>握持距离（占物体框对角线）${q('maxGripDistanceRatio')}</span><input type="number" step="0.01" min="0" data-bind="default" data-param="maxGripDistanceRatio" value="${d.maxGripDistanceRatio??''}"></label>
       <label class="field"><span>去抖帧数${q('defaultDebounce')}</span><input type="number" step="1" min="1" data-bind="default" data-param="debounceFrames" value="${d.debounceFrames??''}"></label>
-      <label class="field"><span>采样时钟${q('factsClock')}</span><select data-bind="default" data-param="factsClock">${detectors.map(m=>`<option value="${m}" ${m===d.factsClock?'selected':''}>${esc(m)}</option>`).join('')}</select></label></div>
+      <label class="field"><span>采样时钟${q('factsClock')}</span><select data-bind="default" data-param="factsClock" ${detectors.length?'':'disabled'}>${detectors.length?detectors.map(m=>`<option value="${m}" ${m===(detectors.includes(d.factsClock)?d.factsClock:detectors[0])?'selected':''}>${esc(m)}</option>`).join(''):'<option value="">无检测模型</option>'}</select></label></div>
     <label class="inline"><input type="checkbox" data-bind="default-flag" data-param="handPoseFilter" ${d.handPoseFilter?'checked':''}> 丢弃形状不像手的手部检测${q('handPoseFilter')}</label>
-    ${fold('models',`模型（只读） <span class="fold-note">${Object.keys(binding.models||{}).length} 个 · 换模型：更多 → 模型</span>`,
+    ${fold('models',`模型（只读） <span class="fold-note">${Object.keys(binding.models||{}).length} 个 · 换模型：对象的“检测模型”</span>`,
     `<table class="objects"><thead><tr><th>模型</th><th>类型</th><th>权重</th><th>训练用过的录像</th></tr></thead><tbody>
     ${Object.entries(binding.models||{}).map(([m,spec])=>`<tr><td>${esc(m)}</td><td>${esc(spec.kind)}</td><td class="micro">${esc(spec.weights||spec.implementation||'')}${spec.sha256?`<br>${esc(spec.sha256.slice(0,12))}…`:''}</td><td>${(spec.trainedOnVideos||[]).length}</td></tr>`).join('')}</tbody></table>`,ctx.folds,false)}`};
   return `<section class="panel binding-panel"><div class="binding-head"><h2>对象与工位绑定</h2><span class="micro">工艺 ${esc(recipe.title)} · 工位绑定 ${esc(binding.id)} · ${esc(binding.station||'')}</span></div>
@@ -270,10 +335,9 @@ export function applyBindingInput(el,ctx){
   const {recipe,binding}=ctx,obj=el.dataset.obj,param=el.dataset.param;
   switch(el.dataset.bind){
     case 'object-name':recipe.objects[obj]=el.value;break;
-    case 'obj-model':binding.objects[obj]={...binding.objects[obj],model:el.value,classes:[]};break;
+    case 'obj-model':return false;   // 选模型要走 /api/models/slot 生成模型位置（见 app.mjs chooseObjectModel）
     case 'obj-instances':if(el.value==='single')delete binding.objects[obj].instances;else binding.objects[obj].instances=el.value;break;
-    case 'obj-keypoints':if(el.value)binding.objects[obj].keypoints=el.value;else delete binding.objects[obj].keypoints;break;
-    case 'obj-class':{const list=new Set(binding.objects[obj].classes);el.checked?list.add(el.value):list.delete(el.value);binding.objects[obj].classes=[...list];break;}
+    case 'obj-keypoints':if(!el.value)delete binding.objects[obj].keypoints;break;
     case 'id-rule':binding.identity[obj]=el.value==='single'?{rule:'single',target:Object.values(binding.roles)[0]?.[0]}
       :{rule:'nearer_to',reference:Object.keys(recipe.objects)[0],nearer:null,farther:null};break;
     case 'id-field':binding.identity[obj][param]=el.value;break;
@@ -295,8 +359,16 @@ export function applyBindingAction(action,el,ctx,root){
       if(recipe.objects?.[id])return '该对象已存在';
       recipe.objects??={};recipe.objects[id]=name||id;break;}
     case 'remove-object':delete recipe.objects[obj];break;
-    case 'map-object':binding.objects??={};binding.objects[obj]={model:modelsOf(binding,'detector')[0],classes:[]};break;
+    case 'map-object':{const model=modelsOf(binding,'detector')[0];binding.objects??={};
+      binding.objects[obj]={model,classes:matchObjectClasses(obj,recipe.objects?.[obj],[],ctx.classes?.[model])};break;}
     case 'unmap-object':delete binding.objects[obj];break;
+    case 'toggle-class':{const spec=binding.objects?.[obj];if(!spec)return '对象还没映射到模型';
+      const cls=el.dataset.cls,names=ctx.classes?.[spec.model],known=names?new Set(names.map(String)):null;
+      const list=(spec.classes||[]).map(String).filter(c=>!known||known.has(c));
+      const at=list.indexOf(cls);if(at>=0)list.splice(at,1);else list.push(cls);
+      if(names){const order=new Map(names.map((c,i)=>[String(c),i]));
+        list.sort((a,b)=>(order.get(a)??1e9)-(order.get(b)??1e9));}
+      spec.classes=list;break;}
     case 'add-identity':{const target=value('new-identity');if(!target)return '没有可添加身份规则的对象';
       binding.identity??={};binding.identity[target]={rule:'single',target:Object.values(binding.roles)[0]?.[0]};break;}
     case 'remove-identity':delete binding.identity[obj];break;

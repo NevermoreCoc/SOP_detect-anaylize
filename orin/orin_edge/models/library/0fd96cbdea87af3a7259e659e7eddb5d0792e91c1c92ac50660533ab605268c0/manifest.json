@@ -1,0 +1,27 @@
+{
+  "sha256": "0fd96cbdea87af3a7259e659e7eddb5d0792e91c1c92ac50660533ab605268c0",
+  "filename": "last.pt",
+  "name": "yolov11m",
+  "path": "models/library/0fd96cbdea87af3a7259e659e7eddb5d0792e91c1c92ac50660533ab605268c0/yolov11m/yolov11m.pt",
+  "by": "吃个饭",
+  "source": "",
+  "note": "",
+  "receivedAt": "2026-12-25T14:35:33+08:00",
+  "engines": [
+    {
+      "imgsz": 640,
+      "engine": "models/library/0fd96cbdea87af3a7259e659e7eddb5d0792e91c1c92ac50660533ab605268c0/yolov11m/yolov11m.engine",
+      "engineSha256": "d2eb83899289ec14ca9061ecc83e83cf82ce4efb1762811e574ae19546d50489",
+      "half": true,
+      "exportedAt": "2026-12-25T14:39:32+08:00"
+    }
+  ],
+  "state": "done",
+  "progress": 1.0,
+  "imgsz": 640,
+  "task": "detect",
+  "error": null,
+  "job": "0fd96cbdea87-20261225-143533-76c5",
+  "kind": "detector",
+  "finishedAt": "2026-12-25T14:39:32+08:00"
+}
