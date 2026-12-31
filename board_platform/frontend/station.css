@@ -99,6 +99,14 @@
 .st-segments .f-done { background: var(--good); } .st-segments .f-active { background: var(--accent-2); }
 .st-segments .f-failed { background: var(--critical); } .st-segments .f-confirm { background: var(--warning); }
 .st-progress .field-chip { font-size: var(--fs-xs); flex: none; }
+.st-progress .field-chip em, .st-position em { font-style: normal; }
+/* 竖屏录像的画面窄：标签只留图标和数字，回放时间只留当前位置，再窄就不显示 */
+.st-video { container: media / inline-size; }
+@container media (max-width: 760px) {
+  .st-foot { padding: 0 12px; }
+  .st-segments, .st-foot :is(.field-chip, .st-position) em { display: none; }
+}
+@container media (max-width: 470px) { .st-position { display: none; } }
 .st-root .st-last { padding: 2px 10px; font-size: var(--fs-xs); color: var(--ink-2); }
 .st-last span { margin-left: 6px; font-variant-numeric: tabular-nums; }
 .st-r-ok { color: var(--good-ink); } .st-r-ng { color: var(--critical-ink); } .st-r-review { color: var(--warning-ink); }

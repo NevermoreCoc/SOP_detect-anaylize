@@ -91,8 +91,8 @@ export function Progress({title, arranged}) {
     <span className="st-progress-num">{title} <b>{arranged.done}</b> / {arranged.total}</span>
     <span className="st-segments" aria-hidden="true">{arranged.groups.map(g => <span key={g.id} style={{flexGrow: g.nodes.length}}>
       {g.nodes.map(n => <i key={n.key} className={`f-${fieldOf(n)}`}/>)}</span>)}</span>
-    {failed > 0 && <span className="field-chip f-failed">✕ {failed} 步未完成</span>}
-    {confirm > 0 && <span className="field-chip f-confirm">? {confirm} 步需确认</span>}
+    {failed > 0 && <span className="field-chip f-failed" title={`${failed} 步未完成`}>✕ {failed}<em> 步未完成</em></span>}
+    {confirm > 0 && <span className="field-chip f-confirm" title={`${confirm} 步需确认`}>? {confirm}<em> 步需确认</em></span>}
   </div>;
 }
 

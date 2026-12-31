@@ -163,12 +163,13 @@ function Screen({station, kiosk, videoMode = null, openSetup}) {
   const px = v => (v ? `${v}px` : undefined);
   const replaying = playback?.kind === 'replay';
   const position = replaying && playback.positionS !== null && playback.positionS !== undefined &&
-    `回放 ${mmss(playback.positionS)}${playback.durationS ? ` / ${mmss(playback.durationS)}` : ''}`;
+    `回放 ${mmss(playback.positionS)}`;
+  const total = position && playback.durationS ? ` / ${mmss(playback.durationS)}` : '';
   const forward = replay && replaying && <button type="button" onClick={fastForward}
     title="录像回放快进 30 秒，Orin 识别会跟随同一位置">快进 30 秒</button>;
   const facts = [`${deploy.recipe.id} v${deploy.recipe.version} · 绑定 v${deploy.binding.version}`,
     status?.recordSource && SOURCE_NAMES[status.recordSource], `视频：${VIDEO_KIND_NAMES[videoKind]}`,
-    layout.video === 'off' && position,
+    layout.video === 'off' && position && position + total,
     video?.mode === 'local' && '画面：本地视频源', video?.mode === 'edge-standby' && '画面：Orin 实时视频（未检测）',
     status?.accelerator && `识别设备：${ACCELERATOR_NAMES[status.accelerator] || status.accelerator}`,
     running && !stale && status?.samplesPerS && `${status.samplesPerS} 帧/秒`].filter(Boolean);
@@ -222,7 +223,7 @@ function Screen({station, kiosk, videoMode = null, openSetup}) {
           {hud && <div className="st-hud"><h1>{station.name}</h1>{state}{replay && <span className="st-link">{VIDEO_KIND_NAMES.replay}</span>}</div>}
         </div>
         <div className="st-foot">{progress}
-          <div className="st-video-tools">{position && <span>{position}</span>}{forward}
+          <div className="st-video-tools">{position && <span className="st-position">{position}<em>{total}</em></span>}{forward}
             <button type="button" onClick={rotate} title="顺时针旋转画面 90°，点一次转一次">旋转 {rotation}°</button></div></div>
       </section>}
       <div className="st-side">
