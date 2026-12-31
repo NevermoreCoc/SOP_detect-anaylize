@@ -211,6 +211,7 @@ def build_record(judgment, *, station, source, recipe, binding, started_at, wind
         'steps': steps_of(judgment, standard_durations(recipe)),
         'issues': [{k: i.get(k) for k in ('type', 'label', 'target_id', 'message')} for i in judgment['issues']],
         'order': judgment.get('order'),
+        'unrecognised': judgment.get('unrecognised', []), 'skips': judgment.get('skips', []),
         'keyframes': keyframes or {},
         **(extra or {}),
     }

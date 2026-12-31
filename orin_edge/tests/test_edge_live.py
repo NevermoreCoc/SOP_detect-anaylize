@@ -463,6 +463,8 @@ class ControlTest(unittest.TestCase):
         manual = [o for o in closed[0]['observations'] if o['provider'] == 'manual']
         self.assertEqual(len(manual), len(targets) if missing['requirement']['type'] == 'coverage' else 1)
         self.assertTrue(all(o['check'] == missing['id'] for o in manual))
+        skips = closed[0]['judgment']['skips']       # 谁跳过的要留在轮记录里
+        self.assertEqual([(s['check'], s['by']) for s in skips], [(missing['id'], '张工')] * len(manual))
 
     def test_skip_needs_a_target_for_each_covered_position(self):
         """验证覆盖率类工步跳过时必须给合法目标：缺目标、给未知目标或给不存在的检查项都抛 ValueError。"""
@@ -473,12 +475,16 @@ class ControlTest(unittest.TestCase):
         self.assertEqual(tracker.state, 'running')
         covered = next(c for card in recipe['cards'] for c in card['checks']
                        if c['requirement']['type'] == 'coverage' and len(binding['roles'][c['targets']]) > 1)
-        with self.assertRaises(ValueError):
-            tracker.inject_manual(covered['id'])
-        with self.assertRaises(ValueError):
-            tracker.inject_manual(covered['id'], target='not-a-target')
-        with self.assertRaises(ValueError):
-            tracker.inject_manual('no-such-check')
+        with self.assertRaisesRegex(ValueError, '目标'):
+            tracker.inject_manual(covered['id'], by='张工')
+        with self.assertRaisesRegex(ValueError, '目标'):
+            tracker.inject_manual(covered['id'], target='not-a-target', by='张工')
+        with self.assertRaisesRegex(ValueError, '没有检查项'):
+            tracker.inject_manual('no-such-check', by='张工')
+        for nobody in (None, '', '  '):
+            with self.assertRaisesRegex(ValueError, '操作人'):
+                tracker.inject_manual(covered['id'], target=binding['roles'][covered['targets']][0], by=nobody)
+        self.assertEqual(tracker.manual_obs, [])
 
     def test_reset_discards_the_open_cycle(self):
         """验证复位丢弃未结束的轮、清空观察与人工注入且不写记录；之后可重新开轮。"""

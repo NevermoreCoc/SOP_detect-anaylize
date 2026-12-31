@@ -65,9 +65,10 @@ def order(evaluation):
 def closed_judgment(view):
     """对已结束的窗口做终局判定，返回轮记录要用的判定结构。
 
-    返回：{status, nodes, observations, occurrences, timeline, issues, order}。
+    返回：{status, nodes, observations, occurrences, timeline, issues, order, unrecognised, skips}。
     其中 nodes 带每个节点的终态与归到它名下的观察 id；observations 只留记录需要的字段；
-    occurrences 是内核的逐次出现明细（用于算置信度），timeline 是状态时间线。
+    occurrences 是内核的逐次出现明细（用于算置信度），timeline 是状态时间线；
+    unrecognised 是工艺里有但还不能识别的工序名称，skips 是人工跳过了哪些、谁跳的。
     这里只用 closed=True 判一次，不做增量，保证与离线回放同结论。
     """
     summary = final_summary(view)
@@ -81,7 +82,10 @@ def closed_judgment(view):
         'observations': [{k: o.get(k) for k in ('id', 'check', 'start_s', 'end_s', 'target', 'trusted', 'status')}
                          for o in view['observations']],
         'occurrences': evaluation['timeline'],
-        'timeline': timeline(view), 'issues': summary['issues'], 'order': order(evaluation)}
+        'timeline': timeline(view), 'issues': summary['issues'], 'order': order(evaluation),
+        'unrecognised': evaluation['plan']['unrecognised'],
+        'skips': [{k: o.get(k) for k in ('check', 'target', 'units', 'by', 'note', 'start_s')}
+                  for o in view['observations'] if o.get('provider') == 'manual']}
 
 
 def open_state(view, t):

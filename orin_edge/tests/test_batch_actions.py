@@ -15,7 +15,8 @@ DATA = Path(__file__).parent / 'data/station40_20261219'
 CONFIG = {**json.loads((DATA / 'tool_actions.dev.json').read_text(encoding='utf-8')), 'model': 'parts'}
 CHECKS = {'pretighten-couplings', 'mark'}
 CONFIG['checks'] = {'drill': 'pretighten-couplings', 'paint': 'mark'}
-RECIPE = scoped_recipe(json.loads((DATA / 'recipe.draft.json').read_text(encoding='utf-8')), CHECKS)[0]
+PARTIAL = scoped_recipe(json.loads((DATA / 'recipe.draft.json').read_text(encoding='utf-8')), CHECKS)[0]
+RECIPE = {**PARTIAL, 'unrecognised': []}      # 当作全部工序都能识别；PARTIAL 保留“还有工序识别不了”
 BINDING = {**json.loads((DATA / 'binding.draft.json').read_text(encoding='utf-8')), 'toolActions': CONFIG,
            'models': {'parts': {'kind': 'detector'}}, 'objects': {
                'tank': {'model': 'parts', 'classes': ['tank']}, 'drill': {'model': 'parts', 'classes': ['shou_zuan']},
@@ -57,10 +58,10 @@ def record(detections):
     return {'predictions': [{'class_name': n, 'confidence': c, 'bbox_xyxy': b} for n, c, b in detections]}
 
 
-def play(plan_frames):
+def play(plan_frames, recipe=RECIPE):
     """逐帧喂给 CycleTracker，返回 (事件, 已结束的轮, tracker)。"""
-    observe = recognition_observer(RECIPE, BINDING, 'station40', (1224, 1024), tuple(CHECKS))
-    tracker = CycleTracker(RECIPE, BINDING, load_library()['atoms'], 'station40',
+    observe = recognition_observer(recipe, BINDING, 'station40', (1224, 1024), tuple(CHECKS))
+    tracker = CycleTracker(recipe, BINDING, load_library()['atoms'], 'station40',
                            {'mode': 'kernel_complete', 'idleTimeoutS': 20}, observe, settings=SETTINGS)
     events, closed = [], []
     for t, detections in plan_frames:
@@ -119,16 +120,30 @@ class BatchCycleTests(unittest.TestCase):
         self.assertEqual([e['check'] for e in events if e['type'] == 'step_done'], ['pretighten-couplings'] * 3 + ['mark'] * 3)
         self.assertEqual(tracker.state, 'idle')
 
+    def test_unrecognised_steps_keep_the_batch_in_review(self):
+        _, closed, _ = play(frames(200, drill=DRILL, paint=PAINT, empty=[(160, 999)]), PARTIAL)
+        judgment = closed[0]['judgment']
+        self.assertEqual((judgment['status'], judgment['unrecognised']), ('INDETERMINATE', PARTIAL['unrecognised']))
+        self.assertEqual({x['outcome'] for x in steps_of(judgment)}, {'done'})
+
+    def test_missed_stack_is_not_reported_before_its_turn(self):
+        events, _, _ = play(frames(40, drill=DRILL[:2]))
+        self.assertFalse([n for e in events if e['type'] == 'state' for n in e['nodes'][:3] if n['state'] == 'candidate'])
+
     def test_long_pause_does_not_end_the_batch(self):
         _, closed, tracker = play(frames(75, drill=DRILL))
         self.assertEqual((closed, tracker.state), ([], 'running'))
 
-    def test_missed_stack_fails(self):
+    def test_missed_stack_goes_to_review(self):
         _, closed, _ = play(frames(200, drill=DRILL, paint=PAINT[:2], empty=[(160, 999)]))
-        self.assertEqual(closed[0]['judgment']['status'], 'FAIL')
+        self.assertEqual(closed[0]['judgment']['status'], 'INDETERMINATE')
         steps = steps_of(closed[0]['judgment'])
-        self.assertEqual([x['outcome'] for x in steps], ['done'] * 5 + ['failed'])
-        self.assertEqual((steps[5]['target'], steps[5]['status']), ('stack-3', 'missing'))
+        self.assertEqual([x['outcome'] for x in steps], ['done'] * 5 + ['uncertain'])
+        self.assertEqual(steps[5]['target'], 'stack-3')
+
+    def test_step_missing_on_every_stack_fails(self):
+        _, closed, _ = play(frames(200, drill=DRILL, empty=[(160, 999)]))
+        self.assertEqual(closed[0]['judgment']['status'], 'FAIL')
 
     def test_missed_stack_is_only_unsure_when_the_table_was_out_of_sight(self):
         _, closed, _ = play(frames(200, drill=DRILL, paint=PAINT[:2], empty=[(130, 137), (160, 999)]))

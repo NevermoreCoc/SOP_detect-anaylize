@@ -38,7 +38,8 @@ def compile_recipe(recipe, binding, atoms):
                 order_mode=recipe.get('orderMode', 'dependencies'), allow_repeats=recipe.get('allowRepeats', True),
                 max_tolerated_gap_s=recipe.get('maxToleratedGapS'), strict_vocabulary=False, has_requirements=True,
                 recipe_id=recipe['id'], recipe_version=recipe['version'], binding_id=binding['id'],
-                binding_version=binding['version'], sources=tuple(s['id'] for s in binding.get('sources', [])))
+                binding_version=binding['version'], sources=tuple(s['id'] for s in binding.get('sources', [])),
+                unrecognised=tuple(recipe.get('unrecognised', ())))
 
 
 def recipe_errors(recipe, binding, atoms):

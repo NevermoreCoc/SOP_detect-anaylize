@@ -75,6 +75,7 @@ class Plan:
     has_requirements: 是否考核完成要求；False 时只看步骤是否出现，不看是否完成。
     recipe_id / recipe_version / binding_id / binding_version: 计划来源版本，随结果一起返回便于追溯。
     sources: 允许的证据来源（工位／录像 id）。
+    unrecognised: 工艺里有、但还不能识别所以没纳入步骤的工序名称；不为空时整批最多转待复核，不判合格。
     """
 
     name: str
@@ -89,6 +90,7 @@ class Plan:
     binding_id: str | None = None
     binding_version: int | None = None
     sources: tuple = ()
+    unrecognised: tuple = ()
 
     def step(self, key):
         """按 key 取步骤（不存在时抛 StopIteration）。"""

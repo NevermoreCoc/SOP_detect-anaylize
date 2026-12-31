@@ -116,13 +116,16 @@ class CycleTracker:
         生成一条 provider='manual' 的观察追加到 manual_obs；顺序、前置、证据来源仍由内核判定，
         所以强制跳过并不能绕过工艺要求，只是把“人工看到做了”这件事告诉内核。
         参数：check 检查项 id；target 位置类检查项的目标；units 次数类检查项的完成数量；
-        by / note 记录是谁、为什么注入，便于复核追溯。
+        by 操作人，必填，随轮记录留存；note 记为什么跳过，可不填。
         返回：生成的观察字典。
-        异常：当前没有进行中的轮；检查项不存在；目标不在绑定里；位置类没给目标；
+        异常：当前没有进行中的轮；没填操作人；检查项不存在；目标不在绑定里；位置类没给目标；
         次数类没给数量——这些都按规则拒绝，不做默认填充。
         """
         if self.state != 'running' or self.start is None:
             raise ValueError('当前没有进行中的轮')
+        by = str(by or '').strip()
+        if not by:
+            raise ValueError('跳过要填写操作人')
         spec = self.check_spec(check)
         targets = tuple(self.binding['roles'].get(spec['targets'], ()))
         if target is not None and target not in targets:

@@ -7,8 +7,8 @@
 边界：不加载模型、不判断是否合格。逐帧推进，一批再长，每次也只处理新来的画面。
 """
 from edge.recognition.stacks import BREAK_S, StackTracker
-from edge.recognition.tool_actions import ToolActions
-from edge.recognition.work_steps import assign_checks, marker_times, observations, unsure_spans
+from edge.recognition.tool_actions import ACTION_DEFAULTS, ToolActions
+from edge.recognition.work_steps import assign_checks, marker_times, missing_spans, observations, unsure_spans
 
 EPS = 1e-6
 ACTIVE_S = 1e-3   # 正在进行的作业，结束时刻记在“现在”之后这么一点，内核据此当作未结束
@@ -131,8 +131,11 @@ def recognise(run, checks, source, trusted=(), final=True):
     watched, span = watched_spans(run.history), batch_span(run.events)
     if watched and span[0] is not None and 0 < watched[0][0] - span[0] <= BREAK_S:
         watched[0][0] = span[0]     # 立项要确认一会儿，但油箱从 span[0] 起就看得到
-    found = observations(assigned, checks, targets, source, watched,
-                         unsure_spans(run.unseen, assigned, targets), trusted)
+    unsure = unsure_spans(run.unseen, assigned, targets)
+    begin = span[0] if span[0] is not None else run.history[0][0]
+    missing = missing_spans(assigned, targets, (begin, span[1] if span[1] is not None or not final else run.last), unsure,
+                            min_s={**ACTION_DEFAULTS, **config.get('settings', {})}['minActionS'])
+    found = observations(assigned, checks, targets, source, watched, unsure, trusted, missing)
     return {'observations': found, 'segments': segments, 'span': span, 'watched': watched}
 
 

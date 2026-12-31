@@ -319,6 +319,10 @@ def evaluate(plan, observations, source, start_s, end_s, closed=True, cycle_star
         step_status[s.key] = {'status': status, 'reasons': list(dict.fromkeys(step_review[s.key])),
                               'candidates': candidate_counts[s.key]}
     issues = merge_repeats(issues)
+    if closed and plan.unrecognised and not issues and not uncertain:
+        # 查到的都通过，但还有工序识别不了：不能替它们作保，整批转待复核（2026-12-29 业务决定）
+        uncertain.append({'start_s': start_s, 'end_s': end_s, 'reason':
+                          f'已检查的 {len(plan.steps)} 道工序都通过；{"、".join(plan.unrecognised)}还不能识别，需人工确认'})
     if not closed:
         status = 'RUNNING'
     else:
@@ -335,7 +339,7 @@ def evaluate(plan, observations, source, start_s, end_s, closed=True, cycle_star
         'step_status': step_status, 'log': log,
         'plan': {'recipe_id': plan.recipe_id, 'recipe_version': plan.recipe_version,
                  'binding_id': plan.binding_id, 'binding_version': plan.binding_version,
-                 'max_tolerated_gap_s': plan.max_tolerated_gap_s},
+                 'max_tolerated_gap_s': plan.max_tolerated_gap_s, 'unrecognised': list(plan.unrecognised)},
     }
 
 

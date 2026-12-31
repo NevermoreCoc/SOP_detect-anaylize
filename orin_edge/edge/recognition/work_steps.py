@@ -79,6 +79,33 @@ def unsure_spans(unseen, assigned, targets, gap_s=ROUND_GAP_S):
     return out
 
 
+def missing_spans(assigned, targets, span, unsure=(), gap_s=ROUND_GAP_S, min_s=2.0):
+    """同一道工序别的摞做了、这一摞没看到时，可能漏看的时段：[(起, 止, 检查项 id, 目标, 说明)]。
+
+    没看到不等于没做（工具可能没认出来），所以交内核转待复核，不直接当成漏做（2026-12-29 业务决定）。
+    只找这道工序前后 gap_s 以内、又不越过相邻工序的空档；短于 min_s 的装不下一次作业，不算。
+    找不到空档就不产出，仍由内核按漏做判。所有摞都没做的工序不在此列，也按漏做判。
+    span: (起, 止)，止为 None 表示这一批还在进行：后面的工序已经开始才下结论，免得把还没轮到的摞报成漏看。
+    unsure: unsure_spans 的结果，已经存疑的检查项不重复产出。
+    """
+    out, wanted, doubted = [], list(dict.fromkeys(targets.values())), {check for _, _, check, _ in unsure}
+    busy = [(s['start_s'], s['end_s']) for s, _, _ in assigned] + [(a, b) for a, b, _, _ in unsure]
+    for check in dict.fromkeys(c for _, c, _ in assigned if c is not None and c not in doubted):
+        mine = [s for s, c, _ in assigned if c == check]
+        done = {targets.get(s['stack']) for s in mine} - {None}
+        first, last = min(s['start_s'] for s in mine), max(s['end_s'] for s in mine)
+        others = [s for s, c, _ in assigned if c != check]
+        following = min((s['start_s'] for s in others if s['start_s'] >= last), default=None)
+        if not done or len(done) == len(wanted) or (span[1] is None and following is None):
+            continue
+        start = max([first - gap_s, span[0], *(s['end_s'] for s in others if s['end_s'] <= first)])
+        end = min(t for t in (last + gap_s, span[1], following) if t is not None)
+        out += [(a, b, check, target, '同一道工序别的摞做了，这一摞没看到作业，可能是没认出工具')
+                for a, b in (subtract((start, end), busy) if end > start else []) if b - a >= min_s
+                for target in wanted if target not in done]
+    return out
+
+
 def marker_times(sightings, hold_s=3.0):
     """标志零件最早稳定出现的时刻：连续看到（中断不超过 1 秒）满 hold_s 才算，返回起点；没有则 None。"""
     first = last = None
@@ -103,13 +130,14 @@ def subtract(span, holes):
     return out + ([(cursor, span[1])] if cursor < span[1] else [])
 
 
-def observations(assigned, checks, targets, source, watched, unsure=(), trusted=()):
+def observations(assigned, checks, targets, source, watched, unsure=(), trusted=(), missing=()):
     """生成平台线格式的观察，按开始时间排序。
 
     assigned: assign_checks 的结果；checks: {检查项 id: 工艺里的检查项}，取动作与对象；
     targets: {摞 id: 工位绑定里的物理目标}；watched: [(起, 止)] 画面连续、油箱在跟踪的时段；
     unsure: [(起, 止, 检查项 id, 说明)] 可能在做但看不清的时段；
-    trusted: 可以当完成证据的检查项（对应工位配置的 developmentTrust），其余只作候选。
+    trusted: 可以当完成证据的检查项（对应工位配置的 developmentTrust），其余只作候选；
+    missing: missing_spans 的结果，某一摞可能漏看的时段。
     没有作业、画面又看得清的时段产出背景观察（idle），让内核知道“这段看过、没有做”。
     """
     out, busy = [], []
@@ -132,6 +160,10 @@ def observations(assigned, checks, targets, source, watched, unsure=(), trusted=
             add(start_s=x, end_s=y, action=checks[check]['atom'], subject=checks[check]['subject'], check=check,
                 trusted=False, status=reason)
         busy.append((a, b))
+    for a, b, check, target, reason in missing:
+        add(start_s=a, end_s=b, target=target, action=checks[check]['atom'], subject=checks[check]['subject'], check=check,
+            trusted=False, status=reason)
+    busy += [(a, b) for a, b, *_ in missing]
     for span in watched:
         for a, b in subtract(span, busy):
             add(start_s=a, end_s=b, action=None, idle=True, trusted=True, status='observed')
@@ -143,6 +175,7 @@ def scoped_recipe(recipe, recognised):
 
     去掉的检查项若是别人的前置，就改接到它自己的前置上，顺序要求不丢。用来在部分工序还没有识别能力时，
     先判能判的部分，而不是把没识别的工序当成漏做。对应位置的前置改接后仍按对应位置核对。
+    去掉的检查项名称记在返回工艺的 unrecognised 里：只要有，内核就不会把整批判成合格。
     """
     checks = {c['id']: c for card in recipe['cards'] for c in card['checks']}
 
@@ -163,4 +196,6 @@ def scoped_recipe(recipe, recognised):
                 for c in card['checks'] if c['id'] in recognised]
         if kept:
             cards.append({**card, 'checks': kept})
-    return {**recipe, 'cards': cards}, [c for c in checks if c not in recognised]
+    skipped = [c for c in checks if c not in recognised]
+    names = [*recipe.get('unrecognised', []), *(checks[c].get('title', c) for c in skipped)]
+    return {**recipe, 'cards': cards, 'unrecognised': names}, skipped
